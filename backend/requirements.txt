@@ -1,0 +1,11 @@
+# Web API and data validation
+fastapi>=0.115.0,<1.0.0
+
+# ASGI server for local development and deployment
+uvicorn[standard]>=0.30.0,<1.0.0
+
+# Environment-based configuration (loads values from .env locally)
+pydantic-settings>=2.0.0,<3.0.0
+
+# Required by FastAPI for future file/form uploads (documents and audio)
+python-multipart>=0.0.9,<1.0.0
