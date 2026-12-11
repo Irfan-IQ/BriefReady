@@ -7,7 +7,7 @@ from app.schemas import TechnologyStackCandidate
 
 def test_weight_vectors_cannot_disable_every_criterion() -> None:
     with pytest.raises(ValidationError):
-        ClarificationWeights(business_impact=0, dependency_blocking=0, urgency=0, scope_risk=0)
+        ClarificationWeights(business_impact=0, dependency_blocking=0, urgency=0, scope_ambiguity=0, rework_risk=0)
     with pytest.raises(ValidationError):
         TechnologyWeights(fast_deployment=0, scalability=0, execution_speed=0)
 

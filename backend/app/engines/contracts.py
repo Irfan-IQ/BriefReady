@@ -10,8 +10,9 @@ from app.schemas import ActionTask, ClarificationQuestion, ExtractedRequirement,
 class ClarificationWeights(BaseModel):
     business_impact: float = Field(default=0.25, ge=0, le=1)
     dependency_blocking: float = Field(default=0.25, ge=0, le=1)
-    urgency: float = Field(default=0.25, ge=0, le=1)
-    scope_risk: float = Field(default=0.25, ge=0, le=1)
+    urgency: float = Field(default=0.20, ge=0, le=1)
+    scope_ambiguity: float = Field(default=0.15, ge=0, le=1)
+    rework_risk: float = Field(default=0.15, ge=0, le=1)
 
     @model_validator(mode="after")
     def has_weight(self) -> "ClarificationWeights":
@@ -22,20 +23,24 @@ class ClarificationWeights(BaseModel):
 
 class ClarificationRankingInput(BaseModel):
     questions: list[ClarificationQuestion]
-    requirements: list[ExtractedRequirement]
+    requirements: list[ExtractedRequirement] = Field(default_factory=list)
     weights: ClarificationWeights = Field(default_factory=ClarificationWeights)
 
 
 class RankedClarification(BaseModel):
     question_id: str
+    question: str
     rank: int = Field(ge=1)
     score: float = Field(ge=0, le=1)
     criterion_scores: dict[str, float]
+    weights: dict[str, float]
+    priority_category: Literal["high", "medium", "low"]
     explanation: str
 
 
 class ClarificationRankingResult(BaseModel):
     ranked: list[RankedClarification]
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ActionBriefInput(BaseModel):

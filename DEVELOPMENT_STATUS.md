@@ -42,6 +42,15 @@ Pipeline already runs Gemini, spaCy, and Regex in parallel, validates evidence, 
 - A copy-ready clarification message builder (`build_clarification_message`) and a stateless `POST /api/v1/clarifications/message` route are available for the frontend to produce a message without any email transport.
 - Added 7 new tests covering reason / blocking / suggested-format metadata, confirmed-requirement filtering, deduplication, conflict ambiguity flag, the copy-ready builder, the HTTP route, and the empty-list friendly message. `pytest -q` runs 42 tests.
 
+## Round 2 backend — Phase 4 TOPSIS clarification prioritisation (2026-12-11)
+
+- `ClarificationWeights` now carries five criteria: business impact, dependency blocking, urgency, scope ambiguity, rework risk. Weights are normalised to sum to 1 inside the engine, so the Pydantic bounds `[0, 1]` act only as sanity limits per axis.
+- `backend/app/engines/clarifications.py` implements a deterministic TOPSIS engine (no Gemini call): per-criterion scoring rubric, vector normalisation, weight application, positive and negative ideal solutions, Euclidean distance, relative closeness, ranking with ties broken by the original question priority then by input order. Edge cases handled: empty list, single question, constant columns (warning), identical scores (warning).
+- Results include the question id and text, 0–1 TOPSIS score, criterion scores, normalised weights used, `priority_category` (`high` / `medium` / `low`), and a short explanation naming the top contributing criteria.
+- A separate `rerank_clarifications` entry point accepts existing questions, requirements, and a new `ClarificationWeights` vector; it returns the updated ranking without touching extractors or Gemini.
+- Routes added: `POST /api/v1/clarifications/rank` for stateless use, and `POST /api/v1/projects/{p}/chats/{c}/analyses/{r}/clarifications/rank` for a saved analysis run (reuses the saved questions and requirements and respects urgency hints from the stored client text).
+- Added `backend/tests/test_clarifications.py` with 9 deterministic unit tests covering empty, single, ordering, zero-variance column, identical score, reranking, invalid weights, the HTTP route, and the shape of the ranked payload. `pytest -q` runs 51 tests.
+
 ## 1. Implemented features
 
 - Pasted plain-text normalization retains original wording and offsets. Gemini, spaCy, and Regex extractors run concurrently; evidence is checked against the original request; aligned findings become Confirmed, Unclear, or Missing. Clarification questions and a draft brief are produced.

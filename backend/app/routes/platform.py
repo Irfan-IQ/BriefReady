@@ -8,12 +8,22 @@ from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
 from app.db import get_db
 from app.dependencies import get_analysis_provider
+from app.engines.clarifications import rank_clarifications, rerank_clarifications
+from app.engines.contracts import (
+    ClarificationRankingInput, ClarificationRankingResult, ClarificationWeights,
+)
 from app.models import AnalysisRun, BriefVersion, Chat, Message, Project, utc_now
 from app.platform_schemas import (
     AnalysisRunRead, AnalysisRunSummary, BriefVersionCreate, BriefVersionRead,
     ChatCreate, ChatRead, ChatUpdate, MessageRead, ProjectCreate, ProjectRead, ProjectUpdate,
 )
-from app.schemas import ClientInput
+from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
+from pydantic import BaseModel
+
+
+class ClarificationRankingRequest(BaseModel):
+    questions: list[ClarificationQuestion] | None = None
+    weights: ClarificationWeights | None = None
 
 router = APIRouter(prefix="/api/v1", tags=["platform"])
 logger = logging.getLogger("briefready.platform")
@@ -165,6 +175,21 @@ def get_analysis(project_id: str, chat_id: str, run_id: str, db: Session = Depen
 def list_brief_versions(project_id: str, chat_id: str, run_id: str, db: Session = Depends(get_db)) -> list[BriefVersion]:
     require_run(db, project_id, chat_id, run_id)
     return list(db.scalars(select(BriefVersion).where(BriefVersion.analysis_run_id == run_id).order_by(BriefVersion.version.desc())))
+
+
+@router.post(
+    "/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/clarifications/rank",
+    response_model=ClarificationRankingResult,
+)
+def rank_run_clarifications(
+    project_id: str, chat_id: str, run_id: str,
+    payload: ClarificationRankingRequest, db: Session = Depends(get_db),
+) -> ClarificationRankingResult:
+    run = require_run(db, project_id, chat_id, run_id)
+    response = AnalysisResponse.model_validate(run.response_json)
+    questions = payload.questions if payload.questions is not None else response.questions
+    weights = payload.weights or ClarificationWeights()
+    return rerank_clarifications(questions, response.requirements, weights, source_text=response.input.text)
 
 
 @router.post("/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/brief-versions", response_model=BriefVersionRead, status_code=201)

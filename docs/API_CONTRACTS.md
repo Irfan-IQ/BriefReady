@@ -79,7 +79,7 @@ Pydantic models in `backend/app/engines/contracts.py` and matching TypeScript ty
 
 | Engine | Input | Output | Key invariant |
 | --- | --- | --- | --- |
-| Clarification ranking | `ClarificationRankingInput`: questions, requirements, `ClarificationWeights` | `ClarificationRankingResult`: ranked question IDs, 0–1 scores, criterion scores, explanations | TOPSIS weights for business impact, dependency blocking, urgency, and scope risk are nonnegative and not all zero. |
+| Clarification ranking | `ClarificationRankingInput`: questions, requirements, `ClarificationWeights` | `ClarificationRankingResult`: ranked entries (`question_id`, `question`, `rank`, `score`, `criterion_scores`, `weights`, `priority_category`, `explanation`) and optional warnings | TOPSIS weights cover business impact, dependency blocking, urgency, scope ambiguity, and rework risk; all nonnegative and not all zero. Engine normalises them to sum to 1 and never calls Gemini. |
 | Actionable brief | `ActionBriefInput`: requirements and candidate tasks | `ActionBriefResult`: ordered tasks, blocked tasks with unresolved requirement IDs, cycle task IDs | Dependencies use task IDs; do not present a cyclic graph as ordered. |
 | Technology recommendation | `TechnologyRecommendationInput`: project type, requirements, rule and Gemini candidates, `TechnologyWeights` | `TechnologyRecommendationResult`: ordered candidates with existing 0–100 scores and explanations | Only software projects may contain stack candidates. Weights cover fast deployment, scalability, and execution speed. |
 

@@ -13,6 +13,8 @@ from app.analysis.pipeline import analyze
 from app.analysis.questions import build_clarification_message
 from app.db import DatabaseUnavailable
 from app.dependencies import get_analysis_provider
+from app.engines.clarifications import rank_clarifications
+from app.engines.contracts import ClarificationRankingInput, ClarificationRankingResult
 from app.routes.platform import router as platform_router
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
 from pydantic import BaseModel
@@ -90,3 +92,8 @@ class ClarificationMessageResponse(BaseModel):
 @app.post("/api/v1/clarifications/message", response_model=ClarificationMessageResponse)
 def clarification_message(payload: ClarificationMessageRequest) -> ClarificationMessageResponse:
     return ClarificationMessageResponse(message=build_clarification_message(payload.questions))
+
+
+@app.post("/api/v1/clarifications/rank", response_model=ClarificationRankingResult)
+def clarification_rank(payload: ClarificationRankingInput) -> ClarificationRankingResult:
+    return rank_clarifications(payload)
