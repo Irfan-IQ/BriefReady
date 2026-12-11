@@ -13,8 +13,9 @@ from app.analysis.pipeline import analyze
 from app.analysis.questions import build_clarification_message
 from app.db import DatabaseUnavailable
 from app.dependencies import get_analysis_provider
+from app.engines.action_brief import generate_action_brief
 from app.engines.clarifications import rank_clarifications
-from app.engines.contracts import ClarificationRankingInput, ClarificationRankingResult
+from app.engines.contracts import ActionBriefInput, ActionBriefResult, ClarificationRankingInput, ClarificationRankingResult
 from app.routes.platform import router as platform_router
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
 from pydantic import BaseModel
@@ -97,3 +98,8 @@ def clarification_message(payload: ClarificationMessageRequest) -> Clarification
 @app.post("/api/v1/clarifications/rank", response_model=ClarificationRankingResult)
 def clarification_rank(payload: ClarificationRankingInput) -> ClarificationRankingResult:
     return rank_clarifications(payload)
+
+
+@app.post("/api/v1/action-brief", response_model=ActionBriefResult)
+def action_brief(payload: ActionBriefInput) -> ActionBriefResult:
+    return generate_action_brief(payload)

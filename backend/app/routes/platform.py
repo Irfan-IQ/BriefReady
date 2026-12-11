@@ -8,8 +8,10 @@ from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
 from app.db import get_db
 from app.dependencies import get_analysis_provider
+from app.engines.action_brief import generate_action_brief
 from app.engines.clarifications import rank_clarifications, rerank_clarifications
 from app.engines.contracts import (
+    ActionBriefInput, ActionBriefResult,
     ClarificationRankingInput, ClarificationRankingResult, ClarificationWeights,
 )
 from app.models import AnalysisRun, BriefVersion, Chat, Message, Project, utc_now
@@ -190,6 +192,19 @@ def rank_run_clarifications(
     questions = payload.questions if payload.questions is not None else response.questions
     weights = payload.weights or ClarificationWeights()
     return rerank_clarifications(questions, response.requirements, weights, source_text=response.input.text)
+
+
+@router.get(
+    "/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/action-brief",
+    response_model=ActionBriefResult,
+)
+def get_run_action_brief(project_id: str, chat_id: str, run_id: str, db: Session = Depends(get_db)) -> ActionBriefResult:
+    run = require_run(db, project_id, chat_id, run_id)
+    response = AnalysisResponse.model_validate(run.response_json)
+    clarification_ids = [question.id for question in response.questions if question.blocking]
+    return generate_action_brief(ActionBriefInput(
+        requirements=response.requirements, clarification_question_ids=clarification_ids,
+    ))
 
 
 @router.post("/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/brief-versions", response_model=BriefVersionRead, status_code=201)

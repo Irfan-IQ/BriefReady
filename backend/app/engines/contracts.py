@@ -44,19 +44,42 @@ class ClarificationRankingResult(BaseModel):
 
 
 class ActionBriefInput(BaseModel):
-    requirements: list[ExtractedRequirement]
-    candidate_tasks: list[ActionTask]
+    requirements: list[ExtractedRequirement] = Field(default_factory=list)
+    candidate_tasks: list[ActionTask] = Field(default_factory=list)
+    clarification_question_ids: list[str] = Field(default_factory=list)
 
 
 class BlockedTask(BaseModel):
     task: ActionTask
-    blocking_requirement_ids: list[str]
+    blocking_requirement_ids: list[str] = Field(default_factory=list)
+    blocking_clarification_ids: list[str] = Field(default_factory=list)
+    blocking_task_ids: list[str] = Field(default_factory=list)
+    reason: str = ""
+
+
+class GraphNode(BaseModel):
+    id: str
+    title: str
+    level: int = Field(ge=0)
+    category: str
+    blocked: bool = False
+
+
+class GraphEdge(BaseModel):
+    source: str
+    target: str
 
 
 class ActionBriefResult(BaseModel):
-    ordered_tasks: list[ActionTask]
-    blocked_tasks: list[BlockedTask]
+    tasks: list[ActionTask] = Field(default_factory=list)
+    ordered_tasks: list[ActionTask] = Field(default_factory=list)
+    nodes: list[GraphNode] = Field(default_factory=list)
+    edges: list[GraphEdge] = Field(default_factory=list)
+    dependency_levels: list[list[str]] = Field(default_factory=list)
+    parallel_groups: list[list[str]] = Field(default_factory=list)
+    blocked_tasks: list[BlockedTask] = Field(default_factory=list)
     cycle_task_ids: list[str] = Field(default_factory=list)
+    validation_errors: list[str] = Field(default_factory=list)
 
 
 class TechnologyWeights(BaseModel):

@@ -41,6 +41,8 @@ export interface ClarificationQuestion {
   suggested_format: string | null
 }
 
+export type ActionTaskCategory = 'discovery' | 'design' | 'build' | 'integration' | 'testing' | 'launch' | 'other'
+
 export interface ActionTask {
   id: string
   title: string
@@ -48,6 +50,9 @@ export interface ActionTask {
   priority: number // 1 (highest) through 3
   depends_on: string[]
   requirement_ids: string[]
+  category: ActionTaskCategory
+  blocking_clarification_ids: string[]
+  explanation: string
 }
 
 export interface TechnologyStackCandidate {

@@ -51,6 +51,16 @@ Pipeline already runs Gemini, spaCy, and Regex in parallel, validates evidence, 
 - Routes added: `POST /api/v1/clarifications/rank` for stateless use, and `POST /api/v1/projects/{p}/chats/{c}/analyses/{r}/clarifications/rank` for a saved analysis run (reuses the saved questions and requirements and respects urgency hints from the stored client text).
 - Added `backend/tests/test_clarifications.py` with 9 deterministic unit tests covering empty, single, ordering, zero-variance column, identical score, reranking, invalid weights, the HTTP route, and the shape of the ranked payload. `pytest -q` runs 51 tests.
 
+## Round 2 backend — Phase 5 actionable brief engine (2026-12-11)
+
+- `ActionTask` gained `category`, `blocking_clarification_ids`, and `explanation` fields (mirrored in `frontend/src/types/api.ts`). Generated implementation tasks are labelled as recommendations rather than client-confirmed facts.
+- `backend/app/engines/action_brief.py` implements rule-based task extraction from Confirmed requirements using a small template catalogue, plus a full DAG/Kahn's topological sort with deterministic ordering (ties broken by task priority then input order).
+- Dependency validation strips self-dependencies, duplicate edges, and references to unknown task ids, all reported as `validation_errors`. Cycles are detected and never silently flattened; cyclic nodes are returned under `cycle_task_ids` and marked blocked.
+- Blocked status propagates: a task is blocked when it owns unresolved requirement ids, carries `blocking_clarification_ids`, or depends on any blocked task; each `BlockedTask` entry records the reason and the specific blocking ids.
+- Results include graph nodes with dependency levels, edges, parallel execution groups, ordered tasks, blocked tasks, cycle ids, and validation errors — enough for a frontend to render the dependency graph without implementing any graph algorithm itself.
+- Routes added: `POST /api/v1/action-brief` for stateless use and `GET /api/v1/projects/{p}/chats/{c}/analyses/{r}/action-brief` for a saved run; the per-run route forwards saved requirements and blocking question ids and never calls Gemini.
+- Added `backend/tests/test_action_brief.py` with 9 deterministic tests covering linear, branching, disconnected, cyclic, invalid, self-dependency, blocked-propagation, rule-based extraction, and the HTTP route. `pytest -q` runs 60 tests.
+
 ## 1. Implemented features
 
 - Pasted plain-text normalization retains original wording and offsets. Gemini, spaCy, and Regex extractors run concurrently; evidence is checked against the original request; aligned findings become Confirmed, Unclear, or Missing. Clarification questions and a draft brief are produced.

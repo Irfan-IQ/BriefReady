@@ -81,6 +81,9 @@ class ActionTask(BaseModel):
     priority: int = Field(ge=1, le=3)
     depends_on: list[str] = Field(default_factory=list)
     requirement_ids: list[str] = Field(default_factory=list)
+    category: Literal["discovery", "design", "build", "integration", "testing", "launch", "other"] = "other"
+    blocking_clarification_ids: list[str] = Field(default_factory=list)
+    explanation: str = ""
 
 
 class TechnologyStackCandidate(BaseModel):
