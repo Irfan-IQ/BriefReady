@@ -26,6 +26,15 @@ Missing for Round 2 and queued for later phases:
 
 Bugs or regressions found during the audit: none; no fixes needed to stabilise the baseline.
 
+## Round 2 backend — Phase 2 hybrid extraction (2026-12-11)
+
+Pipeline already runs Gemini, spaCy, and Regex in parallel, validates evidence, supports a conditional second Gemini pass that can either keep a conflict Unclear or prefer a supported interpretation, and never fabricates Missing evidence. Phase 2 kept that behaviour and extended context-aware Missing detection to the categories named in the Round 2 prompt:
+
+- Added Missing decisions for budget and acceptance criteria whenever a software-like request mentions a website, app, platform, system, or product without stating money or a definition of done. Matching clarification questions are emitted at TOPSIS-ready priorities (budget at 1, acceptance criteria at 2).
+- Added regression tests covering the new Missing paths and confirming that explicit budget or launch-criteria wording suppresses them.
+
+`pytest -q` now runs 35 tests (previous 32 plus 3 new), all passing.
+
 ## 1. Implemented features
 
 - Pasted plain-text normalization retains original wording and offsets. Gemini, spaCy, and Regex extractors run concurrently; evidence is checked against the original request; aligned findings become Confirmed, Unclear, or Missing. Clarification questions and a draft brief are produced.

@@ -28,6 +28,18 @@ def add_missing_decisions(text: str, requirements: list[ExtractedRequirement]) -
         add(RequirementCategory.FEATURE, "The ordering and payment flow is not specified.")
     if re.search(r"\b(?:booking|reservations?|reserve classes)\b", lower) and not re.search(r"\b(?:cancel|reschedul|change booking)\b", lower):
         add(RequirementCategory.CONSTRAINT, "Booking changes and cancellation rules are not specified.")
+    has_budget = (
+        re.search(r"\$\s?\d", lower)
+        or re.search(r"\b(?:budget|cost|price|spend|invest)\b", lower)
+        or re.search(r"\b\d[\d,]*\s?(?:usd|eur|gbp|cad|aud)\b", lower)
+    )
+    if any(term in lower for term in ("website", "web site", "app", "platform", "system", "product")) and not has_budget:
+        add(RequirementCategory.CONSTRAINT, "The budget has not been specified.")
+    if any(term in lower for term in ("website", "web site", "app", "platform", "system", "product")) and not re.search(
+        r"\b(?:acceptance|accept(?:ed|able)?|sign\s?off|approval|done|launch criteria|success criteria|definition of done)\b",
+        lower,
+    ):
+        add(RequirementCategory.OTHER, "Acceptance criteria for completion have not been specified.")
     return result
 
 
@@ -65,6 +77,12 @@ def generate_questions(requirements: list[ExtractedRequirement], conflict_questi
             priority = 1
         elif "Booking changes and cancellation" in item.statement:
             question = "Can customers cancel or reschedule bookings, and under what rules?"
+            priority = 2
+        elif "budget has not been specified" in item.statement:
+            question = "What is the budget for this work?"
+            priority = 1
+        elif "Acceptance criteria" in item.statement:
+            question = "What acceptance criteria will mark this work as complete?"
             priority = 2
         elif "meaning of" in item.statement.casefold():
             question = f"What do you mean by {item.evidence[0].quote!r}?"

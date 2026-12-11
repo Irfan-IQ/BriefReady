@@ -263,6 +263,27 @@ def test_context_specific_missing_decisions_and_relevant_questions() -> None:
     assert any("How should online ordering and payment work?" == item.question for item in response.questions)
 
 
+def test_missing_budget_and_acceptance_criteria_detected_for_software_requests() -> None:
+    response, _ = run("Build a website with online ordering.")
+    missing = [item for item in response.requirements if item.status == RequirementStatus.MISSING]
+    assert any("budget has not been specified" in item.statement for item in missing)
+    assert any("Acceptance criteria" in item.statement for item in missing)
+    assert any(item.question == "What is the budget for this work?" for item in response.questions)
+    assert any(item.question == "What acceptance criteria will mark this work as complete?" for item in response.questions)
+
+
+def test_budget_present_in_text_skips_missing_budget_decision() -> None:
+    response, _ = run("Build a website. Budget is $5,000.")
+    missing = [item for item in response.requirements if item.status == RequirementStatus.MISSING]
+    assert not any("budget has not been specified" in item.statement for item in missing)
+
+
+def test_acceptance_criteria_mention_skips_missing_decision() -> None:
+    response, _ = run("Build a website. Launch criteria: all pages respond under 2 seconds.")
+    missing = [item for item in response.requirements if item.status == RequirementStatus.MISSING]
+    assert not any("Acceptance criteria" in item.statement for item in missing)
+
+
 def test_gemini_output_requires_valid_pydantic_structure() -> None:
     try:
         GeminiExtraction.model_validate({"findings": [{"topic": "budget", "value": "100", "category": "constraint", "statement": "budget", "evidence_quote": "$100", "confidence": 2}]})
