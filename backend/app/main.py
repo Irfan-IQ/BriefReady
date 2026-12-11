@@ -1,16 +1,17 @@
 import logging
 from time import perf_counter
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
 from app.config import get_settings
-from app.analysis.gemini_provider import LiveGeminiProvider, MockGeminiProvider
+from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
 from app.db import DatabaseUnavailable
+from app.dependencies import get_analysis_provider
 from app.routes.platform import router as platform_router
 from app.schemas import AnalysisResponse, ClientInput
 
@@ -70,14 +71,7 @@ def health() -> dict[str, str]:
 
 
 @app.post("/api/v1/analyze", response_model=AnalysisResponse)
-async def analyze_request(client_input: ClientInput) -> AnalysisResponse:
+async def analyze_request(client_input: ClientInput, provider: GeminiProvider = Depends(get_analysis_provider)) -> AnalysisResponse:
     if not client_input.text.strip():
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
-    settings = get_settings()
-    if settings.analysis_provider == "gemini":
-        if not settings.gemini_api_key:
-            raise HTTPException(status_code=503, detail="Gemini provider is not configured")
-        provider = LiveGeminiProvider(settings.gemini_api_key, settings.gemini_model)
-    else:
-        provider = MockGeminiProvider()
     return await analyze(client_input, provider)

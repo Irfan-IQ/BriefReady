@@ -4,10 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.analysis.gemini_provider import LiveGeminiProvider, MockGeminiProvider
+from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
-from app.config import get_settings
 from app.db import get_db
+from app.dependencies import get_analysis_provider
 from app.models import AnalysisRun, BriefVersion, Chat, Message, Project, utc_now
 from app.platform_schemas import (
     AnalysisRunRead, AnalysisRunSummary, BriefVersionCreate, BriefVersionRead,
@@ -126,17 +126,10 @@ def list_messages(project_id: str, chat_id: str, db: Session = Depends(get_db)) 
 
 
 @router.post("/projects/{project_id}/chats/{chat_id}/analyses", response_model=AnalysisRunRead, status_code=201)
-async def create_analysis(project_id: str, chat_id: str, payload: ClientInput, db: Session = Depends(get_db)) -> AnalysisRunRead:
+async def create_analysis(project_id: str, chat_id: str, payload: ClientInput, db: Session = Depends(get_db), provider: GeminiProvider = Depends(get_analysis_provider)) -> AnalysisRunRead:
     chat = require_chat(db, project_id, chat_id)
     if not payload.text.strip():
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
-    settings = get_settings()
-    if settings.analysis_provider == "gemini":
-        if not settings.gemini_api_key:
-            raise HTTPException(status_code=503, detail="Gemini provider is not configured")
-        provider = LiveGeminiProvider(settings.gemini_api_key, settings.gemini_model)
-    else:
-        provider = MockGeminiProvider()
     response = await analyze(payload, provider)
     message = Message(chat_id=chat_id, role="client", content=payload.text)
     db.add(message)

@@ -90,6 +90,8 @@ class TechnologyStackCandidate(BaseModel):
 
 class AnalysisResponse(BaseModel):
     analysis_id: str
+    analysis_status: Literal["complete", "degraded"] = "complete"
+    warnings: list[str] = Field(default_factory=list)
     input: ClientInput
     requirements: list[ExtractedRequirement]
     extractor_results: list[ExtractorResult]

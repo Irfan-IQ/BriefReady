@@ -57,6 +57,8 @@ export interface TechnologyStackCandidate {
 
 export interface AnalysisResponse {
   analysis_id: string
+  analysis_status: 'complete' | 'degraded'
+  warnings: string[]
   input: ClientInput
   requirements: ExtractedRequirement[]
   extractor_results: ExtractorResult[]

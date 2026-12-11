@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
+from app.dependencies import get_analysis_provider
+from app.analysis.gemini_provider import MockGeminiProvider
 from app.main import app
 from app import models as _models  # noqa: F401 - register tables
 
@@ -92,6 +94,34 @@ def test_validation_and_missing_project_use_consistent_errors() -> None:
             missing = client.get("/api/v1/projects/unknown")
             assert missing.status_code == 404
             assert missing.json()["error"]["code"] == "not_found"
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+def test_standalone_and_persisted_routes_share_provider_dependency() -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    provider = MockGeminiProvider()
+
+    def test_db() -> Iterator[Session]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = test_db
+    app.dependency_overrides[get_analysis_provider] = lambda: provider
+    try:
+        with TestClient(app) as client:
+            project_id = client.post("/api/v1/projects", json={"name": "Shared provider"}).json()["id"]
+            chat_id = client.post(f"/api/v1/projects/{project_id}/chats", json={"title": "Request"}).json()["id"]
+            payload = {"text": "Build a modern website quickly.", "project_type": "software"}
+            standalone = client.post("/api/v1/analyze", json=payload)
+            persisted = client.post(f"/api/v1/projects/{project_id}/chats/{chat_id}/analyses", json=payload)
+            assert standalone.status_code == 200
+            assert persisted.status_code == 201
+            assert provider.extract_calls == 2
+            assert standalone.json()["analysis_status"] == persisted.json()["response"]["analysis_status"]
+            assert standalone.json()["requirements"] == persisted.json()["response"]["requirements"]
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

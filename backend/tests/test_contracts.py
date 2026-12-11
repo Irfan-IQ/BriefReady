@@ -16,6 +16,15 @@ def test_health_check() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_frontend_origin_can_preflight_project_requests() -> None:
+    response = TestClient(app).options(
+        "/api/v1/projects",
+        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"},
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
 def test_mock_analysis_preserves_evidence_and_dependencies() -> None:
     analysis = AnalysisResponse.model_validate(json.loads(FIXTURE.read_text(encoding="utf-8-sig")))
     requirement_ids = {item.id for item in analysis.requirements}

@@ -39,7 +39,7 @@ Errors use `{"error":{"code":"validation_error|not_found|conflict|service_unavai
 
 ### `POST /api/v1/analyze`
 
-This route accepts `ClientInput` and returns `AnalysisResponse`. It runs the Gemini, spaCy, and Regex extractors concurrently, validates evidence, compares explicit values, and asks clarifying questions. The default `ANALYSIS_PROVIDER=mock` makes no network request; set it to `gemini` and provide `GEMINI_API_KEY` to use the live provider. A missing key in live mode returns HTTP 503. Input validation uses FastAPI's standard HTTP 422 response. Individual extractor failures appear in `extractor_results[].warnings`; authentication rules remain undecided.
+This route accepts `ClientInput` and returns `AnalysisResponse`. The nested persisted analysis route uses the same orchestration and provider dependency. Both run Gemini, spaCy, and Regex concurrently, validate evidence, compare findings, and ask clarifying questions. The default `ANALYSIS_PROVIDER=mock` makes no network request; set it to `gemini` and provide `GEMINI_API_KEY` to use the live provider. A missing key in live mode returns HTTP 503. Input validation returns HTTP 422 in the common error envelope. Authentication rules remain undecided.
 
 Example request:
 
@@ -49,7 +49,9 @@ Example request:
 
 The full example response is [`shared/fixtures/analysis-website.json`](../shared/fixtures/analysis-website.json). More sample inputs are in [`shared/fixtures/client-requests.json`](../shared/fixtures/client-requests.json).
 
-The pipeline currently leaves `tasks` and `stack_candidates` empty. Those fields are reserved for later DAG and MCDA work. `brief_markdown` includes only Confirmed statements, with unresolved items under “To be confirmed.” A Gemini-only proposal with a valid quote remains Unclear until a deterministic extractor supports it; extractor silence alone does not create a conflict. A second Gemini call occurs only when validated findings for the same topic have incompatible explicit values.
+The pipeline currently leaves `tasks` and `stack_candidates` empty. Those fields are reserved for later DAG and MCDA work. `brief_markdown` includes only Confirmed statements, with unresolved items under “To be confirmed.” A Gemini-only proposal can be Confirmed if its exact quote, requested action, subject, polarity, and statement support are clear. An existing quote alone is insufficient. Extractor silence is not a disagreement. A second Gemini call occurs only when validated findings for the same topic have incompatible explicit values; an explicit client contradiction remains Unclear even if the model selects a side.
+
+`analysis_status` is `complete` or `degraded`. `warnings` gives user-facing reasons for reduced coverage, including mock Gemini, extractor failure, unavailable full spaCy model, or failed reconciliation. Detailed per-extractor diagnostics remain in `extractor_results[].warnings`. Historical response JSON without these two fields remains readable through Pydantic defaults.
 
 ## Shared model fields
 
@@ -63,6 +65,18 @@ The pipeline currently leaves `tasks` and `stack_candidates` empty. Those fields
 | `ClarificationQuestion` | `id`, `question`, `priority`, `requirement_ids` | Priority 1 is highest; allowed range 1–3. |
 | `ActionTask` | `id`, `title`, `description`, `priority`, `depends_on`, `requirement_ids` | `depends_on` lists task IDs. Task dependencies should form a DAG. Priority 1 is highest. |
 | `TechnologyStackCandidate` | `id`, `name`, `rationale`, `score`, `criterion_scores`, `requirement_ids` | Score is 0–100 or `null` if unranked. `criterion_scores` holds future MCDA component scores; candidates are suggestions, never client facts. |
-| `AnalysisResponse` | `analysis_id`, `input`, `requirements`, `extractor_results`, `questions`, `tasks`, `stack_candidates`, `brief_markdown` | `requirements` contains reconciled findings. Brief prose may assert only confirmed details; unresolved items belong under “To be confirmed.” |
+| `AnalysisResponse` | `analysis_id`, `analysis_status`, `warnings`, `input`, `requirements`, `extractor_results`, `questions`, `tasks`, `stack_candidates`, `brief_markdown` | `requirements` contains reconciled findings. Brief prose may assert only confirmed details; unresolved items belong under “To be confirmed.” |
 
 IDs are stable within one response. `requirement_ids` refer to reconciled requirements. `tasks` and `stack_candidates` may be empty; non-software projects generally have no stack candidates. Future analysis code must verify cross-references, evidence text, and acyclic task dependencies before returning a response.
+
+## Next engine contracts (not yet API routes)
+
+Pydantic models in `backend/app/engines/contracts.py` and matching TypeScript types in `frontend/src/types/engines.ts` define the future integration boundary. No ranking, graph, or recommendation algorithm is implemented yet.
+
+| Engine | Input | Output | Key invariant |
+| --- | --- | --- | --- |
+| Clarification ranking | `ClarificationRankingInput`: questions, requirements, `ClarificationWeights` | `ClarificationRankingResult`: ranked question IDs, 0–1 scores, criterion scores, explanations | TOPSIS weights for business impact, dependency blocking, urgency, and scope risk are nonnegative and not all zero. |
+| Actionable brief | `ActionBriefInput`: requirements and candidate tasks | `ActionBriefResult`: ordered tasks, blocked tasks with unresolved requirement IDs, cycle task IDs | Dependencies use task IDs; do not present a cyclic graph as ordered. |
+| Technology recommendation | `TechnologyRecommendationInput`: project type, requirements, rule and Gemini candidates, `TechnologyWeights` | `TechnologyRecommendationResult`: ordered candidates with existing 0–100 scores and explanations | Only software projects may contain stack candidates. Weights cover fast deployment, scalability, and execution speed. |
+
+Engines normalize configured weights before scoring. Their eventual route or pipeline adapters should map outputs to existing `AnalysisResponse.questions`, `.tasks`, and `.stack_candidates` without changing confirmed evidence. See `backend/app/engines/README.md` for the intended pure function signatures. Shared project context is specified separately in `docs/PROJECT_CONTEXT.md`.

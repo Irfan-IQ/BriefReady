@@ -47,14 +47,14 @@ class LiveGeminiProvider:
         from google import genai
         from google.genai import types
 
-        report = [{"topic": item.topic, "findings": [{"extractor": source, **finding.model_dump(mode="json")} for source, finding in zip(item.sources, item.findings, strict=True)]} for item in conflicts]
+        report = [{"topic": item.topic, "kind": item.kind, "findings": [{"extractor": source, **finding.model_dump(mode="json")} for source, finding in zip(item.sources, item.findings, strict=True)]} for item in conflicts]
         client = genai.Client(api_key=self.api_key)
         try:
             response = await client.aio.models.generate_content(
                 model=self.model,
-                contents=f"Client text (JSON): {json.dumps(markdown)}\nConflicting findings (JSON): {json.dumps(report)}\nExplain each conflict and ask one concise client question per topic. Keep resolution unclear.",
+                contents=f"Client text (JSON): {json.dumps(markdown)}\nConflicting findings (JSON): {json.dumps(report)}\nExplain each conflict and ask one concise client question per topic. Genuine client contradictions stay unclear. For an extractor interpretation error, you may select one exactly quoted supported finding.",
                 config=types.GenerateContentConfig(
-                    system_instruction=_SYSTEM + " Conflicting client statements stay unclear until the client resolves them.",
+                    system_instruction=_SYSTEM + " Genuine client contradictions stay unclear. Never choose a side merely because an extractor claims it.",
                     response_mime_type="application/json",
                     response_schema=ReconciliationBatch,
                     temperature=0,

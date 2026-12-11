@@ -30,7 +30,7 @@ npm run dev
 
 Open `http://localhost:5173`. With `VITE_USE_MOCK_API=true`, project/chat/analysis/brief data stays in browser localStorage, and the prefilled bakery request uses `shared/fixtures/analysis-website.json`. Other text is stored without fabricated findings. Set `VITE_USE_MOCK_API=false` to use FastAPI after configuring PostgreSQL. On Windows PowerShell, use `Copy-Item .env.example .env` and `npm.cmd` if `npm.ps1` is blocked.
 
-Checks: `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run test:mock`.
+Checks: `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run test:mock`. With a local backend running in mock Gemini mode, set `BRIEFREADY_TEST_API_URL=http://127.0.0.1:8000` and run `npm run test:real-api` to verify the frontend API adapter against FastAPI.
 
 ## Backend
 
@@ -48,6 +48,8 @@ uvicorn app.main:app --reload
 The initial migration creates projects, chats, messages, analysis runs, and brief versions. Open `http://localhost:8000/api/v1/health` for `{"status":"ok"}` or `http://localhost:8000/docs` for OpenAPI. `POST /api/v1/analyze` remains stateless; `POST /api/v1/projects/{project_id}/chats/{chat_id}/analyses` persists the request, response, and first brief version. Mock mode (`ANALYSIS_PROVIDER=mock`) makes no Gemini request. Set `ANALYSIS_PROVIDER=gemini` and `GEMINI_API_KEY` in `backend/.env` for live extraction. On PowerShell, activate with `.venv\Scripts\Activate.ps1` if allowed, or call `.venv\Scripts\python.exe` directly; use `Copy-Item` for the environment file.
 
 Run backend checks from `backend/` with `python -m pytest`. Tests use an isolated SQLite database for the mock workflow. A PostgreSQL server is required for production migrations and persistence.
+
+Both analysis routes disclose reduced coverage through `analysis_status=degraded` and `warnings` when mock Gemini, a reduced spaCy mode, or an extractor failure is involved. This keeps the offline workflow usable without presenting partial results as complete.
 
 ## Environment and contracts
 

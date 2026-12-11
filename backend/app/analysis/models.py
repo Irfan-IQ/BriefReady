@@ -28,7 +28,8 @@ class Reconciliation(BaseModel):
     topic: str
     explanation: str
     question: str
-    resolution: Literal["unclear"] = "unclear"
+    resolution: Literal["unclear", "prefer_supported"] = "unclear"
+    selected_quote: str | None = None
 
 
 class ReconciliationBatch(BaseModel):
@@ -56,3 +57,4 @@ class Conflict:
     topic: str
     findings: list[Finding]
     sources: list[str]
+    kind: Literal["client_contradiction", "extractor_disagreement"] = "client_contradiction"

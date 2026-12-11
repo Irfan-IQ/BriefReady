@@ -136,6 +136,17 @@ def test_semantically_equivalent_topics_merge_without_conflict() -> None:
     assert compared.requirements[0].status == RequirementStatus.CONFIRMED
 
 
+def test_same_vague_phrase_is_deduplicated_across_extractors() -> None:
+    source = NormalizedInput("Make it modern.", "Make it modern.", "client_request")
+    gemini = Finding(topic="style", value="unspecified", category=RequirementCategory.CONSTRAINT,
+                     statement="Modern style is unclear.", evidence_quote="modern", vague=True)
+    spacy = Finding(topic="meaning:modern", value="unspecified", category=RequirementCategory.CONSTRAINT,
+                    statement="The meaning of modern needs clarification.", evidence_quote="modern", vague=True)
+    result = compare_findings(source, {"gemini": [gemini], "spacy": [spacy], "regex": []})
+    assert len(result.requirements) == 1
+    assert result.requirements[0].status == RequirementStatus.UNCLEAR
+
+
 def test_opposed_feature_requirements_remain_unclear() -> None:
     text = "Include online payments. Do not include online payments."
     provider = MockGeminiProvider(GeminiExtraction(findings=[
@@ -163,12 +174,93 @@ def test_hallucinated_evidence_is_rejected_and_never_confirmed() -> None:
     assert provider.reconcile_calls == 0
     assert not any(item.statement == "accept credit cards" for item in response.requirements)
     assert any("quote absent" in warning for warning in response.extractor_results[0].warnings)
+    assert any("failed evidence" in warning for warning in response.warnings)
 
 
 def test_existing_quote_with_unsupported_gemini_claim_stays_unclear() -> None:
     provider = MockGeminiProvider(GeminiExtraction(findings=[finding("payment", "required", "Build a website", "Accept credit cards")]))
     response, _ = run("Build a website.", provider)
     assert not any(item.statement == "Accept credit cards" and item.status == RequirementStatus.CONFIRMED for item in response.requirements)
+
+
+def test_gemini_only_explicit_supported_request_can_be_confirmed() -> None:
+    text = "Please include customer testimonials."
+    candidate = finding(
+        "customer testimonials", "required", "Please include customer testimonials", "Include customer testimonials"
+    )
+    source = NormalizedInput(text, text, "client_request")
+    compared = compare_findings(source, {"gemini": [candidate], "spacy": [], "regex": []})
+    item = compared.requirements[0]
+    assert item.status == RequirementStatus.CONFIRMED
+    assert item.evidence[0].quote == "Please include customer testimonials"
+
+
+def test_gemini_only_explicit_exclusion_can_be_confirmed() -> None:
+    text = "Do not include online payments."
+    candidate = finding(
+        "online payments", "excluded", "Do not include online payments", "Exclude online payments"
+    )
+    compared = compare_findings(NormalizedInput(text, text, "client_request"), {"gemini": [candidate], "spacy": [], "regex": []})
+    assert compared.requirements[0].status == RequirementStatus.CONFIRMED
+
+
+def test_interpretation_opposite_to_quote_is_rejected_not_client_conflict() -> None:
+    provider = MockGeminiProvider(GeminiExtraction(findings=[finding(
+        "online payments", "required", "Do not include online payments", "Include online payments"
+    )]))
+    response, provider = run("Do not include online payments.", provider)
+    assert provider.reconcile_calls == 0
+    assert not any(item.status == RequirementStatus.CONFIRMED and item.statement == "Include online payments" for item in response.requirements)
+    assert any("contradicts quoted wording" in message for message in response.extractor_results[0].warnings)
+
+
+def test_reconciliation_can_correct_extractor_interpretation_but_not_client_contradiction() -> None:
+    provider = MockGeminiProvider(
+        GeminiExtraction(findings=[finding("website", "optional", "Build a website", "Build a website")]),
+        ReconciliationBatch(conflicts=[Reconciliation(
+            topic="website", explanation="Optional was a misread.", question="Should we build the website?",
+            resolution="prefer_supported", selected_quote="Build a website",
+        )]),
+    )
+    response, provider = run("Build a website.", provider)
+    assert provider.reconcile_calls == 1
+    assert any(item.statement == "build website." and item.status == RequirementStatus.CONFIRMED for item in response.requirements)
+    assert not any("Should we build the website?" in item.question for item in response.questions)
+
+    contradiction = MockGeminiProvider(reconciliation=ReconciliationBatch(conflicts=[Reconciliation(
+        topic="budget", explanation="Two budgets are stated.", question="Which budget is final?",
+        resolution="prefer_supported", selected_quote="$5,000",
+    )]))
+    result, contradiction = run("Budget is $5,000. Budget is $7,000.", contradiction)
+    assert contradiction.reconcile_calls == 1
+    assert any(item.statement == "Conflicting statements about budget." and item.status == RequirementStatus.UNCLEAR for item in result.requirements)
+
+
+def test_mock_or_failed_extractor_is_explicitly_degraded(monkeypatch) -> None:
+    response, _ = run("Build a website.")
+    assert response.analysis_status == "degraded"
+    assert any("mocked" in warning for warning in response.warnings)
+
+    import app.analysis.pipeline as pipeline
+
+    def fail_regex(_: str):
+        raise RuntimeError("synthetic extractor failure")
+
+    monkeypatch.setattr(pipeline, "extract_regex", fail_regex)
+    failed, _ = run("Build a website.")
+    assert failed.analysis_status == "degraded"
+    assert any("Extractor failed" in warning for result in failed.extractor_results for warning in result.warnings)
+    assert any("failed" in warning for warning in failed.warnings)
+
+
+def test_context_specific_missing_decisions_and_relevant_questions() -> None:
+    response, _ = run("Build a website with online ordering.")
+    missing = [item for item in response.requirements if item.status == RequirementStatus.MISSING]
+    assert all(item.evidence == [] for item in missing)
+    assert any("page list" in item.statement for item in missing)
+    assert any("ordering and payment" in item.statement for item in missing)
+    assert any("intended users" in item.statement for item in missing)
+    assert any("How should online ordering and payment work?" == item.question for item in response.questions)
 
 
 def test_gemini_output_requires_valid_pydantic_structure() -> None:

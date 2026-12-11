@@ -1,0 +1,91 @@
+# BriefReady development status
+
+Updated 2026-12-11. This document separates implemented behavior from the next engines and from checks that require external services.
+
+## 1. Implemented features
+
+- Pasted plain-text normalization retains original wording and offsets. Gemini, spaCy, and Regex extractors run concurrently; evidence is checked against the original request; aligned findings become Confirmed, Unclear, or Missing. Clarification questions and a draft brief are produced.
+- A shared provider dependency configures both `POST /api/v1/analyze` and the nested persisted analysis route. Mock Gemini is the default; both routes use the same `analyze()` orchestration.
+- `AnalysisResponse.analysis_status` and `warnings` disclose mock or failed extraction and reduced spaCy capability. Historical saved JSON without these fields still parses through Pydantic defaults.
+- PostgreSQL-ready SQLAlchemy models and Alembic revision `0001_initial_platform` cover projects, chats, messages, analysis runs, and immutable brief versions. Project/chat CRUD and saved analysis/brief endpoints are active.
+- React workspace supports project/chat selection, request submission, source evidence review, grouped requirements, questions, editable brief, copy, and version history. Local mock mode uses browser storage; real mode uses the FastAPI paths.
+- Future engine data contracts exist in `backend/app/engines/contracts.py` and `frontend/src/types/engines.ts`; their algorithms and routes do not exist yet.
+
+## 2. Issues found and fixed in this integration
+
+- Removed duplicate Gemini provider selection from the standalone and persisted routes.
+- Gemini-only findings can now be Confirmed when the exact quote clearly supports their subject, action, polarity, and wording. A mere matching quote does not suffice; unsupported interpretations stay Unclear or are rejected when they contradict the quote.
+- Improved topic/value normalization and exact-quote deduplication. Comparison distinguishes explicit client contradictions from extractor interpretation disagreements. Reconciliation may correct an interpretation only when a selected quote passes support checks; it cannot erase a genuine client contradiction.
+- Added context-specific Missing decisions for page scope, intended users, online ordering/payment, and booking rules. Clarification questions are tailored and duplicate wording is merged.
+- Extractor failures, mock Gemini, reduced spaCy mode, and reconciliation failures now mark a run degraded instead of leaving it apparently complete.
+- Verified real frontend API paths against a running FastAPI server and compared standalone and persisted responses for the same input.
+
+## 3. Remaining limitations
+
+- Semantic support checks and topic alignment are conservative rules, not full entailment. Unusual paraphrases may remain separate or Unclear; human review is still needed before relying on a brief.
+- If Gemini supplies a repeated quote without offsets, the evidence validator uses its first occurrence; deterministic extractors retain their own source spans. A later model contract should request source offsets for repeated wording.
+- Without `en_core_web_sm`, spaCy uses its token fallback. No model download was performed.
+- Live Gemini extraction was not called. The configured `gemini-3.8-flash` model is listed in [Google's Gemini documentation](https://ai.google.dev/gemini-api/docs/get-started); the installed SDK accepted the Pydantic structured-output configuration locally. Availability, quota, latency, and actual live output still need a credentialed smoke test.
+- A PostgreSQL listener was reachable on `127.0.0.1:5432`, but no `DATABASE_URL` or password was configured; an unauthenticated connection was refused. Alembic generated PostgreSQL upgrade SQL, while integration persistence was verified with SQLite. Apply the migration to an authenticated PostgreSQL database before deployment.
+- The browser UI was typechecked, built, and served, and its API adapter was exercised over HTTP; interactive browser clicks and accessibility were not automated.
+- There is no approved-brief marker, project context builder, cross-run requirement identity, or change-event table. The latest saved brief is not automatically an approved brief.
+- Authentication and authorization remain undecided. The current project endpoints should not be exposed to untrusted users as a shared production service without access control.
+
+## 4. Tests actually executed
+
+| Check | Result |
+| --- | --- |
+| `backend/.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider` | 32 passed; original 21 remain passing. |
+| `npm.cmd install --offline` in `frontend/` | Up to date; dependencies available. |
+| `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd run build` | Passed. |
+| `npm.cmd run test:mock` | Passed project → chat → fixture analysis → brief version workflow. |
+| `npm.cmd run test:real-api` against FastAPI on port 8001 with mock Gemini and a temporary SQLite database | Passed real HTTP project → chat → analysis → saved version workflow; standalone and persisted analysis findings matched. Temporary database removed afterward. |
+| `python -m alembic upgrade head --sql` with a PostgreSQL URL | Generated `0001_initial_platform` upgrade SQL successfully; no database connection made. |
+| Installed Gemini SDK configuration construction | Accepted model configuration and Pydantic response schema locally; no live API request. |
+
+Not executed: an authenticated PostgreSQL migration, live Gemini request, or automated browser interaction test.
+
+## 5. Current API endpoints
+
+All paths begin with `/api/v1`.
+
+| Methods | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | Health without database or AI calls. |
+| `POST` | `/analyze` | Stateless analysis. |
+| `GET`, `POST` | `/projects` | List/create projects. |
+| `GET`, `PATCH`, `DELETE` | `/projects/{project_id}` | Read/update/delete project. |
+| `GET`, `POST` | `/projects/{project_id}/chats` | List/create chats. |
+| `GET`, `PATCH`, `DELETE` | `/projects/{project_id}/chats/{chat_id}` | Read/update/delete chat. |
+| `GET` | `/projects/{project_id}/chats/{chat_id}/messages` | Original client messages. |
+| `GET`, `POST` | `/projects/{project_id}/chats/{chat_id}/analyses` | List/persist analysis runs. |
+| `GET` | `/projects/{project_id}/chats/{chat_id}/analyses/{run_id}` | Retrieve saved analysis. |
+| `GET`, `POST` | `/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/brief-versions` | List/append brief versions. |
+
+See `docs/API_CONTRACTS.md` for request and response details.
+
+## 6. Remaining Round 2 work
+
+- Implement and validate TOPSIS question ranking, action task DAG and dependency ordering, and software-only weighted technology recommendations behind the defined engine contracts.
+- Integrate those engine outputs into `AnalysisResponse` without converting assumptions into confirmed requirements.
+- Add explicit brief approval, compact shared project context selection, and cross-run requirement change tracking as designed in `docs/PROJECT_CONTEXT.md`.
+- Test the production PostgreSQL migration and connected browser workflow; run an authorized, low-volume live Gemini smoke test if live AI is required for the demonstration.
+- Gather usability, accessibility, and reliability evidence for the working MVP. Keep Gmail, OAuth, Whisper, and document ingestion out of this phase.
+
+## 7–8. Recommended parallel allocation and exact ownership
+
+| Agent | Owns | Deliverable | Avoid editing |
+| --- | --- | --- | --- |
+| A: clarification and action brief | `backend/app/engines/clarifications.py`, `backend/app/engines/action_brief.py`, `backend/tests/test_clarifications.py`, `backend/tests/test_action_brief.py` | TOPSIS ranking with explanations; DAG ordering, cycle detection, and blocked tasks using `contracts.py`. | `backend/app/analysis/`, shared schemas, routes, frontend, migrations. |
+| B: technology recommendation | `backend/app/engines/technology.py`, `backend/tests/test_technology.py` | Rule and Gemini candidate merge, weighted MCDA ranking, software-only guard, transparent scores. | Agent A files, `backend/app/analysis/`, shared schemas, routes, frontend, migrations. |
+| Integrator after both branches | `backend/app/analysis/pipeline.py`, `backend/app/routes/platform.py`, `backend/app/schemas.py`, `frontend/src/types/api.ts`, `docs/API_CONTRACTS.md`, integration tests | Wire engine results, preserve contract compatibility, review evidence and end-to-end behavior. | Agent-owned algorithms while they are in progress. |
+
+Both agents should request shared contract changes from the integrator before editing `backend/app/engines/contracts.py` or `frontend/src/types/engines.ts`. They can work in separate worktrees or branches to avoid test file conflicts.
+
+## 9. Run the real backend and frontend with mock Gemini
+
+1. Create a PostgreSQL database named `briefready`. From `backend/`, copy `.env.example` to `.env`, set `DATABASE_URL` to that database, keep `ANALYSIS_PROVIDER=mock`, install `requirements-dev.txt`, run `alembic upgrade head`, then run `uvicorn app.main:app --reload`.
+2. From `frontend/`, run `npm install`, copy `.env.example` to `.env`, set `VITE_USE_MOCK_API=false` and `VITE_API_BASE_URL=http://localhost:8000`, then run `npm run dev`.
+3. Open `http://localhost:5173`, create a project and chat, submit a request, review evidence and warnings, edit the brief, and save a new version. No Gemini key is needed in mock mode. For an adapter-only HTTP check against the running backend, set `BRIEFREADY_TEST_API_URL=http://127.0.0.1:8000` and run `npm run test:real-api` from `frontend/`.
+
+Human intervention is needed for an authenticated PostgreSQL connection string and, only if live AI must be demonstrated, a Gemini credential. Neither is required for the next two algorithm agents to begin.

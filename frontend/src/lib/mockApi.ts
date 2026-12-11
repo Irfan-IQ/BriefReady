@@ -36,7 +36,7 @@ function mockResponse(input: ClientInput, runId: string): AnalysisResponse {
     return { ...(fixture as AnalysisResponse), analysis_id: runId, input }
   }
   return {
-    analysis_id: runId, input, requirements: [],
+    analysis_id: runId, analysis_status: 'degraded', warnings: ['No fixture analysis exists for this request.'], input, requirements: [],
     extractor_results: [{ extractor: 'gemini', requirements: [], warnings: ['Offline sample mode only analyzes the prefilled bakery request.'] }],
     questions: [], tasks: [], stack_candidates: [],
     brief_markdown: '# Draft brief\n\nNo analysis is available for this text in offline sample mode. Connect the backend to analyze it.\n',

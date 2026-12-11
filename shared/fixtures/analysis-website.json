@@ -1,5 +1,7 @@
 ﻿{
     "analysis_id":  "mock-bakery-001",
+    "analysis_status":  "degraded",
+    "warnings":  ["Static sample response; no analysis was run."],
     "input":  {
                   "text":  "We need a modern website for our bakery. It should have a menu, online ordering, and a contact page. Please launch by March 15. We can provide photos, but need you to write the copy.",
                   "source_id":  "client_request",
