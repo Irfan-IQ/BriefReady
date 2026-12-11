@@ -71,6 +71,13 @@ Pipeline already runs Gemini, spaCy, and Regex in parallel, validates evidence, 
 - Routes added: `POST /api/v1/technology/rank` (stateless, accepts rule/Gemini candidates or generates rule candidates from requirements) and `POST /api/v1/projects/{p}/chats/{c}/analyses/{r}/technology/rank` (uses the saved run's stored candidates when present, otherwise regenerates from saved requirements).
 - Added `backend/tests/test_technology.py` with 8 tests covering the non-software guard, rule matching, dedup, invalid weights, weight-driven reranking, team familiarity override, ranked-shape assertions, and the HTTP route. `pytest -q` runs 68 tests.
 
+## Round 2 backend — Phase 7 project workspace (2026-12-11)
+
+- `Project` gained a `shared_context` text column (Alembic revision `0002_project_shared_context`) and `GET` / `PUT /api/v1/projects/{id}/context` endpoints. The frontend can store a short note describing the project without sending it to Gemini on every analysis.
+- `GET /api/v1/projects/{id}/knowledge` aggregates across chats: previously confirmed requirements (most recent occurrence wins), unresolved requirements, open clarification questions, latest brief markdown, and the shared context.
+- `backend/app/analysis/context.py` adds `build_knowledge` and `merge_with_knowledge`. A new analysis inside a project still runs the extractor only on the new message (so offsets stay valid), then carries previously confirmed requirements forward as Missing entries with a "Previously confirmed: … please reconfirm" statement and no evidence span. Conflicting new confirmations trigger a warning naming both statements. Nothing is silently removed or overwritten.
+- Added a platform integration test (`test_project_context_and_knowledge_endpoints`) covering context CRUD, knowledge aggregation, carry-over across chats, and the warning path. `pytest -q` runs 69 tests.
+
 ## 1. Implemented features
 
 - Pasted plain-text normalization retains original wording and offsets. Gemini, spaCy, and Regex extractors run concurrently; evidence is checked against the original request; aligned findings become Confirmed, Unclear, or Missing. Clarification questions and a draft brief are produced.

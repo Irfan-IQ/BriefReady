@@ -21,6 +21,7 @@ class ProjectCreate(BaseModel):
 class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=5000)
+    shared_context: str | None = Field(default=None, max_length=20000)
 
     @field_validator("name")
     @classmethod
@@ -35,8 +36,27 @@ class ProjectRead(BaseModel):
     id: str
     name: str
     description: str
+    shared_context: str = ""
     created_at: datetime
     updated_at: datetime
+
+
+class ProjectContextUpdate(BaseModel):
+    shared_context: str = Field(default="", max_length=20000)
+
+
+class ProjectContextRead(BaseModel):
+    project_id: str
+    shared_context: str
+
+
+class ProjectKnowledgeRead(BaseModel):
+    project_id: str
+    shared_context: str
+    confirmed_requirements: list
+    unresolved_requirements: list
+    open_questions: list
+    latest_brief_markdown: str
 
 
 class ChatCreate(BaseModel):

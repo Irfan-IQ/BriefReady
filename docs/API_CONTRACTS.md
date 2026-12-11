@@ -21,6 +21,8 @@ All paths below begin with `/api/v1`. Project and chat endpoints require `DATABA
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
 | `GET` / `POST` | `/projects` | `POST`: `{name, description?}` | Project list / created `Project` (201) |
+| `GET` / `PUT` | `/projects/{project_id}/context` | `PUT`: `{shared_context}` | Shared project context text |
+| `GET` | `/projects/{project_id}/knowledge` | — | Aggregated confirmed requirements, unresolved requirements, open questions, and the latest brief across chats |
 | `GET` / `PATCH` / `DELETE` | `/projects/{project_id}` | `PATCH`: `{name?, description?}` | Project / updated Project / 204 |
 | `GET` / `POST` | `/projects/{project_id}/chats` | `POST`: `{title}` | Chat list / created `Chat` (201) |
 | `GET` / `PATCH` / `DELETE` | `/projects/{project_id}/chats/{chat_id}` | `PATCH`: `{title}` | Chat / updated Chat / 204 |

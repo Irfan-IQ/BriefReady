@@ -99,6 +99,60 @@ def test_validation_and_missing_project_use_consistent_errors() -> None:
         engine.dispose()
 
 
+def test_project_context_and_knowledge_endpoints() -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+
+    def test_db() -> Iterator[Session]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = test_db
+    try:
+        with TestClient(app) as client:
+            project_id = client.post("/api/v1/projects", json={"name": "Workspace"}).json()["id"]
+            assert client.get(f"/api/v1/projects/{project_id}/context").json()["shared_context"] == ""
+            updated = client.put(
+                f"/api/v1/projects/{project_id}/context",
+                json={"shared_context": "Target launch quarter is Q2 2027."},
+            )
+            assert updated.status_code == 200
+            assert updated.json()["shared_context"].startswith("Target launch")
+
+            empty_knowledge = client.get(f"/api/v1/projects/{project_id}/knowledge").json()
+            assert empty_knowledge["confirmed_requirements"] == []
+            assert empty_knowledge["shared_context"].startswith("Target launch")
+
+            chat_id = client.post(
+                f"/api/v1/projects/{project_id}/chats", json={"title": "Round 1"},
+            ).json()["id"]
+            prefix = f"/api/v1/projects/{project_id}/chats/{chat_id}/analyses"
+            first = client.post(prefix, json={"text": "Build 5 pages within 2 weeks for $5,000 by March 15, 2027.", "project_type": "software"})
+            assert first.status_code == 201
+
+            # Second message in a new chat inside the same project.
+            second_chat_id = client.post(
+                f"/api/v1/projects/{project_id}/chats", json={"title": "Round 2"},
+            ).json()["id"]
+            follow_up = client.post(
+                f"/api/v1/projects/{project_id}/chats/{second_chat_id}/analyses",
+                json={"text": "Also include a contact page.", "project_type": "software"},
+            )
+            assert follow_up.status_code == 201
+            response = follow_up.json()["response"]
+            carried = [req for req in response["requirements"] if req["id"].startswith("carry-")]
+            assert carried, "earlier confirmed requirements should carry over"
+            assert all(req["status"] == "missing" for req in carried)
+            assert all(req["statement"].startswith("Previously confirmed:") for req in carried)
+            assert any("Carried" in warning for warning in response["warnings"])
+
+            knowledge = client.get(f"/api/v1/projects/{project_id}/knowledge").json()
+            assert knowledge["confirmed_requirements"]
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
 def test_standalone_and_persisted_routes_share_provider_dependency() -> None:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)

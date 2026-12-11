@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.analysis.context import build_knowledge, merge_with_knowledge
 from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
 from app.db import get_db
@@ -19,7 +20,8 @@ from app.engines.technology import rank_candidates, rerank_candidates
 from app.models import AnalysisRun, BriefVersion, Chat, Message, Project, utc_now
 from app.platform_schemas import (
     AnalysisRunRead, AnalysisRunSummary, BriefVersionCreate, BriefVersionRead,
-    ChatCreate, ChatRead, ChatUpdate, MessageRead, ProjectCreate, ProjectRead, ProjectUpdate,
+    ChatCreate, ChatRead, ChatUpdate, MessageRead, ProjectContextRead, ProjectContextUpdate,
+    ProjectCreate, ProjectKnowledgeRead, ProjectRead, ProjectUpdate,
 )
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
 from pydantic import BaseModel
@@ -100,6 +102,63 @@ def delete_project(project_id: str, db: Session = Depends(get_db)) -> None:
     db.commit()
 
 
+@router.get("/projects/{project_id}/context", response_model=ProjectContextRead)
+def get_project_context(project_id: str, db: Session = Depends(get_db)) -> ProjectContextRead:
+    project = require_project(db, project_id)
+    return ProjectContextRead(project_id=project.id, shared_context=project.shared_context)
+
+
+@router.put("/projects/{project_id}/context", response_model=ProjectContextRead)
+def update_project_context(project_id: str, payload: ProjectContextUpdate, db: Session = Depends(get_db)) -> ProjectContextRead:
+    project = require_project(db, project_id)
+    project.shared_context = payload.shared_context
+    project.updated_at = utc_now()
+    db.commit()
+    db.refresh(project)
+    return ProjectContextRead(project_id=project.id, shared_context=project.shared_context)
+
+
+def _collect_project_responses(db: Session, project_id: str) -> list[AnalysisResponse]:
+    chat_ids = [chat.id for chat in db.scalars(select(Chat).where(Chat.project_id == project_id))]
+    if not chat_ids:
+        return []
+    runs = db.scalars(
+        select(AnalysisRun).where(AnalysisRun.chat_id.in_(chat_ids)).order_by(AnalysisRun.created_at)
+    )
+    return [AnalysisResponse.model_validate(run.response_json) for run in runs]
+
+
+def _latest_brief_markdown(db: Session, project_id: str) -> str:
+    chat_ids = [chat.id for chat in db.scalars(select(Chat).where(Chat.project_id == project_id))]
+    if not chat_ids:
+        return ""
+    run = db.scalars(
+        select(AnalysisRun).where(AnalysisRun.chat_id.in_(chat_ids)).order_by(AnalysisRun.created_at.desc())
+    ).first()
+    if run is None:
+        return ""
+    version = db.scalars(
+        select(BriefVersion).where(BriefVersion.analysis_run_id == run.id).order_by(BriefVersion.version.desc())
+    ).first()
+    return version.content if version else ""
+
+
+@router.get("/projects/{project_id}/knowledge", response_model=ProjectKnowledgeRead)
+def get_project_knowledge(project_id: str, db: Session = Depends(get_db)) -> ProjectKnowledgeRead:
+    project = require_project(db, project_id)
+    previous = _collect_project_responses(db, project_id)
+    brief = _latest_brief_markdown(db, project_id)
+    knowledge = build_knowledge(previous, project.shared_context, brief)
+    return ProjectKnowledgeRead(
+        project_id=project.id,
+        shared_context=knowledge.shared_context,
+        confirmed_requirements=[req.model_dump(mode="json") for req in knowledge.confirmed_requirements],
+        unresolved_requirements=[req.model_dump(mode="json") for req in knowledge.unresolved_requirements],
+        open_questions=[question.model_dump(mode="json") for question in knowledge.open_questions],
+        latest_brief_markdown=knowledge.latest_brief_markdown,
+    )
+
+
 @router.post("/projects/{project_id}/chats", response_model=ChatRead, status_code=201)
 def create_chat(project_id: str, payload: ChatCreate, db: Session = Depends(get_db)) -> Chat:
     require_project(db, project_id)
@@ -147,9 +206,14 @@ def list_messages(project_id: str, chat_id: str, db: Session = Depends(get_db)) 
 @router.post("/projects/{project_id}/chats/{chat_id}/analyses", response_model=AnalysisRunRead, status_code=201)
 async def create_analysis(project_id: str, chat_id: str, payload: ClientInput, db: Session = Depends(get_db), provider: GeminiProvider = Depends(get_analysis_provider)) -> AnalysisRunRead:
     chat = require_chat(db, project_id, chat_id)
+    project = require_project(db, project_id)
     if not payload.text.strip():
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
     response = await analyze(payload, provider)
+    previous = _collect_project_responses(db, project_id)
+    if previous:
+        knowledge = build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project_id))
+        response = merge_with_knowledge(response, knowledge)
     message = Message(chat_id=chat_id, role="client", content=payload.text)
     db.add(message)
     db.flush()
