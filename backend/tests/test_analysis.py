@@ -375,6 +375,24 @@ def test_empty_clarification_list_returns_friendly_message() -> None:
     assert "No clarification questions" in build_clarification_message([])
 
 
+def test_full_pipeline_wires_tasks_and_stack_candidates_for_software_project() -> None:
+    response, _ = run("Build a website with online ordering by March 15, 2027. Budget is $5,000.")
+    assert response.questions
+    assert response.tasks, "action brief tasks should be wired into the analysis response"
+    assert response.stack_candidates, "software project should have stack candidates"
+    # Priorities reflect TOPSIS ranking category (1=high, 2=medium, 3=low).
+    assert all(1 <= question.priority <= 3 for question in response.questions)
+    assert all(task.category for task in response.tasks)
+
+
+def test_full_pipeline_leaves_stack_candidates_empty_for_non_software() -> None:
+    response = asyncio.run(analyze(
+        ClientInput(text="Design our office garden layout.", project_type="other"),
+        MockGeminiProvider(),
+    ))
+    assert response.stack_candidates == []
+
+
 def test_gemini_output_requires_valid_pydantic_structure() -> None:
     try:
         GeminiExtraction.model_validate({"findings": [{"topic": "budget", "value": "100", "category": "constraint", "statement": "budget", "evidence_quote": "$100", "confidence": 2}]})

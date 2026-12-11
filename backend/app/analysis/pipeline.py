@@ -10,6 +10,12 @@ from app.analysis.questions import add_missing_decisions, generate_questions
 from app.analysis.regex_extractor import extract_regex
 from app.analysis.spacy_extractor import extract_spacy
 from app.analysis.support import assess_support
+from app.engines.action_brief import generate_action_brief
+from app.engines.clarifications import rank_clarifications
+from app.engines.contracts import (
+    ActionBriefInput, ClarificationRankingInput, TechnologyRecommendationInput,
+)
+from app.engines.technology import rank_candidates
 from app.schemas import AnalysisResponse, ClientInput, RequirementStatus
 
 
@@ -82,9 +88,53 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider) -> Analysis
     brief_lines = ["# Draft brief", "", "## Confirmed", *([f"- {item.statement}" for item in confirmed] or ["- No details confirmed yet."])]
     if unresolved:
         brief_lines.extend(["", "## To be confirmed", *[f"- {item.statement}" for item in unresolved]])
+
+    # Optional engines. A failure here must not destroy an otherwise successful
+    # core analysis; the failure is reported as a warning instead.
+    try:
+        ranking = rank_clarifications(
+            ClarificationRankingInput(questions=questions, requirements=requirements),
+            source_text=source.source_text,
+        )
+        rank_by_id = {ranked.question_id: ranked for ranked in ranking.ranked}
+        ranked_questions = []
+        for question in questions:
+            ranked = rank_by_id.get(question.id)
+            if ranked is None:
+                ranked_questions.append(question)
+                continue
+            priority = {"high": 1, "medium": 2, "low": 3}[ranked.priority_category]
+            ranked_questions.append(question.model_copy(update={"priority": priority}))
+        questions = sorted(
+            ranked_questions,
+            key=lambda item: (item.priority, 0 if item.blocking else 1),
+        )
+    except Exception as exc:
+        analysis_warnings.append(f"Clarification ranking failed: {type(exc).__name__}")
+
+    tasks = []
+    try:
+        blocking_question_ids = [question.id for question in questions if question.blocking]
+        action_result = generate_action_brief(ActionBriefInput(
+            requirements=requirements, clarification_question_ids=blocking_question_ids,
+        ))
+        tasks = action_result.ordered_tasks
+    except Exception as exc:
+        analysis_warnings.append(f"Action brief generation failed: {type(exc).__name__}")
+
+    stack_candidates = []
+    if client_input.project_type == "software":
+        try:
+            tech_result = rank_candidates(TechnologyRecommendationInput(
+                project_type="software", requirements=requirements,
+            ))
+            stack_candidates = tech_result.ranked_candidates
+        except Exception as exc:
+            analysis_warnings.append(f"Technology recommendation failed: {type(exc).__name__}")
+
     return AnalysisResponse(
         analysis_id=str(uuid4()), analysis_status="degraded" if analysis_warnings else "complete",
         warnings=analysis_warnings, input=client_input, requirements=requirements,
         extractor_results=comparison.extractor_results, questions=questions,
-        tasks=[], stack_candidates=[], brief_markdown="\n".join(brief_lines) + "\n",
+        tasks=tasks, stack_candidates=stack_candidates, brief_markdown="\n".join(brief_lines) + "\n",
     )

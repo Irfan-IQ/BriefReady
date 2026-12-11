@@ -78,6 +78,13 @@ Pipeline already runs Gemini, spaCy, and Regex in parallel, validates evidence, 
 - `backend/app/analysis/context.py` adds `build_knowledge` and `merge_with_knowledge`. A new analysis inside a project still runs the extractor only on the new message (so offsets stay valid), then carries previously confirmed requirements forward as Missing entries with a "Previously confirmed: … please reconfirm" statement and no evidence span. Conflicting new confirmations trigger a warning naming both statements. Nothing is silently removed or overwritten.
 - Added a platform integration test (`test_project_context_and_knowledge_endpoints`) covering context CRUD, knowledge aggregation, carry-over across chats, and the warning path. `pytest -q` runs 69 tests.
 
+## Round 2 backend — Phase 8 integration (2026-12-11)
+
+- `backend/app/analysis/pipeline.py` now chains all Round 2 engines into every analysis run: hybrid extraction → comparison → reconciliation → classification → brief → TOPSIS clarification ranking → DAG-based action brief → MCDA technology recommendations (software projects only). The response's `tasks` and `stack_candidates` are no longer empty.
+- Every engine call is isolated in a try/except; an engine failure records a warning on the run and does not destroy the rest of the response. Clarification `priority` is now the TOPSIS category (1 = high, 2 = medium, 3 = low) and questions are sorted by priority then blocking status so the top of the list is always actionable.
+- Per-run `GET` for the action brief forwards the saved tasks as `candidate_tasks`, so retrieving an existing plan never regenerates tasks or calls Gemini. The clarification and technology rerank routes already accepted a new weight vector without touching extractors.
+- Added two pipeline integration tests covering software (tasks + stack candidates present) and non-software (stack candidates empty) paths. `pytest -q` runs 71 tests.
+
 ## 1. Implemented features
 
 - Pasted plain-text normalization retains original wording and offsets. Gemini, spaCy, and Regex extractors run concurrently; evidence is checked against the original request; aligned findings become Confirmed, Unclear, or Missing. Clarification questions and a draft brief are produced.

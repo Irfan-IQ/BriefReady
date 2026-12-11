@@ -273,8 +273,12 @@ def get_run_action_brief(project_id: str, chat_id: str, run_id: str, db: Session
     run = require_run(db, project_id, chat_id, run_id)
     response = AnalysisResponse.model_validate(run.response_json)
     clarification_ids = [question.id for question in response.questions if question.blocking]
+    # Reuse saved tasks when the analysis run already produced them, so GET does
+    # not silently regenerate work the pipeline already did.
     return generate_action_brief(ActionBriefInput(
-        requirements=response.requirements, clarification_question_ids=clarification_ids,
+        requirements=response.requirements,
+        candidate_tasks=response.tasks,
+        clarification_question_ids=clarification_ids,
     ))
 
 
