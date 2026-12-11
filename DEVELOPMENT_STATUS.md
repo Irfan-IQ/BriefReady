@@ -2,6 +2,30 @@
 
 Updated 2026-12-11. This document separates implemented behavior from the next engines and from checks that require external services.
 
+## Round 2 backend — Phase 1 audit (2026-12-11)
+
+Baseline test suite: `pytest -q` → 32 passed on Python 3.15.2 with a fresh `.venv`.
+
+Already implemented and verified:
+
+- `backend/app/analysis/pipeline.py` runs Gemini, spaCy, and Regex concurrently, validates evidence spans, reconciles only real conflicts, adds context-aware Missing decisions, and emits `AnalysisResponse` with a Confirmed / Unclear / Missing classification and a draft brief.
+- `backend/app/analysis/support.py` keeps Gemini-only findings Confirmed only when a quote clearly supports subject, action, polarity, and wording; genuine contradictions remain Unclear; reconciliation never invents client decisions.
+- `backend/app/analysis/questions.py` deduplicates and prioritises questions; conflict questions come from the second Gemini pass when available.
+- `backend/app/dependencies.py` selects mock or live Gemini for both the standalone and persisted analysis routes. Live provider failures return 503 through the shared error envelope.
+- `backend/app/models.py` + Alembic revision `0001_initial_platform` cover projects, chats, messages, analysis runs, immutable brief versions. `backend/app/routes/platform.py` exposes project / chat / analysis / brief-version CRUD with 409 on stale `base_version`.
+- `backend/app/engines/contracts.py` declares the next-engine input/output shapes with weight-vector validation.
+
+Missing for Round 2 and queued for later phases:
+
+- Engine algorithms: no TOPSIS, DAG/Kahn, or MCDA implementation yet; `tasks` and `stack_candidates` are returned empty.
+- Clarification questions carry no `reason`, `blocking`, or `suggested_format` metadata; the `priority` field is heuristic rather than TOPSIS-derived.
+- No task extraction from confirmed requirements; no dependency metadata; no blocked-task reporting.
+- No shared project context table or endpoint; the latest brief is not marked approved; cross-run requirement identity is not tracked.
+- No rerank endpoints for TOPSIS or MCDA; no documented frontend handover or Round 2 report.
+- No real PostgreSQL migration applied; no live Gemini smoke test executed (both deliberate per scope).
+
+Bugs or regressions found during the audit: none; no fixes needed to stabilise the baseline.
+
 ## 1. Implemented features
 
 - Pasted plain-text normalization retains original wording and offsets. Gemini, spaCy, and Regex extractors run concurrently; evidence is checked against the original request; aligned findings become Confirmed, Unclear, or Missing. Clarification questions and a draft brief are produced.
