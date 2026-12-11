@@ -1,18 +1,83 @@
-from fastapi import FastAPI
+import logging
+from time import perf_counter
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 
 from app.config import get_settings
+from app.analysis.gemini_provider import LiveGeminiProvider, MockGeminiProvider
+from app.analysis.pipeline import analyze
+from app.db import DatabaseUnavailable
+from app.routes.platform import router as platform_router
+from app.schemas import AnalysisResponse, ClientInput
 
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("briefready.api")
 app = FastAPI(title="BriefReady API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
     allow_credentials=False,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
+app.include_router(platform_router)
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    started = perf_counter()
+    response = await call_next(request)
+    logger.info("%s %s %s %.1fms", request.method, request.url.path, response.status_code, (perf_counter() - started) * 1000)
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    details = [{"field": ".".join(str(part) for part in error["loc"]), "message": error["msg"]} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"error": {"code": "validation_error", "message": "Invalid request", "details": details}})
+
+
+@app.exception_handler(HTTPException)
+async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
+    codes = {404: "not_found", 409: "conflict", 422: "validation_error", 503: "service_unavailable"}
+    return JSONResponse(status_code=exc.status_code, content={"error": {"code": codes.get(exc.status_code, "http_error"), "message": str(exc.detail)}})
+
+
+@app.exception_handler(DatabaseUnavailable)
+async def database_unavailable(_: Request, exc: DatabaseUnavailable) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"error": {"code": "service_unavailable", "message": str(exc)}})
+
+
+@app.exception_handler(OperationalError)
+async def database_connection_error(_: Request, exc: OperationalError) -> JSONResponse:
+    logger.exception("Database connection failed", exc_info=exc)
+    return JSONResponse(status_code=503, content={"error": {"code": "service_unavailable", "message": "Database unavailable"}})
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(_: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled request error", exc_info=exc)
+    return JSONResponse(status_code=500, content={"error": {"code": "internal_error", "message": "Internal server error"}})
 
 
 @app.get("/api/v1/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/api/v1/analyze", response_model=AnalysisResponse)
+async def analyze_request(client_input: ClientInput) -> AnalysisResponse:
+    if not client_input.text.strip():
+        raise HTTPException(status_code=422, detail="Client request cannot be blank")
+    settings = get_settings()
+    if settings.analysis_provider == "gemini":
+        if not settings.gemini_api_key:
+            raise HTTPException(status_code=503, detail="Gemini provider is not configured")
+        provider = LiveGeminiProvider(settings.gemini_api_key, settings.gemini_model)
+    else:
+        provider = MockGeminiProvider()
+    return await analyze(client_input, provider)

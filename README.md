@@ -1,12 +1,12 @@
 # BriefReady
 
-BriefReady turns vague client requests into evidence-backed project briefs. This repository currently provides the application foundation and a **mock** analysis preview. The extraction pipeline and `/api/v1/analyze` are future work.
+BriefReady turns vague client requests into evidence-backed project briefs. The backend analyzes pasted plain text through Gemini, spaCy, and Regex extractors, and stores project, chat, analysis, and brief history in PostgreSQL. Mock Gemini mode is offline by default. The frontend can use a local sample store or the real API.
 
 ## Structure
 
 ```text
 SOLUTION.md          Project specification
-backend/             FastAPI, Pydantic schemas, SQLAlchemy and Alembic scaffolding
+backend/             FastAPI, extraction modules, SQLAlchemy models and Alembic migrations
 frontend/            React, Vite, TypeScript and Tailwind CSS
 shared/fixtures/     Sample client requests and mock analysis JSON
 docs/API_CONTRACTS.md Public data models and HTTP contract
@@ -17,7 +17,7 @@ AGENTS.md            Architecture and contributor conventions
 
 - Node.js 20.19+ or 22.12+ and npm
 - Python 3.11–3.14 (use a version supported by spaCy)
-- PostgreSQL only for database work
+- PostgreSQL for the connected project/chat workflow
 
 ## Frontend
 
@@ -28,9 +28,9 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. “View sample analysis” reads `shared/fixtures/analysis-website.json`; it makes no API or AI call. On Windows PowerShell, use `Copy-Item .env.example .env` and `npm.cmd` if `npm.ps1` is blocked.
+Open `http://localhost:5173`. With `VITE_USE_MOCK_API=true`, project/chat/analysis/brief data stays in browser localStorage, and the prefilled bakery request uses `shared/fixtures/analysis-website.json`. Other text is stored without fabricated findings. Set `VITE_USE_MOCK_API=false` to use FastAPI after configuring PostgreSQL. On Windows PowerShell, use `Copy-Item .env.example .env` and `npm.cmd` if `npm.ps1` is blocked.
 
-Checks: `npm run typecheck`, `npm run lint`, and `npm run build`.
+Checks: `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run test:mock`.
 
 ## Backend
 
@@ -40,15 +40,17 @@ python -m venv .venv
 # Activate .venv for your shell, then:
 python -m pip install -r requirements-dev.txt
 cp .env.example .env
+# Create the briefready PostgreSQL database and set DATABASE_URL in .env.
+alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-Open `http://localhost:8000/api/v1/health` for `{"status":"ok"}` or `http://localhost:8000/docs` for OpenAPI. The health check runs without a database or Gemini key. On PowerShell, activate with `.venv\Scripts\Activate.ps1` if allowed, or call `.venv\Scripts\python.exe` directly; use `Copy-Item` for the environment file.
+The initial migration creates projects, chats, messages, analysis runs, and brief versions. Open `http://localhost:8000/api/v1/health` for `{"status":"ok"}` or `http://localhost:8000/docs` for OpenAPI. `POST /api/v1/analyze` remains stateless; `POST /api/v1/projects/{project_id}/chats/{chat_id}/analyses` persists the request, response, and first brief version. Mock mode (`ANALYSIS_PROVIDER=mock`) makes no Gemini request. Set `ANALYSIS_PROVIDER=gemini` and `GEMINI_API_KEY` in `backend/.env` for live extraction. On PowerShell, activate with `.venv\Scripts\Activate.ps1` if allowed, or call `.venv\Scripts\python.exe` directly; use `Copy-Item` for the environment file.
 
-Run backend checks from `backend/` with `python -m pytest`. To inspect migrations once PostgreSQL is configured, set `DATABASE_URL` in `backend/.env`, then run `alembic current`. No tables or revisions are defined in this phase.
+Run backend checks from `backend/` with `python -m pytest`. Tests use an isolated SQLite database for the mock workflow. A PostgreSQL server is required for production migrations and persistence.
 
 ## Environment and contracts
 
-`backend/.env.example` documents `DATABASE_URL`, `GEMINI_API_KEY`, and `CORS_ORIGINS`. `frontend/.env.example` documents `VITE_API_BASE_URL`. Only `VITE_` variables are exposed to browser code; keep credentials on the backend. See [API contracts](docs/API_CONTRACTS.md) for schemas, evidence offsets, and the planned analysis route.
+`backend/.env.example` documents `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANALYSIS_PROVIDER`, and `CORS_ORIGINS`. `frontend/.env.example` documents `VITE_API_BASE_URL` and `VITE_USE_MOCK_API`. Only `VITE_` variables are exposed to browser code; keep credentials on the backend. See [API contracts](docs/API_CONTRACTS.md) for schemas and evidence offsets.
 
-The [project specification](SOLUTION.md) describes the later extraction, reconciliation, task graph, and stack ranking work. This phase implements none of those processing features.
+The [project specification](SOLUTION.md) also describes document/audio ingestion, shared project uploads, task graphs, stack ranking, and Gmail. Those features remain outside this phase. spaCy uses `en_core_web_sm` when installed; otherwise it runs a conservative token-level fallback with a warning in the response. To enable full parsing locally, run `python -m spacy download en_core_web_sm` in the backend environment.

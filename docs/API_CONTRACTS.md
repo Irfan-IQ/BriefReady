@@ -1,4 +1,4 @@
-# API contracts (foundation phase)
+# API contracts
 
 The API base URL is `http://localhost:8000`. JSON keys use `snake_case`; the TypeScript interfaces deliberately use the same keys. `backend/app/schemas.py` is the runtime validation source, `frontend/src/types/api.ts` mirrors it, and `shared/fixtures/` supplies cross-language examples. All offsets are zero-based character positions in the original `ClientInput.text`, with `start` inclusive and `end` exclusive. The quoted substring must equal `text[start:end]` and `source_id` must match the input.
 
@@ -14,11 +14,32 @@ No authentication, database, or AI key required. Returns HTTP 200:
 
 FastAPI also exposes generated OpenAPI at `/openapi.json` and interactive docs at `/docs`.
 
-## Reserved for the analysis phase
+## Platform persistence
+
+All paths below begin with `/api/v1`. Project and chat endpoints require `DATABASE_URL` and an applied Alembic migration. IDs are UUID strings. Timestamps are ISO 8601 UTC strings. Lists are ordered newest first unless stated otherwise.
+
+| Method | Path | Request | Response |
+| --- | --- | --- | --- |
+| `GET` / `POST` | `/projects` | `POST`: `{name, description?}` | Project list / created `Project` (201) |
+| `GET` / `PATCH` / `DELETE` | `/projects/{project_id}` | `PATCH`: `{name?, description?}` | Project / updated Project / 204 |
+| `GET` / `POST` | `/projects/{project_id}/chats` | `POST`: `{title}` | Chat list / created `Chat` (201) |
+| `GET` / `PATCH` / `DELETE` | `/projects/{project_id}/chats/{chat_id}` | `PATCH`: `{title}` | Chat / updated Chat / 204 |
+| `GET` | `/projects/{project_id}/chats/{chat_id}/messages` | — | Original client messages in creation order |
+| `GET` / `POST` | `/projects/{project_id}/chats/{chat_id}/analyses` | `POST`: `ClientInput` | Analysis summaries / created `AnalysisRun` (201) |
+| `GET` | `/projects/{project_id}/chats/{chat_id}/analyses/{run_id}` | — | Saved `AnalysisRun` with `AnalysisResponse` |
+| `GET` / `POST` | `/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/brief-versions` | `POST`: `{content, base_version}` | Brief versions / created `BriefVersion` (201) |
+
+`Project` has `id`, `name`, `description`, `created_at`, `updated_at`. `Chat` has `id`, `project_id`, `title`, timestamps. `AnalysisRun` has `id`, `chat_id`, `source_message_id`, `created_at`, and `response` (`AnalysisResponse`). The analysis list returns `id`, `chat_id`, `source_message_id`, `created_at`, and `input_preview`. `BriefVersion` has `id`, `analysis_run_id`, `version`, `content`, `created_at`.
+
+Submitting an analysis stores the unchanged client text as a message, the input and structured response as an analysis run, and brief version 1. Saving an edit always inserts a new immutable version. `base_version` must equal the latest saved version; otherwise the API returns 409 and leaves all versions unchanged. Deleting a project deletes its chats and their saved history; deleting a chat deletes its messages, analyses, and brief versions.
+
+Errors use `{"error":{"code":"validation_error|not_found|conflict|service_unavailable|internal_error","message":"..."}}`. Request validation errors (422) also include `details` with field and message. A missing database configuration returns 503. The standalone `/analyze` route remains stateless; use the nested analysis route for persistence.
+
+## Analysis
 
 ### `POST /api/v1/analyze`
 
-This route is **not implemented yet**. It will accept `ClientInput` and return `AnalysisResponse`. No frontend call should be made to it during this phase. A future validation failure will use FastAPI's standard HTTP 422 response. Processing failures and authentication rules remain undecided.
+This route accepts `ClientInput` and returns `AnalysisResponse`. It runs the Gemini, spaCy, and Regex extractors concurrently, validates evidence, compares explicit values, and asks clarifying questions. The default `ANALYSIS_PROVIDER=mock` makes no network request; set it to `gemini` and provide `GEMINI_API_KEY` to use the live provider. A missing key in live mode returns HTTP 503. Input validation uses FastAPI's standard HTTP 422 response. Individual extractor failures appear in `extractor_results[].warnings`; authentication rules remain undecided.
 
 Example request:
 
@@ -27,6 +48,8 @@ Example request:
 ```
 
 The full example response is [`shared/fixtures/analysis-website.json`](../shared/fixtures/analysis-website.json). More sample inputs are in [`shared/fixtures/client-requests.json`](../shared/fixtures/client-requests.json).
+
+The pipeline currently leaves `tasks` and `stack_candidates` empty. Those fields are reserved for later DAG and MCDA work. `brief_markdown` includes only Confirmed statements, with unresolved items under “To be confirmed.” A Gemini-only proposal with a valid quote remains Unclear until a deterministic extractor supports it; extractor silence alone does not create a conflict. A second Gemini call occurs only when validated findings for the same topic have incompatible explicit values.
 
 ## Shared model fields
 

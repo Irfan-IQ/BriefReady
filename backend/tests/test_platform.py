@@ -1,0 +1,97 @@
+from collections.abc import Iterator
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base, get_db
+from app.main import app
+from app import models as _models  # noqa: F401 - register tables
+
+
+def test_complete_mock_project_analysis_and_brief_history() -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+
+    def test_db() -> Iterator[Session]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = test_db
+    try:
+        with TestClient(app) as client:
+            project_response = client.post("/api/v1/projects", json={"name": "Bakery website", "description": "Client project"})
+            assert project_response.status_code == 201
+            project_id = project_response.json()["id"]
+            assert client.get("/api/v1/projects").json()[0]["id"] == project_id
+
+            chat_response = client.post(f"/api/v1/projects/{project_id}/chats", json={"title": "Initial request"})
+            assert chat_response.status_code == 201
+            chat_id = chat_response.json()["id"]
+            prefix = f"/api/v1/projects/{project_id}/chats/{chat_id}"
+
+            blank = client.post(f"{prefix}/analyses", json={"text": "   "})
+            assert blank.status_code == 422
+            assert blank.json()["error"]["code"] == "validation_error"
+            assert client.get(f"{prefix}/messages").json() == []
+
+            original = "Build a modern website quickly."
+            run_response = client.post(f"{prefix}/analyses", json={"text": original, "project_type": "software"})
+            assert run_response.status_code == 201, run_response.text
+            run = run_response.json()
+            assert run["response"]["input"]["text"] == original
+            assert run["response"]["requirements"]
+            run_id = run["id"]
+
+            assert client.get(f"{prefix}/messages").json()[0]["content"] == original
+            assert client.get(f"{prefix}/analyses").json()[0]["id"] == run_id
+            assert client.get(f"{prefix}/analyses/{run_id}").json()["response"] == run["response"]
+
+            versions_url = f"{prefix}/analyses/{run_id}/brief-versions"
+            initial = client.get(versions_url).json()
+            assert len(initial) == 1 and initial[0]["version"] == 1
+            assert initial[0]["content"] == run["response"]["brief_markdown"]
+            edited = initial[0]["content"] + "\nReviewer note: ask about delivery date.\n"
+            saved = client.post(versions_url, json={"content": edited, "base_version": 1})
+            assert saved.status_code == 201
+            assert saved.json()["version"] == 2
+            assert [item["version"] for item in client.get(versions_url).json()] == [2, 1]
+            assert client.get(f"{prefix}/analyses/{run_id}").json()["response"]["brief_markdown"] == initial[0]["content"]
+
+            stale = client.post(versions_url, json={"content": "Overwrite", "base_version": 1})
+            assert stale.status_code == 409
+            assert stale.json()["error"]["code"] == "conflict"
+            assert len(client.get(versions_url).json()) == 2
+
+            assert client.patch(f"/api/v1/projects/{project_id}", json={"name": "Bakery refresh"}).json()["name"] == "Bakery refresh"
+            assert client.patch(prefix, json={"title": "Revised request"}).json()["title"] == "Revised request"
+            assert client.delete(prefix).status_code == 204
+            assert client.get(prefix).status_code == 404
+            assert client.delete(f"/api/v1/projects/{project_id}").status_code == 204
+            assert client.get(f"/api/v1/projects/{project_id}").status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+def test_validation_and_missing_project_use_consistent_errors() -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+
+    def test_db() -> Iterator[Session]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = test_db
+    try:
+        with TestClient(app) as client:
+            invalid = client.post("/api/v1/projects", json={"name": "   "})
+            assert invalid.status_code == 422
+            assert invalid.json()["error"]["code"] == "validation_error"
+            missing = client.get("/api/v1/projects/unknown")
+            assert missing.status_code == 404
+            assert missing.json()["error"]["code"] == "not_found"
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

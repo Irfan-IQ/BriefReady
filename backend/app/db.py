@@ -8,6 +8,10 @@ from sqlalchemy.orm import DeclarativeBase, Session
 from app.config import get_settings
 
 
+class DatabaseUnavailable(RuntimeError):
+    pass
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -16,7 +20,7 @@ class Base(DeclarativeBase):
 def get_engine() -> Engine:
     database_url = get_settings().database_url
     if not database_url:
-        raise RuntimeError("DATABASE_URL is required for database operations")
+        raise DatabaseUnavailable("DATABASE_URL is required for database operations")
     return create_engine(database_url, pool_pre_ping=True)
 
 

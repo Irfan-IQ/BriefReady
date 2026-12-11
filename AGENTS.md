@@ -2,9 +2,10 @@
 
 ## Architecture
 
-- `frontend/`: React, Vite, TypeScript, Tailwind CSS. Uses the shared JSON fixtures until the analysis API exists.
+- `frontend/`: React, Vite, TypeScript, Tailwind CSS. Local mock API for independent work, or the FastAPI service.
 - `backend/app/`: FastAPI entry point, settings, SQLAlchemy base/session, and Pydantic API schemas.
-- `backend/alembic/`: migration environment. No application tables or migrations exist yet.
+- `backend/app/analysis/`: plain-text normalization, independent extractors, evidence validation, comparison, questions, and orchestration.
+- `backend/app/models.py`, `backend/app/routes/platform.py`, and `backend/alembic/`: PostgreSQL persistence, project/chat routes, and migrations.
 - `shared/fixtures/`: example client inputs and mock analysis responses consumed by both sides.
 - `docs/`: product source material and API contract.
 
@@ -16,8 +17,11 @@
 | --- | --- | --- |
 | `frontend/src` | Input and review UI, presentation, API client when added | Extraction or API credentials |
 | `backend/app/schemas.py` | Runtime JSON contract | Extraction logic |
-| `backend/app/main.py` | API composition and routes | Database schema or AI prompts |
+| `backend/app/main.py` | API composition and routes | Extraction or AI prompts |
+| `backend/app/analysis` | Extraction and reconciliation | Database persistence, frontend display, stack ranking, or DAG task planning |
 | `backend/app/db.py` and `backend/alembic` | SQLAlchemy sessions and migrations | HTTP response shaping |
+| `backend/app/models.py` and `backend/app/routes/platform.py` | Project, chat, message, analysis, and immutable brief history | Extraction decisions |
+| `frontend/src/components` and `frontend/src/lib` | Workspace UI and API adapters | Extraction rules |
 | `shared/fixtures` | Stable development examples | Production data |
 
 When changing a public field, update the Pydantic schema, matching TypeScript type, fixture, and `docs/API_CONTRACTS.md` together. Keep extractors independently testable behind plain Python functions or small modules when they are introduced. Regex, spaCy, and Gemini outputs should remain distinct until reconciliation.
@@ -32,4 +36,6 @@ When changing a public field, update the Pydantic schema, matching TypeScript ty
 
 ## Development constraints
 
-This phase provides a foundation only. Do not add the full extraction pipeline, Gmail, OAuth, Whisper, document ingestion, microservices, or live Gemini calls. The local health endpoint and fixture preview must work without PostgreSQL, an NLP model download, or API credentials. Keep tests focused on contract validity and behavior, not implementation copies.
+The extraction phase supports pasted plain text only. Do not add Gmail, OAuth, Whisper, document ingestion, microservices, TOPSIS, DAG planning, or MCDA ranking. Keep tests offline using `MockGeminiProvider`; no tests should make live Gemini calls. Health and mock analysis must work without PostgreSQL, an NLP model download, or API credentials. Keep tests focused on contract validity and behavior, not implementation copies.
+
+Platform routes use the shared response contract and never edit extraction modules. Brief edits append a new version; pass the latest `base_version` and return 409 for stale edits. The frontend mock adapter must not present fixture findings for a different client request.

@@ -65,3 +65,47 @@ export interface AnalysisResponse {
   stack_candidates: TechnologyStackCandidate[]
   brief_markdown: string
 }
+
+export interface Project {
+  id: string
+  name: string
+  description: string
+  created_at: string
+  updated_at: string
+}
+
+export interface Chat {
+  id: string
+  project_id: string
+  title: string
+  created_at: string
+  updated_at: string
+}
+
+export interface AnalysisRun {
+  id: string
+  chat_id: string
+  source_message_id: string
+  created_at: string
+  response: AnalysisResponse
+}
+
+export interface AnalysisRunSummary {
+  id: string
+  chat_id: string
+  source_message_id: string
+  created_at: string
+  input_preview: string
+}
+
+export interface BriefVersion {
+  id: string
+  analysis_run_id: string
+  version: number
+  content: string
+  created_at: string
+}
+
+export interface ApiErrorBody {
+  error: { code: string; message: string; details?: { field: string; message: string }[] }
+}
