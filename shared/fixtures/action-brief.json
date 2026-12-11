@@ -1,0 +1,214 @@
+{
+  "tasks": [
+    {
+      "id": "t1",
+      "title": "Confirm scope",
+      "description": "Lock the deliverable list.",
+      "priority": 1,
+      "depends_on": [],
+      "requirement_ids": [
+        "r1"
+      ],
+      "category": "discovery",
+      "blocking_clarification_ids": [],
+      "explanation": ""
+    },
+    {
+      "id": "t2",
+      "title": "Design the pages",
+      "description": "Information architecture + visuals.",
+      "priority": 2,
+      "depends_on": [
+        "t1"
+      ],
+      "requirement_ids": [
+        "r1"
+      ],
+      "category": "design",
+      "blocking_clarification_ids": [],
+      "explanation": ""
+    },
+    {
+      "id": "t3",
+      "title": "Build core pages",
+      "description": "Implement the agreed pages.",
+      "priority": 2,
+      "depends_on": [
+        "t2"
+      ],
+      "requirement_ids": [
+        "r1"
+      ],
+      "category": "build",
+      "blocking_clarification_ids": [],
+      "explanation": ""
+    },
+    {
+      "id": "t4",
+      "title": "Integrate payment",
+      "description": "Wire up the checkout.",
+      "priority": 1,
+      "depends_on": [
+        "t3"
+      ],
+      "requirement_ids": [
+        "r2"
+      ],
+      "category": "integration",
+      "blocking_clarification_ids": [
+        "q1"
+      ],
+      "explanation": ""
+    }
+  ],
+  "ordered_tasks": [
+    {
+      "id": "t1",
+      "title": "Confirm scope",
+      "description": "Lock the deliverable list.",
+      "priority": 1,
+      "depends_on": [],
+      "requirement_ids": [
+        "r1"
+      ],
+      "category": "discovery",
+      "blocking_clarification_ids": [],
+      "explanation": ""
+    },
+    {
+      "id": "t2",
+      "title": "Design the pages",
+      "description": "Information architecture + visuals.",
+      "priority": 2,
+      "depends_on": [
+        "t1"
+      ],
+      "requirement_ids": [
+        "r1"
+      ],
+      "category": "design",
+      "blocking_clarification_ids": [],
+      "explanation": ""
+    },
+    {
+      "id": "t3",
+      "title": "Build core pages",
+      "description": "Implement the agreed pages.",
+      "priority": 2,
+      "depends_on": [
+        "t2"
+      ],
+      "requirement_ids": [
+        "r1"
+      ],
+      "category": "build",
+      "blocking_clarification_ids": [],
+      "explanation": ""
+    },
+    {
+      "id": "t4",
+      "title": "Integrate payment",
+      "description": "Wire up the checkout.",
+      "priority": 1,
+      "depends_on": [
+        "t3"
+      ],
+      "requirement_ids": [
+        "r2"
+      ],
+      "category": "integration",
+      "blocking_clarification_ids": [
+        "q1"
+      ],
+      "explanation": ""
+    }
+  ],
+  "nodes": [
+    {
+      "id": "t1",
+      "title": "Confirm scope",
+      "level": 0,
+      "category": "discovery",
+      "blocked": false
+    },
+    {
+      "id": "t2",
+      "title": "Design the pages",
+      "level": 1,
+      "category": "design",
+      "blocked": false
+    },
+    {
+      "id": "t3",
+      "title": "Build core pages",
+      "level": 2,
+      "category": "build",
+      "blocked": false
+    },
+    {
+      "id": "t4",
+      "title": "Integrate payment",
+      "level": 3,
+      "category": "integration",
+      "blocked": true
+    }
+  ],
+  "edges": [
+    {
+      "source": "t1",
+      "target": "t2"
+    },
+    {
+      "source": "t2",
+      "target": "t3"
+    },
+    {
+      "source": "t3",
+      "target": "t4"
+    }
+  ],
+  "dependency_levels": [
+    [
+      "t1"
+    ],
+    [
+      "t2"
+    ],
+    [
+      "t3"
+    ],
+    [
+      "t4"
+    ]
+  ],
+  "parallel_groups": [],
+  "blocked_tasks": [
+    {
+      "task": {
+        "id": "t4",
+        "title": "Integrate payment",
+        "description": "Wire up the checkout.",
+        "priority": 1,
+        "depends_on": [
+          "t3"
+        ],
+        "requirement_ids": [
+          "r2"
+        ],
+        "category": "integration",
+        "blocking_clarification_ids": [
+          "q1"
+        ],
+        "explanation": ""
+      },
+      "blocking_requirement_ids": [],
+      "blocking_clarification_ids": [
+        "q1"
+      ],
+      "blocking_task_ids": [],
+      "reason": "1 clarification question(s)"
+    }
+  ],
+  "cycle_task_ids": [],
+  "validation_errors": []
+}

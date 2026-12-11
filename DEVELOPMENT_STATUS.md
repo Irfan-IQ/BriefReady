@@ -85,6 +85,14 @@ Pipeline already runs Gemini, spaCy, and Regex in parallel, validates evidence, 
 - Per-run `GET` for the action brief forwards the saved tasks as `candidate_tasks`, so retrieving an existing plan never regenerates tasks or calls Gemini. The clarification and technology rerank routes already accepted a new weight vector without touching extractors.
 - Added two pipeline integration tests covering software (tasks + stack candidates present) and non-software (stack candidates empty) paths. `pytest -q` runs 71 tests.
 
+## Round 2 backend — Phase 9 testing and handover (2026-12-11)
+
+- Final backend test suite: `backend/.venv/bin/python -m pytest -q` → 71 passed. No live Gemini call, no live PostgreSQL connection required.
+- Generated fixtures: [`shared/fixtures/analysis-full-pipeline.json`](shared/fixtures/analysis-full-pipeline.json) (end-to-end `AnalysisResponse` from the mock pipeline), [`shared/fixtures/clarifications-rank.json`](shared/fixtures/clarifications-rank.json), [`shared/fixtures/action-brief.json`](shared/fixtures/action-brief.json), [`shared/fixtures/technology-rank.json`](shared/fixtures/technology-rank.json).
+- Updated [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md) to cover every new Round 2 route and schema change and saved the running OpenAPI spec at [`docs/openapi.json`](docs/openapi.json).
+- Wrote [`docs/FRONTEND_HANDOVER.md`](docs/FRONTEND_HANDOVER.md) with endpoint inventory, request / response schemas, UI states, integration order, and run-with-mock / run-with-live instructions.
+- Produced the final [`ROUND_2_BACKEND_REPORT.md`](ROUND_2_BACKEND_REPORT.md) summarising each phase, completed features, partial work, remaining blockers, test results, schema changes, env vars, local setup, and the explicit confirmation that Round 3 features and Gmail were not implemented.
+
 ## 1. Implemented features
 
 - Pasted plain-text normalization retains original wording and offsets. Gemini, spaCy, and Regex extractors run concurrently; evidence is checked against the original request; aligned findings become Confirmed, Unclear, or Missing. Clarification questions and a draft brief are produced.

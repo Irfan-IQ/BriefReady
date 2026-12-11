@@ -1,0 +1,73 @@
+{
+  "ranked": [
+    {
+      "question_id": "q2",
+      "question": "What is the exact delivery date, including the year?",
+      "rank": 1,
+      "score": 1.0,
+      "criterion_scores": {
+        "business_impact": 0.85,
+        "dependency_blocking": 0.4,
+        "urgency": 0.5,
+        "scope_ambiguity": 0.7,
+        "rework_risk": 0.8999999999999999
+      },
+      "weights": {
+        "business_impact": 0.25,
+        "dependency_blocking": 0.25,
+        "urgency": 0.2,
+        "scope_ambiguity": 0.15,
+        "rework_risk": 0.15
+      },
+      "priority_category": "high",
+      "explanation": "Top contributing criteria: business impact (0.21), rework risk (0.13), scope ambiguity (0.10)."
+    },
+    {
+      "question_id": "q1",
+      "question": "What is the budget for this work?",
+      "rank": 2,
+      "score": 0.6076930392207448,
+      "criterion_scores": {
+        "business_impact": 0.85,
+        "dependency_blocking": 0.4,
+        "urgency": 0.3,
+        "scope_ambiguity": 0.7,
+        "rework_risk": 0.5
+      },
+      "weights": {
+        "business_impact": 0.25,
+        "dependency_blocking": 0.25,
+        "urgency": 0.2,
+        "scope_ambiguity": 0.15,
+        "rework_risk": 0.15
+      },
+      "priority_category": "medium",
+      "explanation": "Top contributing criteria: business impact (0.21), scope ambiguity (0.10), dependency blocking (0.10)."
+    },
+    {
+      "question_id": "q3",
+      "question": "Which colour palette do you prefer?",
+      "rank": 3,
+      "score": 0.0,
+      "criterion_scores": {
+        "business_impact": 0.25,
+        "dependency_blocking": 0.4,
+        "urgency": 0.3,
+        "scope_ambiguity": 0.5,
+        "rework_risk": 0.3
+      },
+      "weights": {
+        "business_impact": 0.25,
+        "dependency_blocking": 0.25,
+        "urgency": 0.2,
+        "scope_ambiguity": 0.15,
+        "rework_risk": 0.15
+      },
+      "priority_category": "low",
+      "explanation": "Top contributing criteria: dependency blocking (0.10), scope ambiguity (0.07), business impact (0.06)."
+    }
+  ],
+  "warnings": [
+    "Zero variance for criteria: dependency_blocking; they do not influence ranking."
+  ]
+}
