@@ -1,0 +1,304 @@
+"""Technology stack recommendation engine.
+
+Rule-based catalogue → candidate stacks matched to confirmed requirements →
+weighted MCDA ranking. Gemini-assisted candidates can be merged in but are
+validated and deduplicated the same way as rule-based ones.
+
+Only software projects receive stack recommendations. Scoring uses a documented
+rubric where each component contributes 0.0–1.0 per criterion; these are
+estimates, not benchmarks.
+"""
+
+from dataclasses import dataclass, field
+
+from app.engines.contracts import (
+    TechnologyRecommendationInput,
+    TechnologyRecommendationResult,
+    TechnologyWeights,
+)
+from app.schemas import (
+    ExtractedRequirement, RequirementStatus, TechnologyComponent,
+    TechnologyStackCandidate,
+)
+
+
+CRITERIA = ("dev_speed", "deployment_simplicity", "scalability", "cost_efficiency", "maintainability", "team_familiarity")
+
+
+@dataclass(frozen=True)
+class Technology:
+    name: str
+    role: str
+    description: str
+    feature_tags: tuple[str, ...]
+    project_categories: tuple[str, ...]
+    incompatible_with: tuple[str, ...]
+    scores: dict[str, float]
+
+
+@dataclass(frozen=True)
+class _StackRecipe:
+    name: str
+    components: tuple[str, ...]
+    requires_tags: tuple[str, ...] = ()
+    advantages: tuple[str, ...] = ()
+    tradeoffs: tuple[str, ...] = ()
+
+
+# Scores: each 0..1. "team_familiarity" is a placeholder (default 0.5) overridden
+# per-request by caller-supplied values.
+CATALOGUE: dict[str, Technology] = {
+    "React": Technology("React", "frontend", "Component UI library for SPAs.",
+        feature_tags=("web", "spa", "frontend"), project_categories=("web",), incompatible_with=(),
+        scores={"dev_speed": 0.8, "deployment_simplicity": 0.7, "scalability": 0.8, "cost_efficiency": 0.8, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "Next.js": Technology("Next.js", "frontend", "React framework with SSR and static export.",
+        feature_tags=("web", "ssr", "seo", "frontend"), project_categories=("web",), incompatible_with=(),
+        scores={"dev_speed": 0.85, "deployment_simplicity": 0.85, "scalability": 0.85, "cost_efficiency": 0.75, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "Vue": Technology("Vue", "frontend", "Progressive UI framework.",
+        feature_tags=("web", "spa", "frontend"), project_categories=("web",), incompatible_with=(),
+        scores={"dev_speed": 0.8, "deployment_simplicity": 0.7, "scalability": 0.75, "cost_efficiency": 0.8, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "FastAPI": Technology("FastAPI", "backend", "Python async web framework with Pydantic schemas.",
+        feature_tags=("api", "backend", "python", "ai"), project_categories=("web", "api"), incompatible_with=(),
+        scores={"dev_speed": 0.85, "deployment_simplicity": 0.75, "scalability": 0.8, "cost_efficiency": 0.85, "maintainability": 0.85, "team_familiarity": 0.5}),
+    "Node.js (Express)": Technology("Node.js (Express)", "backend", "JavaScript/TypeScript backend.",
+        feature_tags=("api", "backend", "realtime"), project_categories=("web", "api"), incompatible_with=(),
+        scores={"dev_speed": 0.8, "deployment_simplicity": 0.75, "scalability": 0.75, "cost_efficiency": 0.8, "maintainability": 0.75, "team_familiarity": 0.5}),
+    "Django": Technology("Django", "backend", "Batteries-included Python framework.",
+        feature_tags=("api", "backend", "admin", "auth"), project_categories=("web",), incompatible_with=(),
+        scores={"dev_speed": 0.75, "deployment_simplicity": 0.7, "scalability": 0.75, "cost_efficiency": 0.8, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "PostgreSQL": Technology("PostgreSQL", "database", "Open-source relational database.",
+        feature_tags=("database", "sql", "relational"), project_categories=("web", "api"), incompatible_with=(),
+        scores={"dev_speed": 0.75, "deployment_simplicity": 0.7, "scalability": 0.85, "cost_efficiency": 0.85, "maintainability": 0.85, "team_familiarity": 0.5}),
+    "SQLite": Technology("SQLite", "database", "Single-file embedded database.",
+        feature_tags=("database", "sql", "lightweight"), project_categories=("web", "api"), incompatible_with=(),
+        scores={"dev_speed": 0.95, "deployment_simplicity": 0.95, "scalability": 0.3, "cost_efficiency": 1.0, "maintainability": 0.7, "team_familiarity": 0.5}),
+    "MongoDB": Technology("MongoDB", "database", "Document database.",
+        feature_tags=("database", "nosql", "document"), project_categories=("web",), incompatible_with=(),
+        scores={"dev_speed": 0.8, "deployment_simplicity": 0.7, "scalability": 0.85, "cost_efficiency": 0.7, "maintainability": 0.7, "team_familiarity": 0.5}),
+    "Auth0": Technology("Auth0", "auth", "Hosted identity and authentication.",
+        feature_tags=("auth", "login", "sso"), project_categories=("web", "api"), incompatible_with=(),
+        scores={"dev_speed": 0.9, "deployment_simplicity": 0.95, "scalability": 0.9, "cost_efficiency": 0.4, "maintainability": 0.85, "team_familiarity": 0.5}),
+    "Supabase Auth": Technology("Supabase Auth", "auth", "Open-source auth bundled with Supabase.",
+        feature_tags=("auth", "login", "sso"), project_categories=("web", "api"), incompatible_with=(),
+        scores={"dev_speed": 0.9, "deployment_simplicity": 0.9, "scalability": 0.8, "cost_efficiency": 0.85, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "Vercel": Technology("Vercel", "deployment", "Managed hosting for Next.js and static sites.",
+        feature_tags=("deployment", "serverless"), project_categories=("web",), incompatible_with=(),
+        scores={"dev_speed": 0.95, "deployment_simplicity": 0.95, "scalability": 0.85, "cost_efficiency": 0.65, "maintainability": 0.9, "team_familiarity": 0.5}),
+    "Fly.io": Technology("Fly.io", "deployment", "Container hosting with global edges.",
+        feature_tags=("deployment", "docker"), project_categories=("web", "api"), incompatible_with=(),
+        scores={"dev_speed": 0.75, "deployment_simplicity": 0.75, "scalability": 0.85, "cost_efficiency": 0.8, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "AWS (ECS)": Technology("AWS (ECS)", "deployment", "Container orchestration on AWS.",
+        feature_tags=("deployment", "docker", "enterprise"), project_categories=("web", "api"), incompatible_with=(),
+        scores={"dev_speed": 0.5, "deployment_simplicity": 0.5, "scalability": 0.95, "cost_efficiency": 0.6, "maintainability": 0.7, "team_familiarity": 0.5}),
+    "Socket.IO": Technology("Socket.IO", "realtime", "WebSocket library for Node.js.",
+        feature_tags=("realtime", "chat", "websocket"), project_categories=("web",), incompatible_with=(),
+        scores={"dev_speed": 0.85, "deployment_simplicity": 0.75, "scalability": 0.75, "cost_efficiency": 0.8, "maintainability": 0.75, "team_familiarity": 0.5}),
+    "S3": Technology("S3", "storage", "Object storage.",
+        feature_tags=("storage", "files", "uploads"), project_categories=("web", "api"), incompatible_with=(),
+        scores={"dev_speed": 0.9, "deployment_simplicity": 0.85, "scalability": 0.95, "cost_efficiency": 0.85, "maintainability": 0.9, "team_familiarity": 0.5}),
+    "Gemini API": Technology("Gemini API", "ai", "Hosted LLM.",
+        feature_tags=("ai", "llm", "analysis"), project_categories=("web", "api"), incompatible_with=(),
+        scores={"dev_speed": 0.85, "deployment_simplicity": 0.9, "scalability": 0.9, "cost_efficiency": 0.55, "maintainability": 0.8, "team_familiarity": 0.5}),
+}
+
+
+RECIPES: tuple[_StackRecipe, ...] = (
+    _StackRecipe(
+        "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+        ("React", "FastAPI", "PostgreSQL", "Vercel", "Fly.io"),
+        requires_tags=("web",),
+        advantages=("Fast iteration", "Strong typing end-to-end", "Open-source database"),
+        tradeoffs=("Two hosting platforms to manage",),
+    ),
+    _StackRecipe(
+        "Next.js + Node.js + MongoDB",
+        ("Next.js", "Node.js (Express)", "MongoDB", "Vercel"),
+        requires_tags=("web",),
+        advantages=("Single language", "SSR + SEO out of the box"),
+        tradeoffs=("Document model may not fit relational workloads",),
+    ),
+    _StackRecipe(
+        "Django + PostgreSQL",
+        ("Django", "PostgreSQL", "Fly.io"),
+        requires_tags=("web",),
+        advantages=("Built-in admin", "Battle-tested"),
+        tradeoffs=("Slower frontend iteration than React/Next.js",),
+    ),
+    _StackRecipe(
+        "React + FastAPI + SQLite (MVP)",
+        ("React", "FastAPI", "SQLite"),
+        requires_tags=("web",),
+        advantages=("Minimal infrastructure", "Cheapest to run"),
+        tradeoffs=("SQLite does not scale horizontally",),
+    ),
+)
+
+
+@dataclass
+class _Scored:
+    candidate: TechnologyStackCandidate
+    total: float
+    criterion_scores: dict[str, float]
+    key: str = field(default="")
+
+
+def _detect_tags(requirements: list[ExtractedRequirement]) -> set[str]:
+    tags: set[str] = {"web"}
+    confirmed = " ".join(req.statement.casefold() for req in requirements if req.status == RequirementStatus.CONFIRMED)
+    unresolved = " ".join(req.statement.casefold() for req in requirements if req.status != RequirementStatus.CONFIRMED)
+    text = f"{confirmed} {unresolved}"
+    if any(word in text for word in ("login", "sign in", "account", "auth")):
+        tags.add("auth")
+    if any(word in text for word in ("chat", "realtime", "websocket", "live")):
+        tags.add("realtime")
+    if any(word in text for word in ("upload", "file", "image gallery", "photos")):
+        tags.add("storage")
+    if any(word in text for word in ("ai", "gemini", "llm", "assistant", "analysis")):
+        tags.add("ai")
+    if any(word in text for word in ("ecommerce", "payment", "checkout", "order")):
+        tags.add("database")
+    return tags
+
+
+def _stack_key(components: list[TechnologyComponent]) -> str:
+    return "|".join(sorted(component.name for component in components))
+
+
+def _components_from_recipe(recipe: _StackRecipe) -> list[TechnologyComponent]:
+    components: list[TechnologyComponent] = []
+    for name in recipe.components:
+        tech = CATALOGUE.get(name)
+        if tech is None:
+            continue
+        components.append(TechnologyComponent(role=tech.role, name=tech.name, description=tech.description))
+    return components
+
+
+def generate_rule_candidates(input_: TechnologyRecommendationInput) -> list[TechnologyStackCandidate]:
+    if input_.project_type != "software":
+        return []
+    tags = _detect_tags(input_.requirements)
+    candidates: list[TechnologyStackCandidate] = []
+    requirement_ids = [req.id for req in input_.requirements if req.status == RequirementStatus.CONFIRMED]
+    for index, recipe in enumerate(RECIPES, 1):
+        if not set(recipe.requires_tags) <= tags:
+            continue
+        components = _components_from_recipe(recipe)
+        if not components:
+            continue
+        candidates.append(TechnologyStackCandidate(
+            id=f"s{index}",
+            name=recipe.name,
+            rationale=f"Matches tags: {', '.join(sorted(tags & set(recipe.requires_tags) | {'web'}))}.",
+            components=components,
+            advantages=list(recipe.advantages),
+            tradeoffs=list(recipe.tradeoffs),
+            requirement_ids=requirement_ids,
+            source="rule",
+        ))
+    return candidates
+
+
+def _validate_candidates(
+    candidates: list[TechnologyStackCandidate],
+) -> tuple[list[TechnologyStackCandidate], list[str]]:
+    seen: dict[str, TechnologyStackCandidate] = {}
+    warnings: list[str] = []
+    cleaned: list[TechnologyStackCandidate] = []
+    for candidate in candidates:
+        key = _stack_key(candidate.components)
+        if not key:
+            warnings.append(f"Skipped {candidate.name!r}: no known components")
+            continue
+        if key in seen:
+            warnings.append(f"Skipped duplicate stack {candidate.name!r}")
+            continue
+        incompatible: list[str] = []
+        names = [component.name for component in candidate.components]
+        for component in candidate.components:
+            tech = CATALOGUE.get(component.name)
+            if tech is None:
+                continue
+            for other in tech.incompatible_with:
+                if other in names:
+                    incompatible.append(f"{component.name} is incompatible with {other}")
+        updated = candidate.model_copy(update={
+            "compatibility_warnings": candidate.compatibility_warnings + incompatible,
+        })
+        if incompatible:
+            warnings.extend(incompatible)
+        seen[key] = updated
+        cleaned.append(updated)
+    return cleaned, warnings
+
+
+def _score(candidate: TechnologyStackCandidate, weights: dict[str, float], familiarity: dict[str, float]) -> tuple[float, dict[str, float]]:
+    criterion_scores: dict[str, float] = {}
+    for name in CRITERIA:
+        component_values: list[float] = []
+        for component in candidate.components:
+            tech = CATALOGUE.get(component.name)
+            if tech is None:
+                continue
+            value = tech.scores.get(name, 0.5)
+            if name == "team_familiarity" and component.name in familiarity:
+                value = familiarity[component.name]
+            component_values.append(value)
+        average = sum(component_values) / len(component_values) if component_values else 0.0
+        criterion_scores[name] = round(average, 4)
+    total = sum(criterion_scores[name] * weights[name] for name in CRITERIA)
+    return round(total * 100, 2), criterion_scores
+
+
+def _alternatives_for(candidate: TechnologyStackCandidate, ranked_names: list[str]) -> list[str]:
+    roles = {component.role for component in candidate.components}
+    return [name for name in ranked_names if name != candidate.name][:2] if roles else []
+
+
+def rank_candidates(input_: TechnologyRecommendationInput) -> TechnologyRecommendationResult:
+    """Deterministic MCDA ranking; no Gemini call."""
+    warnings: list[str] = []
+    if input_.project_type != "software":
+        warnings.append("Technology recommendations are only generated for software projects.")
+        return TechnologyRecommendationResult(ranked_candidates=[], warnings=warnings)
+
+    combined = list(input_.rule_candidates) + list(input_.gemini_candidates)
+    if not combined:
+        combined = generate_rule_candidates(input_)
+    validated, validation_warnings = _validate_candidates(combined)
+    warnings.extend(validation_warnings)
+    if not validated:
+        return TechnologyRecommendationResult(ranked_candidates=[], warnings=warnings)
+
+    raw_weights = input_.weights.model_dump()
+    total = sum(raw_weights.values())
+    weights = {name: raw_weights[name] / total for name in CRITERIA}
+
+    scored: list[_Scored] = []
+    for candidate in validated:
+        score, criterion_scores = _score(candidate, weights, input_.team_familiarity)
+        updated = candidate.model_copy(update={
+            "score": score, "criterion_scores": criterion_scores,
+        })
+        scored.append(_Scored(candidate=updated, total=score, criterion_scores=criterion_scores, key=updated.name))
+    scored.sort(key=lambda item: (-item.total, item.candidate.source == "gemini", item.key))
+    ranked_names = [item.candidate.name for item in scored]
+    final: list[TechnologyStackCandidate] = []
+    for item in scored:
+        alternatives = [name for name in ranked_names if name != item.candidate.name][:2]
+        final.append(item.candidate.model_copy(update={"alternatives": alternatives}))
+    if len({round(item.total, 2) for item in scored}) == 1 and len(scored) > 1:
+        warnings.append("All candidates scored identically with the current weights.")
+    return TechnologyRecommendationResult(ranked_candidates=final, warnings=warnings)
+
+
+def rerank_candidates(
+    existing: list[TechnologyStackCandidate],
+    weights: TechnologyWeights,
+    team_familiarity: dict[str, float] | None = None,
+) -> TechnologyRecommendationResult:
+    """Rerank previously generated candidates with a new weight vector."""
+    return rank_candidates(TechnologyRecommendationInput(
+        project_type="software", requirements=[], rule_candidates=existing,
+        weights=weights, team_familiarity=team_familiarity or {},
+    ))

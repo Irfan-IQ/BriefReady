@@ -55,6 +55,14 @@ export interface ActionTask {
   explanation: string
 }
 
+export type TechnologyRole = 'frontend' | 'backend' | 'database' | 'auth' | 'deployment' | 'realtime' | 'storage' | 'ai'
+
+export interface TechnologyComponent {
+  role: TechnologyRole
+  name: string
+  description: string
+}
+
 export interface TechnologyStackCandidate {
   id: string
   name: string
@@ -62,6 +70,12 @@ export interface TechnologyStackCandidate {
   score: number | null // 0 through 100; null means unranked
   criterion_scores: Record<string, number>
   requirement_ids: string[]
+  components: TechnologyComponent[]
+  advantages: string[]
+  tradeoffs: string[]
+  alternatives: string[]
+  compatibility_warnings: string[]
+  source: 'rule' | 'gemini'
 }
 
 export interface AnalysisResponse {

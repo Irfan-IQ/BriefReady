@@ -61,6 +61,16 @@ Pipeline already runs Gemini, spaCy, and Regex in parallel, validates evidence, 
 - Routes added: `POST /api/v1/action-brief` for stateless use and `GET /api/v1/projects/{p}/chats/{c}/analyses/{r}/action-brief` for a saved run; the per-run route forwards saved requirements and blocking question ids and never calls Gemini.
 - Added `backend/tests/test_action_brief.py` with 9 deterministic tests covering linear, branching, disconnected, cyclic, invalid, self-dependency, blocked-propagation, rule-based extraction, and the HTTP route. `pytest -q` runs 60 tests.
 
+## Round 2 backend — Phase 6 technology recommendation engine (2026-12-11)
+
+- `TechnologyStackCandidate` now carries structured `components` (role + name + description), `advantages`, `tradeoffs`, `alternatives`, `compatibility_warnings`, and `source` (`rule` or `gemini`). TypeScript and `docs/API_CONTRACTS.md` updated to match.
+- `TechnologyWeights` expanded to six MCDA criteria: dev speed, deployment simplicity, scalability, cost efficiency, maintainability, team familiarity.
+- `backend/app/engines/technology.py` ships a documented technology catalogue (frontend, backend, database, auth, deployment, realtime, storage, ai), a set of rule-based stack recipes, candidate validation (dedup by component signature, incompatibility checks), and a weighted MCDA ranker. Scores are stated as suitability estimates per the rubric, not benchmarks.
+- Caller-supplied `team_familiarity` (name → 0..1) overrides the default 0.5 placeholder for that criterion, so Gemini never has to be re-called to reflect team skill.
+- A separate `rerank_candidates` entry point accepts existing candidates and a new weight vector; reranking never generates new candidates nor calls Gemini.
+- Routes added: `POST /api/v1/technology/rank` (stateless, accepts rule/Gemini candidates or generates rule candidates from requirements) and `POST /api/v1/projects/{p}/chats/{c}/analyses/{r}/technology/rank` (uses the saved run's stored candidates when present, otherwise regenerates from saved requirements).
+- Added `backend/tests/test_technology.py` with 8 tests covering the non-software guard, rule matching, dedup, invalid weights, weight-driven reranking, team familiarity override, ranked-shape assertions, and the HTTP route. `pytest -q` runs 68 tests.
+
 ## 1. Implemented features
 
 - Pasted plain-text normalization retains original wording and offsets. Gemini, spaCy, and Regex extractors run concurrently; evidence is checked against the original request; aligned findings become Confirmed, Unclear, or Missing. Clarification questions and a draft brief are produced.

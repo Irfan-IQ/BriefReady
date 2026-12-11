@@ -15,7 +15,12 @@ from app.db import DatabaseUnavailable
 from app.dependencies import get_analysis_provider
 from app.engines.action_brief import generate_action_brief
 from app.engines.clarifications import rank_clarifications
-from app.engines.contracts import ActionBriefInput, ActionBriefResult, ClarificationRankingInput, ClarificationRankingResult
+from app.engines.contracts import (
+    ActionBriefInput, ActionBriefResult,
+    ClarificationRankingInput, ClarificationRankingResult,
+    TechnologyRecommendationInput, TechnologyRecommendationResult,
+)
+from app.engines.technology import rank_candidates
 from app.routes.platform import router as platform_router
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
 from pydantic import BaseModel
@@ -103,3 +108,8 @@ def clarification_rank(payload: ClarificationRankingInput) -> ClarificationRanki
 @app.post("/api/v1/action-brief", response_model=ActionBriefResult)
 def action_brief(payload: ActionBriefInput) -> ActionBriefResult:
     return generate_action_brief(payload)
+
+
+@app.post("/api/v1/technology/rank", response_model=TechnologyRecommendationResult)
+def technology_rank(payload: TechnologyRecommendationInput) -> TechnologyRecommendationResult:
+    return rank_candidates(payload)

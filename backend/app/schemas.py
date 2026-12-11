@@ -86,6 +86,12 @@ class ActionTask(BaseModel):
     explanation: str = ""
 
 
+class TechnologyComponent(BaseModel):
+    role: Literal["frontend", "backend", "database", "auth", "deployment", "realtime", "storage", "ai"]
+    name: str
+    description: str = ""
+
+
 class TechnologyStackCandidate(BaseModel):
     id: str
     name: str
@@ -93,6 +99,12 @@ class TechnologyStackCandidate(BaseModel):
     score: float | None = Field(default=None, ge=0, le=100)
     criterion_scores: dict[str, float] = Field(default_factory=dict)
     requirement_ids: list[str] = Field(default_factory=list)
+    components: list[TechnologyComponent] = Field(default_factory=list)
+    advantages: list[str] = Field(default_factory=list)
+    tradeoffs: list[str] = Field(default_factory=list)
+    alternatives: list[str] = Field(default_factory=list)
+    compatibility_warnings: list[str] = Field(default_factory=list)
+    source: Literal["rule", "gemini"] = "rule"
 
 
 class AnalysisResponse(BaseModel):

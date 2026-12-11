@@ -83,9 +83,12 @@ class ActionBriefResult(BaseModel):
 
 
 class TechnologyWeights(BaseModel):
-    fast_deployment: float = Field(default=1 / 3, ge=0, le=1)
-    scalability: float = Field(default=1 / 3, ge=0, le=1)
-    execution_speed: float = Field(default=1 / 3, ge=0, le=1)
+    dev_speed: float = Field(default=0.2, ge=0, le=1)
+    deployment_simplicity: float = Field(default=0.15, ge=0, le=1)
+    scalability: float = Field(default=0.2, ge=0, le=1)
+    cost_efficiency: float = Field(default=0.15, ge=0, le=1)
+    maintainability: float = Field(default=0.2, ge=0, le=1)
+    team_familiarity: float = Field(default=0.1, ge=0, le=1)
 
     @model_validator(mode="after")
     def has_weight(self) -> "TechnologyWeights":
@@ -95,10 +98,11 @@ class TechnologyWeights(BaseModel):
 
 
 class TechnologyRecommendationInput(BaseModel):
-    project_type: Literal["software", "other", "unknown"]
-    requirements: list[ExtractedRequirement]
+    project_type: Literal["software", "other", "unknown"] = "software"
+    requirements: list[ExtractedRequirement] = Field(default_factory=list)
     rule_candidates: list[TechnologyStackCandidate] = Field(default_factory=list)
     gemini_candidates: list[TechnologyStackCandidate] = Field(default_factory=list)
+    team_familiarity: dict[str, float] = Field(default_factory=dict, description="Optional 0-1 familiarity by technology name")
     weights: TechnologyWeights = Field(default_factory=TechnologyWeights)
 
     @model_validator(mode="after")
@@ -109,4 +113,5 @@ class TechnologyRecommendationInput(BaseModel):
 
 
 class TechnologyRecommendationResult(BaseModel):
-    ranked_candidates: list[TechnologyStackCandidate]
+    ranked_candidates: list[TechnologyStackCandidate] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)

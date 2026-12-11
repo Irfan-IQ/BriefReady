@@ -13,7 +13,9 @@ from app.engines.clarifications import rank_clarifications, rerank_clarification
 from app.engines.contracts import (
     ActionBriefInput, ActionBriefResult,
     ClarificationRankingInput, ClarificationRankingResult, ClarificationWeights,
+    TechnologyRecommendationResult, TechnologyWeights,
 )
+from app.engines.technology import rank_candidates, rerank_candidates
 from app.models import AnalysisRun, BriefVersion, Chat, Message, Project, utc_now
 from app.platform_schemas import (
     AnalysisRunRead, AnalysisRunSummary, BriefVersionCreate, BriefVersionRead,
@@ -26,6 +28,11 @@ from pydantic import BaseModel
 class ClarificationRankingRequest(BaseModel):
     questions: list[ClarificationQuestion] | None = None
     weights: ClarificationWeights | None = None
+
+
+class TechnologyRankRequest(BaseModel):
+    weights: TechnologyWeights | None = None
+    team_familiarity: dict[str, float] | None = None
 
 router = APIRouter(prefix="/api/v1", tags=["platform"])
 logger = logging.getLogger("briefready.platform")
@@ -204,6 +211,28 @@ def get_run_action_brief(project_id: str, chat_id: str, run_id: str, db: Session
     clarification_ids = [question.id for question in response.questions if question.blocking]
     return generate_action_brief(ActionBriefInput(
         requirements=response.requirements, clarification_question_ids=clarification_ids,
+    ))
+
+
+@router.post(
+    "/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/technology/rank",
+    response_model=TechnologyRecommendationResult,
+)
+def rank_run_technology(
+    project_id: str, chat_id: str, run_id: str,
+    payload: TechnologyRankRequest, db: Session = Depends(get_db),
+) -> TechnologyRecommendationResult:
+    from app.engines.contracts import TechnologyRecommendationInput
+
+    run = require_run(db, project_id, chat_id, run_id)
+    response = AnalysisResponse.model_validate(run.response_json)
+    weights = payload.weights or TechnologyWeights()
+    team_familiarity = payload.team_familiarity or {}
+    if response.stack_candidates:
+        return rerank_candidates(response.stack_candidates, weights, team_familiarity)
+    return rank_candidates(TechnologyRecommendationInput(
+        project_type=response.input.project_type, requirements=response.requirements,
+        weights=weights, team_familiarity=team_familiarity,
     ))
 
 
