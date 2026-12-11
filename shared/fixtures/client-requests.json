@@ -1,0 +1,17 @@
+[
+  {
+    "text": "We need a modern website for our bakery. It should have a menu, online ordering, and a contact page. Please launch by March 15. We can provide photos, but need you to write the copy.",
+    "source_id": "client_request",
+    "project_type": "software"
+  },
+  {
+    "text": "Can you make a simple booking app for our yoga studio? Members should reserve classes and get reminders. We need it ASAP, and our receptionist will provide the class schedule.",
+    "source_id": "client_request",
+    "project_type": "software"
+  },
+  {
+    "text": "Please redesign the cafe's printed takeaway menu. Keep the current logo and use the prices in the spreadsheet I will send. We need a print-ready PDF, but I am not sure of the paper size yet.",
+    "source_id": "client_request",
+    "project_type": "other"
+  }
+]

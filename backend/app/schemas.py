@@ -1,0 +1,99 @@
+"""Public JSON contract; keep frontend/src/types/api.ts in sync."""
+
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+
+class RequirementStatus(StrEnum):
+    CONFIRMED = "confirmed"
+    UNCLEAR = "unclear"
+    MISSING = "missing"
+
+
+class RequirementCategory(StrEnum):
+    DELIVERABLE = "deliverable"
+    FEATURE = "feature"
+    CONSTRAINT = "constraint"
+    DEADLINE = "deadline"
+    RESPONSIBILITY = "responsibility"
+    OTHER = "other"
+
+
+class ClientInput(BaseModel):
+    text: str = Field(min_length=1, description="Original pasted request, unchanged")
+    source_id: str = "client_request"
+    project_type: Literal["software", "other", "unknown"] = "unknown"
+
+
+class SourceEvidence(BaseModel):
+    source_id: str
+    quote: str = Field(min_length=1)
+    start: int = Field(ge=0, description="Zero-based character offset, inclusive")
+    end: int = Field(gt=0, description="Zero-based character offset, exclusive")
+
+    @model_validator(mode="after")
+    def valid_span(self) -> "SourceEvidence":
+        if self.end <= self.start:
+            raise ValueError("end must be greater than start")
+        return self
+
+
+class ExtractedRequirement(BaseModel):
+    id: str
+    category: RequirementCategory
+    statement: str = Field(min_length=1)
+    status: RequirementStatus
+    confidence: float = Field(ge=0, le=1)
+    evidence: list[SourceEvidence] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def evidence_matches_status(self) -> "ExtractedRequirement":
+        if self.status == RequirementStatus.MISSING and self.evidence:
+            raise ValueError("missing decisions cannot cite absent text")
+        if self.status != RequirementStatus.MISSING and not self.evidence:
+            raise ValueError("confirmed and unclear requirements need evidence")
+        return self
+
+
+class ExtractorResult(BaseModel):
+    extractor: Literal["gemini", "spacy", "regex"]
+    requirements: list[ExtractedRequirement] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ClarificationQuestion(BaseModel):
+    id: str
+    question: str = Field(min_length=1)
+    priority: int = Field(ge=1, le=3, description="1 is highest priority")
+    requirement_ids: list[str] = Field(default_factory=list)
+
+
+class ActionTask(BaseModel):
+    id: str
+    title: str = Field(min_length=1)
+    description: str
+    priority: int = Field(ge=1, le=3)
+    depends_on: list[str] = Field(default_factory=list)
+    requirement_ids: list[str] = Field(default_factory=list)
+
+
+class TechnologyStackCandidate(BaseModel):
+    id: str
+    name: str
+    rationale: str
+    score: float | None = Field(default=None, ge=0, le=100)
+    criterion_scores: dict[str, float] = Field(default_factory=dict)
+    requirement_ids: list[str] = Field(default_factory=list)
+
+
+class AnalysisResponse(BaseModel):
+    analysis_id: str
+    input: ClientInput
+    requirements: list[ExtractedRequirement]
+    extractor_results: list[ExtractorResult]
+    questions: list[ClarificationQuestion]
+    tasks: list[ActionTask]
+    stack_candidates: list[TechnologyStackCandidate]
+    brief_markdown: str

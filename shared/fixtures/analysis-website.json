@@ -1,0 +1,297 @@
+﻿{
+    "analysis_id":  "mock-bakery-001",
+    "input":  {
+                  "text":  "We need a modern website for our bakery. It should have a menu, online ordering, and a contact page. Please launch by March 15. We can provide photos, but need you to write the copy.",
+                  "source_id":  "client_request",
+                  "project_type":  "software"
+              },
+    "requirements":  [
+                         {
+                             "id":  "r1",
+                             "category":  "deliverable",
+                             "statement":  "Build a website for the bakery.",
+                             "status":  "confirmed",
+                             "evidence":  [
+                                              {
+                                                  "source_id":  "client_request",
+                                                  "quote":  "website for our bakery",
+                                                  "start":  17,
+                                                  "end":  39
+                                              }
+                                          ],
+                             "confidence":  0.95
+                         },
+                         {
+                             "id":  "r2",
+                             "category":  "feature",
+                             "statement":  "Include a menu.",
+                             "status":  "confirmed",
+                             "evidence":  [
+                                              {
+                                                  "source_id":  "client_request",
+                                                  "quote":  "a menu",
+                                                  "start":  56,
+                                                  "end":  62
+                                              }
+                                          ],
+                             "confidence":  0.95
+                         },
+                         {
+                             "id":  "r3",
+                             "category":  "feature",
+                             "statement":  "Include online ordering.",
+                             "status":  "confirmed",
+                             "evidence":  [
+                                              {
+                                                  "source_id":  "client_request",
+                                                  "quote":  "online ordering",
+                                                  "start":  64,
+                                                  "end":  79
+                                              }
+                                          ],
+                             "confidence":  0.95
+                         },
+                         {
+                             "id":  "r4",
+                             "category":  "feature",
+                             "statement":  "Include a contact page.",
+                             "status":  "confirmed",
+                             "evidence":  [
+                                              {
+                                                  "source_id":  "client_request",
+                                                  "quote":  "a contact page",
+                                                  "start":  85,
+                                                  "end":  99
+                                              }
+                                          ],
+                             "confidence":  0.95
+                         },
+                         {
+                             "id":  "r5",
+                             "category":  "constraint",
+                             "statement":  "The desired visual style is described only as modern.",
+                             "status":  "unclear",
+                             "evidence":  [
+                                              {
+                                                  "source_id":  "client_request",
+                                                  "quote":  "modern website",
+                                                  "start":  10,
+                                                  "end":  24
+                                              }
+                                          ],
+                             "confidence":  0.95
+                         },
+                         {
+                             "id":  "r6",
+                             "category":  "deadline",
+                             "statement":  "Launch is requested by March 15; the year is unspecified.",
+                             "status":  "unclear",
+                             "evidence":  [
+                                              {
+                                                  "source_id":  "client_request",
+                                                  "quote":  "March 15",
+                                                  "start":  118,
+                                                  "end":  126
+                                              }
+                                          ],
+                             "confidence":  0.95
+                         },
+                         {
+                             "id":  "r7",
+                             "category":  "responsibility",
+                             "statement":  "The client will provide photos.",
+                             "status":  "confirmed",
+                             "evidence":  [
+                                              {
+                                                  "source_id":  "client_request",
+                                                  "quote":  "We can provide photos",
+                                                  "start":  128,
+                                                  "end":  149
+                                              }
+                                          ],
+                             "confidence":  0.95
+                         },
+                         {
+                             "id":  "r8",
+                             "category":  "responsibility",
+                             "statement":  "The builder will write the copy.",
+                             "status":  "confirmed",
+                             "evidence":  [
+                                              {
+                                                  "source_id":  "client_request",
+                                                  "quote":  "need you to write the copy",
+                                                  "start":  155,
+                                                  "end":  181
+                                              }
+                                          ],
+                             "confidence":  0.95
+                         },
+                         {
+                             "id":  "r9",
+                             "category":  "feature",
+                             "statement":  "Ordering and payment flow is undecided.",
+                             "status":  "missing",
+                             "evidence":  [
+
+                                          ],
+                             "confidence":  0.95
+                         }
+                     ],
+    "extractor_results":  [
+                              {
+                                  "extractor":  "regex",
+                                  "requirements":  [
+                                                       {
+                                                           "id":  "r6",
+                                                           "category":  "deadline",
+                                                           "statement":  "Launch is requested by March 15; the year is unspecified.",
+                                                           "status":  "unclear",
+                                                           "evidence":  [
+                                                                            {
+                                                                                "source_id":  "client_request",
+                                                                                "quote":  "March 15",
+                                                                                "start":  118,
+                                                                                "end":  126
+                                                                            }
+                                                                        ],
+                                                           "confidence":  0.95
+                                                       }
+                                                   ],
+                                  "warnings":  [
+
+                                               ]
+                              },
+                              {
+                                  "extractor":  "spacy",
+                                  "requirements":  [
+                                                       {
+                                                           "id":  "r3",
+                                                           "category":  "feature",
+                                                           "statement":  "Include online ordering.",
+                                                           "status":  "confirmed",
+                                                           "evidence":  [
+                                                                            {
+                                                                                "source_id":  "client_request",
+                                                                                "quote":  "online ordering",
+                                                                                "start":  64,
+                                                                                "end":  79
+                                                                            }
+                                                                        ],
+                                                           "confidence":  0.95
+                                                       }
+                                                   ],
+                                  "warnings":  [
+
+                                               ]
+                              },
+                              {
+                                  "extractor":  "gemini",
+                                  "requirements":  [
+                                                       {
+                                                           "id":  "r5",
+                                                           "category":  "constraint",
+                                                           "statement":  "The desired visual style is described only as modern.",
+                                                           "status":  "unclear",
+                                                           "evidence":  [
+                                                                            {
+                                                                                "source_id":  "client_request",
+                                                                                "quote":  "modern website",
+                                                                                "start":  10,
+                                                                                "end":  24
+                                                                            }
+                                                                        ],
+                                                           "confidence":  0.95
+                                                       }
+                                                   ],
+                                  "warnings":  [
+
+                                               ]
+                              }
+                          ],
+    "questions":  [
+                      {
+                          "id":  "q1",
+                          "question":  "What should online ordering cover, and how should customers pay?",
+                          "priority":  1,
+                          "requirement_ids":  [
+                                                  "r3",
+                                                  "r9"
+                                              ]
+                      },
+                      {
+                          "id":  "q2",
+                          "question":  "Which year do you mean for the March 15 launch?",
+                          "priority":  1,
+                          "requirement_ids":  [
+                                                  "r6"
+                                              ]
+                      },
+                      {
+                          "id":  "q3",
+                          "question":  "Can you share examples of the visual style you mean by modern?",
+                          "priority":  2,
+                          "requirement_ids":  [
+                                                  "r5"
+                                              ]
+                      }
+                  ],
+    "tasks":  [
+                  {
+                      "id":  "t1",
+                      "title":  "Confirm ordering scope and launch year",
+                      "description":  "Resolve the questions before planning the build.",
+                      "depends_on":  [
+
+                                     ],
+                      "requirement_ids":  [
+                                              "r6",
+                                              "r9"
+                                          ],
+                      "priority":  1
+                  },
+                  {
+                      "id":  "t2",
+                      "title":  "Prepare website content",
+                      "description":  "Collect client photos and write copy for the agreed pages.",
+                      "depends_on":  [
+                                         "t1"
+                                     ],
+                      "requirement_ids":  [
+                                              "r7",
+                                              "r8"
+                                          ],
+                      "priority":  2
+                  },
+                  {
+                      "id":  "t3",
+                      "title":  "Build bakery website",
+                      "description":  "Build the menu, contact page, and agreed online ordering flow.",
+                      "depends_on":  [
+                                         "t1",
+                                         "t2"
+                                     ],
+                      "requirement_ids":  [
+                                              "r1",
+                                              "r2",
+                                              "r3",
+                                              "r4"
+                                          ],
+                      "priority":  2
+                  }
+              ],
+    "stack_candidates":  [
+                             {
+                                 "id":  "s1",
+                                 "name":  "React + FastAPI",
+                                 "rationale":  "Possible implementation option for evaluation after ordering requirements are clarified; the client has not chosen a stack.",
+                                 "score":  null,
+                                 "requirement_ids":  [
+                                                         "r3"
+                                                     ],
+                                 "criterion_scores":  {
+
+                                                      }
+                             }
+                         ],
+    "brief_markdown":  "# Bakery website draft brief\n\nBuild a website for the bakery with a menu, online ordering, and a contact page. The client will provide photos; the builder will write the copy.\n\n## To be confirmed\n- Ordering and payment flow\n- Launch year for March 15\n- Visual style reference for \u0027modern\u0027\n"
+}
