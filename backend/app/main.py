@@ -22,6 +22,7 @@ from app.engines.contracts import (
 )
 from app.engines.technology import rank_candidates
 from app.routes.platform import router as platform_router
+from app.integrations.gmail.router import router as gmail_router
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
 from pydantic import BaseModel
 
@@ -31,11 +32,12 @@ app = FastAPI(title="BriefReady API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
 app.include_router(platform_router)
+app.include_router(gmail_router)
 
 
 @app.middleware("http")
@@ -55,7 +57,10 @@ async def validation_error(_: Request, exc: RequestValidationError) -> JSONRespo
 @app.exception_handler(HTTPException)
 async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
     codes = {404: "not_found", 409: "conflict", 422: "validation_error", 503: "service_unavailable"}
-    return JSONResponse(status_code=exc.status_code, content={"error": {"code": codes.get(exc.status_code, "http_error"), "message": str(exc.detail)}})
+    detail = exc.detail
+    if isinstance(detail, dict) and {"code", "message"}.issubset(detail):
+        return JSONResponse(status_code=exc.status_code, content={"error": detail})
+    return JSONResponse(status_code=exc.status_code, content={"error": {"code": codes.get(exc.status_code, "http_error"), "message": str(detail)}})
 
 
 @app.exception_handler(DatabaseUnavailable)

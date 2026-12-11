@@ -4,6 +4,12 @@ This document is the single source of truth for the frontend team once Round 2 b
 
 Keep `frontend/src/types/api.ts` in sync with `backend/app/schemas.py` and `backend/app/engines/contracts.py`. Every JSON key is `snake_case`. Evidence offsets are zero-based half-open intervals into `ClientInput.text`.
 
+## Gmail connector handover
+
+The optional Gmail backend is documented in [GMAIL_INTEGRATION.md](GMAIL_INTEGRATION.md), with TypeScript contracts in `frontend/src/types/gmail.ts` and JSON examples in `shared/fixtures/gmail/`. It adds `/api/v1/gmail/connect`, `/callback`, `/status`, `/account`, `/disconnect`, `/messages`, `/messages/{id}`, `/threads/{id}`, `/imports`, `/replies/preview`, `/drafts`, and `/drafts/{id}`. `GET /messages` returns metadata only; detail and thread fetch the body on demand. `POST /imports` returns the standard saved analysis plus Gmail source ranges. Repeated import returns the existing run unless `reanalyze:true`; this creates a new run without a duplicate client message. Draft creation requires an explicit user action and stable idempotency key; the API never sends email.
+
+Use `credentials: 'include'` for Gmail requests and for standard project/chat/analysis requests on Gmail-imported projects. The connector has an HttpOnly session cookie rather than app login. Display disconnected, loading, empty, and error states as described in the integration document. After `POST /connect`, navigate the browser to `authorization_url`; the callback returns to the configured frontend origin with `?gmail=connected` or `?gmail=denied`, then refresh `/status`. The frontend can edit `ReplyPreview.body` before calling `/drafts`, but must preserve recipient, subject, source ID, and thread ID. Do not show a Send action; Gmail is where the user reviews and sends the draft.
+
 ## 1. Endpoint inventory
 
 | Method | Path | Purpose |

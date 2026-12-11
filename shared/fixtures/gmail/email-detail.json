@@ -1,0 +1,18 @@
+{
+  "id": "18c9a4f2b103",
+  "thread_id": "18c9a4f2b100",
+  "sender_name": "Amira Patel",
+  "sender_email": "amira@willowbakery.example",
+  "recipients": [
+    "studio@example.com"
+  ],
+  "subject": "Bakery website request",
+  "timestamp": "2026-11-10T18:00:00Z",
+  "snippet": "Please build a four-page bakery website",
+  "unread": true,
+  "has_attachments": false,
+  "body_text": "Please build a four-page bakery website with online ordering. Our budget is $2,000. Could we launch by 15 March 2027?",
+  "message_id_header": "<bakery-brief-1@willowbakery.example>",
+  "references_header": null,
+  "reply_to": "amira@willowbakery.example"
+}

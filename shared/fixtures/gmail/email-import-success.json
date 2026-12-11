@@ -1,0 +1,853 @@
+{
+  "imported": true,
+  "source_key": "message:18c9a4f2b103",
+  "source_metadata": {
+    "source_type": "gmail",
+    "selection": "message",
+    "gmail_message_id": "18c9a4f2b103",
+    "gmail_thread_id": "18c9a4f2b100",
+    "messages": [
+      {
+        "gmail_message_id": "18c9a4f2b103",
+        "gmail_thread_id": "18c9a4f2b100",
+        "sender": "amira@willowbakery.example",
+        "subject": "Bakery website request",
+        "timestamp": "2026-11-10T18:00:00+00:00",
+        "original_content": "Please build a four-page bakery website with online ordering. Our budget is $2,000. Could we launch by 15 March 2027?",
+        "start": 0,
+        "end": 229,
+        "body_start": 112,
+        "body_end": 229
+      }
+    ]
+  },
+  "analysis": {
+    "id": "2c02014f-a5e2-4ea6-be71-21f288ae2666",
+    "chat_id": "22222222-2222-4222-8222-222222222222",
+    "source_message_id": "33333333-3333-4333-8333-333333333333",
+    "created_at": "2026-12-11T10:00:00Z",
+    "response": {
+      "analysis_id": "2c02014f-a5e2-4ea6-be71-21f288ae2666",
+      "analysis_status": "degraded",
+      "warnings": [
+        "Gemini extraction is mocked; review findings before relying on this brief.",
+        "spaCy is using a reduced extraction mode."
+      ],
+      "input": {
+        "text": "From: Amira Patel <amira@willowbakery.example>\nSubject: Bakery website request\nDate: 2026-11-10T18:00:00+00:00\n\nPlease build a four-page bakery website with online ordering. Our budget is $2,000. Could we launch by 15 March 2027?",
+        "source_id": "message:18c9a4f2b103",
+        "project_type": "software"
+      },
+      "requirements": [
+        {
+          "id": "r1",
+          "category": "deadline",
+          "statement": "Date mentioned: March 2027.",
+          "status": "confirmed",
+          "confidence": 0.85,
+          "evidence": [
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "March 2027",
+              "start": 218,
+              "end": 228
+            }
+          ]
+        },
+        {
+          "id": "r2",
+          "category": "feature",
+          "statement": "build four.",
+          "status": "confirmed",
+          "confidence": 0.76,
+          "evidence": [
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "build a four",
+              "start": 119,
+              "end": 131
+            }
+          ]
+        },
+        {
+          "id": "r3",
+          "category": "deadline",
+          "statement": "launch by.",
+          "status": "confirmed",
+          "confidence": 0.76,
+          "evidence": [
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "launch by",
+              "start": 205,
+              "end": 214
+            }
+          ]
+        },
+        {
+          "id": "r4",
+          "category": "constraint",
+          "statement": "Explicit number: 2026.",
+          "status": "unclear",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "2026",
+              "start": 85,
+              "end": 89
+            }
+          ]
+        },
+        {
+          "id": "r5",
+          "category": "constraint",
+          "statement": "Explicit number: 11.",
+          "status": "unclear",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "11",
+              "start": 90,
+              "end": 92
+            }
+          ]
+        },
+        {
+          "id": "r6",
+          "category": "constraint",
+          "statement": "Explicit number: 00.",
+          "status": "unclear",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "00",
+              "start": 99,
+              "end": 101
+            },
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "00",
+              "start": 102,
+              "end": 104
+            },
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "00",
+              "start": 105,
+              "end": 107
+            },
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "00",
+              "start": 108,
+              "end": 110
+            }
+          ]
+        },
+        {
+          "id": "r7",
+          "category": "constraint",
+          "statement": "Explicit budget: $2,000.",
+          "status": "confirmed",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "$2,000",
+              "start": 188,
+              "end": 194
+            }
+          ]
+        },
+        {
+          "id": "r8",
+          "category": "constraint",
+          "statement": "Explicit number: 15.",
+          "status": "unclear",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "15",
+              "start": 215,
+              "end": 217
+            }
+          ]
+        },
+        {
+          "id": "r9",
+          "category": "constraint",
+          "statement": "Explicit number: 2027.",
+          "status": "unclear",
+          "confidence": 0.99,
+          "evidence": [
+            {
+              "source_id": "message:18c9a4f2b103",
+              "quote": "2027",
+              "start": 224,
+              "end": 228
+            }
+          ]
+        },
+        {
+          "id": "r10",
+          "category": "responsibility",
+          "statement": "Content ownership has not been specified.",
+          "status": "missing",
+          "confidence": 1.0,
+          "evidence": []
+        },
+        {
+          "id": "r11",
+          "category": "deliverable",
+          "statement": "The complete page list and page count are not specified.",
+          "status": "missing",
+          "confidence": 1.0,
+          "evidence": []
+        },
+        {
+          "id": "r12",
+          "category": "other",
+          "statement": "The intended users are not specified.",
+          "status": "missing",
+          "confidence": 1.0,
+          "evidence": []
+        },
+        {
+          "id": "r13",
+          "category": "feature",
+          "statement": "The ordering and payment flow is not specified.",
+          "status": "missing",
+          "confidence": 1.0,
+          "evidence": []
+        },
+        {
+          "id": "r14",
+          "category": "other",
+          "statement": "Acceptance criteria for completion have not been specified.",
+          "status": "missing",
+          "confidence": 1.0,
+          "evidence": []
+        }
+      ],
+      "extractor_results": [
+        {
+          "extractor": "gemini",
+          "requirements": [],
+          "warnings": []
+        },
+        {
+          "extractor": "spacy",
+          "requirements": [
+            {
+              "id": "spacy-1",
+              "category": "deadline",
+              "statement": "Date mentioned: March 2027.",
+              "status": "confirmed",
+              "confidence": 0.85,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "March 2027",
+                  "start": 218,
+                  "end": 228
+                }
+              ]
+            },
+            {
+              "id": "spacy-2",
+              "category": "feature",
+              "statement": "build four.",
+              "status": "confirmed",
+              "confidence": 0.76,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "build a four",
+                  "start": 119,
+                  "end": 131
+                }
+              ]
+            },
+            {
+              "id": "spacy-3",
+              "category": "deadline",
+              "statement": "launch by.",
+              "status": "confirmed",
+              "confidence": 0.76,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "launch by",
+                  "start": 205,
+                  "end": 214
+                }
+              ]
+            }
+          ],
+          "warnings": [
+            "en_core_web_sm unavailable: verb-object extraction uses token fallback"
+          ]
+        },
+        {
+          "extractor": "regex",
+          "requirements": [
+            {
+              "id": "regex-1",
+              "category": "constraint",
+              "statement": "Explicit number: 2026.",
+              "status": "confirmed",
+              "confidence": 0.99,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "2026",
+                  "start": 85,
+                  "end": 89
+                }
+              ]
+            },
+            {
+              "id": "regex-2",
+              "category": "constraint",
+              "statement": "Explicit number: 11.",
+              "status": "confirmed",
+              "confidence": 0.99,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "11",
+                  "start": 90,
+                  "end": 92
+                }
+              ]
+            },
+            {
+              "id": "regex-3",
+              "category": "constraint",
+              "statement": "Explicit number: 00.",
+              "status": "confirmed",
+              "confidence": 0.99,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "00",
+                  "start": 99,
+                  "end": 101
+                }
+              ]
+            },
+            {
+              "id": "regex-4",
+              "category": "constraint",
+              "statement": "Explicit number: 00.",
+              "status": "confirmed",
+              "confidence": 0.99,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "00",
+                  "start": 102,
+                  "end": 104
+                }
+              ]
+            },
+            {
+              "id": "regex-5",
+              "category": "constraint",
+              "statement": "Explicit number: 00.",
+              "status": "confirmed",
+              "confidence": 0.99,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "00",
+                  "start": 105,
+                  "end": 107
+                }
+              ]
+            },
+            {
+              "id": "regex-6",
+              "category": "constraint",
+              "statement": "Explicit number: 00.",
+              "status": "confirmed",
+              "confidence": 0.99,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "00",
+                  "start": 108,
+                  "end": 110
+                }
+              ]
+            },
+            {
+              "id": "regex-7",
+              "category": "constraint",
+              "statement": "Explicit budget: $2,000.",
+              "status": "confirmed",
+              "confidence": 0.99,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "$2,000",
+                  "start": 188,
+                  "end": 194
+                }
+              ]
+            },
+            {
+              "id": "regex-8",
+              "category": "constraint",
+              "statement": "Explicit number: 15.",
+              "status": "confirmed",
+              "confidence": 0.99,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "15",
+                  "start": 215,
+                  "end": 217
+                }
+              ]
+            },
+            {
+              "id": "regex-9",
+              "category": "constraint",
+              "statement": "Explicit number: 2027.",
+              "status": "confirmed",
+              "confidence": 0.99,
+              "evidence": [
+                {
+                  "source_id": "message:18c9a4f2b103",
+                  "quote": "2027",
+                  "start": 224,
+                  "end": 228
+                }
+              ]
+            }
+          ],
+          "warnings": []
+        }
+      ],
+      "questions": [
+        {
+          "id": "q9",
+          "question": "How should online ordering and payment work?",
+          "priority": 1,
+          "requirement_ids": [
+            "r13"
+          ],
+          "reason": "Online ordering was mentioned, but payment handling was not specified.",
+          "ambiguity": "missing",
+          "blocking": true,
+          "suggested_format": "The payment providers, flow steps, and any card or invoice rules."
+        },
+        {
+          "id": "q7",
+          "question": "Which pages are required, and how many pages should there be?",
+          "priority": 2,
+          "requirement_ids": [
+            "r11"
+          ],
+          "reason": "Website pages affect scope, timeline, and cost estimates.",
+          "ambiguity": "missing",
+          "blocking": true,
+          "suggested_format": "A list of page titles and a total count."
+        },
+        {
+          "id": "q1",
+          "question": "Can you clarify: Explicit number: 2026?",
+          "priority": 3,
+          "requirement_ids": [
+            "r4"
+          ],
+          "reason": "This requirement could not be confirmed from the original text alone.",
+          "ambiguity": "unclear",
+          "blocking": false,
+          "suggested_format": null
+        },
+        {
+          "id": "q2",
+          "question": "Can you clarify: Explicit number: 11?",
+          "priority": 3,
+          "requirement_ids": [
+            "r5"
+          ],
+          "reason": "This requirement could not be confirmed from the original text alone.",
+          "ambiguity": "unclear",
+          "blocking": false,
+          "suggested_format": null
+        },
+        {
+          "id": "q3",
+          "question": "Can you clarify: Explicit number: 00?",
+          "priority": 3,
+          "requirement_ids": [
+            "r6"
+          ],
+          "reason": "This requirement could not be confirmed from the original text alone.",
+          "ambiguity": "unclear",
+          "blocking": false,
+          "suggested_format": null
+        },
+        {
+          "id": "q4",
+          "question": "Can you clarify: Explicit number: 15?",
+          "priority": 3,
+          "requirement_ids": [
+            "r8"
+          ],
+          "reason": "This requirement could not be confirmed from the original text alone.",
+          "ambiguity": "unclear",
+          "blocking": false,
+          "suggested_format": null
+        },
+        {
+          "id": "q5",
+          "question": "Can you clarify: Explicit number: 2027?",
+          "priority": 3,
+          "requirement_ids": [
+            "r9"
+          ],
+          "reason": "This requirement could not be confirmed from the original text alone.",
+          "ambiguity": "unclear",
+          "blocking": false,
+          "suggested_format": null
+        },
+        {
+          "id": "q6",
+          "question": "Who will provide the content and assets?",
+          "priority": 3,
+          "requirement_ids": [
+            "r10"
+          ],
+          "reason": "Content ownership was not stated; it affects timeline and dependencies.",
+          "ambiguity": "missing",
+          "blocking": false,
+          "suggested_format": "Name the party responsible for copy, images, and other assets."
+        }
+      ],
+      "tasks": [
+        {
+          "id": "t1",
+          "title": "Confirm scope and deliverables",
+          "description": "Collect every deliverable and scope boundary in writing.",
+          "priority": 1,
+          "depends_on": [],
+          "requirement_ids": [],
+          "category": "discovery",
+          "blocking_clarification_ids": [],
+          "explanation": "Recommended because 0 confirmed requirement(s) match this area."
+        },
+        {
+          "id": "t2",
+          "title": "Confirm deadline and milestones",
+          "description": "Lock the delivery date and any intermediate milestones.",
+          "priority": 1,
+          "depends_on": [
+            "t1"
+          ],
+          "requirement_ids": [
+            "r3"
+          ],
+          "category": "discovery",
+          "blocking_clarification_ids": [],
+          "explanation": "Recommended because 1 confirmed requirement(s) match this area."
+        },
+        {
+          "id": "t3",
+          "title": "Design information architecture",
+          "description": "Draft the page list, navigation, and user flows.",
+          "priority": 2,
+          "depends_on": [
+            "t1",
+            "t2"
+          ],
+          "requirement_ids": [],
+          "category": "design",
+          "blocking_clarification_ids": [],
+          "explanation": "Recommended because 0 confirmed requirement(s) match this area and 2 requirement(s) need clarification."
+        },
+        {
+          "id": "t5",
+          "title": "Build core pages",
+          "description": "Implement the agreed pages with the confirmed content.",
+          "priority": 2,
+          "depends_on": [
+            "t3"
+          ],
+          "requirement_ids": [],
+          "category": "build",
+          "blocking_clarification_ids": [],
+          "explanation": "Recommended because 0 confirmed requirement(s) match this area and 1 requirement(s) need clarification."
+        },
+        {
+          "id": "t6",
+          "title": "Integrate online ordering and payment",
+          "description": "Wire up the ordering flow and the payment provider.",
+          "priority": 1,
+          "depends_on": [
+            "t5"
+          ],
+          "requirement_ids": [],
+          "category": "integration",
+          "blocking_clarification_ids": [],
+          "explanation": "Recommended because 0 confirmed requirement(s) match this area and 1 requirement(s) need clarification."
+        },
+        {
+          "id": "t9",
+          "title": "Test against acceptance criteria",
+          "description": "Verify functional, visual, and performance acceptance criteria.",
+          "priority": 2,
+          "depends_on": [
+            "t5",
+            "t6"
+          ],
+          "requirement_ids": [],
+          "category": "testing",
+          "blocking_clarification_ids": [],
+          "explanation": "Recommended because 0 confirmed requirement(s) match this area and 1 requirement(s) need clarification."
+        },
+        {
+          "id": "t10",
+          "title": "Prepare launch and handover",
+          "description": "Deploy to production and hand over documentation and credentials.",
+          "priority": 1,
+          "depends_on": [
+            "t9"
+          ],
+          "requirement_ids": [
+            "r3"
+          ],
+          "category": "launch",
+          "blocking_clarification_ids": [],
+          "explanation": "Recommended because 1 confirmed requirement(s) match this area."
+        }
+      ],
+      "stack_candidates": [
+        {
+          "id": "s1",
+          "name": "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+          "rationale": "Matches tags: web.",
+          "score": 78.2,
+          "criterion_scores": {
+            "dev_speed": 0.82,
+            "deployment_simplicity": 0.77,
+            "scalability": 0.83,
+            "cost_efficiency": 0.79,
+            "maintainability": 0.84,
+            "team_familiarity": 0.5
+          },
+          "requirement_ids": [
+            "r1",
+            "r2",
+            "r3",
+            "r7"
+          ],
+          "components": [
+            {
+              "role": "frontend",
+              "name": "React",
+              "description": "Component UI library for SPAs."
+            },
+            {
+              "role": "backend",
+              "name": "FastAPI",
+              "description": "Python async web framework with Pydantic schemas."
+            },
+            {
+              "role": "database",
+              "name": "PostgreSQL",
+              "description": "Open-source relational database."
+            },
+            {
+              "role": "deployment",
+              "name": "Vercel",
+              "description": "Managed hosting for Next.js and static sites."
+            },
+            {
+              "role": "deployment",
+              "name": "Fly.io",
+              "description": "Container hosting with global edges."
+            }
+          ],
+          "advantages": [
+            "Fast iteration",
+            "Strong typing end-to-end",
+            "Open-source database"
+          ],
+          "tradeoffs": [
+            "Two hosting platforms to manage"
+          ],
+          "alternatives": [
+            "Next.js + Node.js + MongoDB",
+            "React + FastAPI + SQLite (MVP)"
+          ],
+          "compatibility_warnings": [],
+          "source": "rule"
+        },
+        {
+          "id": "s2",
+          "name": "Next.js + Node.js + MongoDB",
+          "rationale": "Matches tags: web.",
+          "score": 77.31,
+          "criterion_scores": {
+            "dev_speed": 0.85,
+            "deployment_simplicity": 0.8125,
+            "scalability": 0.825,
+            "cost_efficiency": 0.725,
+            "maintainability": 0.7875,
+            "team_familiarity": 0.5
+          },
+          "requirement_ids": [
+            "r1",
+            "r2",
+            "r3",
+            "r7"
+          ],
+          "components": [
+            {
+              "role": "frontend",
+              "name": "Next.js",
+              "description": "React framework with SSR and static export."
+            },
+            {
+              "role": "backend",
+              "name": "Node.js (Express)",
+              "description": "JavaScript/TypeScript backend."
+            },
+            {
+              "role": "database",
+              "name": "MongoDB",
+              "description": "Document database."
+            },
+            {
+              "role": "deployment",
+              "name": "Vercel",
+              "description": "Managed hosting for Next.js and static sites."
+            }
+          ],
+          "advantages": [
+            "Single language",
+            "SSR + SEO out of the box"
+          ],
+          "tradeoffs": [
+            "Document model may not fit relational workloads"
+          ],
+          "alternatives": [
+            "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+            "React + FastAPI + SQLite (MVP)"
+          ],
+          "compatibility_warnings": [],
+          "source": "rule"
+        },
+        {
+          "id": "s4",
+          "name": "React + FastAPI + SQLite (MVP)",
+          "rationale": "Matches tags: web.",
+          "score": 75.92,
+          "criterion_scores": {
+            "dev_speed": 0.8667,
+            "deployment_simplicity": 0.8,
+            "scalability": 0.6333,
+            "cost_efficiency": 0.8833,
+            "maintainability": 0.7833,
+            "team_familiarity": 0.5
+          },
+          "requirement_ids": [
+            "r1",
+            "r2",
+            "r3",
+            "r7"
+          ],
+          "components": [
+            {
+              "role": "frontend",
+              "name": "React",
+              "description": "Component UI library for SPAs."
+            },
+            {
+              "role": "backend",
+              "name": "FastAPI",
+              "description": "Python async web framework with Pydantic schemas."
+            },
+            {
+              "role": "database",
+              "name": "SQLite",
+              "description": "Single-file embedded database."
+            }
+          ],
+          "advantages": [
+            "Minimal infrastructure",
+            "Cheapest to run"
+          ],
+          "tradeoffs": [
+            "SQLite does not scale horizontally"
+          ],
+          "alternatives": [
+            "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+            "Next.js + Node.js + MongoDB"
+          ],
+          "compatibility_warnings": [],
+          "source": "rule"
+        },
+        {
+          "id": "s3",
+          "name": "Django + PostgreSQL",
+          "rationale": "Matches tags: web.",
+          "score": 75.67,
+          "criterion_scores": {
+            "dev_speed": 0.75,
+            "deployment_simplicity": 0.7167,
+            "scalability": 0.8167,
+            "cost_efficiency": 0.8167,
+            "maintainability": 0.8167,
+            "team_familiarity": 0.5
+          },
+          "requirement_ids": [
+            "r1",
+            "r2",
+            "r3",
+            "r7"
+          ],
+          "components": [
+            {
+              "role": "backend",
+              "name": "Django",
+              "description": "Batteries-included Python framework."
+            },
+            {
+              "role": "database",
+              "name": "PostgreSQL",
+              "description": "Open-source relational database."
+            },
+            {
+              "role": "deployment",
+              "name": "Fly.io",
+              "description": "Container hosting with global edges."
+            }
+          ],
+          "advantages": [
+            "Built-in admin",
+            "Battle-tested"
+          ],
+          "tradeoffs": [
+            "Slower frontend iteration than React/Next.js"
+          ],
+          "alternatives": [
+            "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+            "Next.js + Node.js + MongoDB"
+          ],
+          "compatibility_warnings": [],
+          "source": "rule"
+        }
+      ],
+      "brief_markdown": "# Draft brief\n\n## Confirmed\n- Date mentioned: March 2027.\n- build four.\n- launch by.\n- Explicit budget: $2,000.\n\n## To be confirmed\n- Explicit number: 2026.\n- Explicit number: 11.\n- Explicit number: 00.\n- Explicit number: 15.\n- Explicit number: 2027.\n- Content ownership has not been specified.\n- The complete page list and page count are not specified.\n- The intended users are not specified.\n- The ordering and payment flow is not specified.\n- Acceptance criteria for completion have not been specified.\n"
+    }
+  }
+}

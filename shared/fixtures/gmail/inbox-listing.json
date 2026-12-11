@@ -1,0 +1,20 @@
+{
+  "messages": [
+    {
+      "id": "18c9a4f2b103",
+      "thread_id": "18c9a4f2b100",
+      "sender_name": "Amira Patel",
+      "sender_email": "amira@willowbakery.example",
+      "recipients": [
+        "studio@example.com"
+      ],
+      "subject": "Bakery website request",
+      "timestamp": "2026-11-10T18:00:00Z",
+      "snippet": "Please build a four-page bakery website",
+      "unread": true,
+      "has_attachments": false
+    }
+  ],
+  "next_page_token": "page_2_token",
+  "result_size_estimate": 12
+}

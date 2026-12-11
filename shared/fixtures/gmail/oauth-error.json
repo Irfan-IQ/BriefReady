@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "gmail_invalid_state",
+    "message": "Invalid or expired OAuth state"
+  }
+}

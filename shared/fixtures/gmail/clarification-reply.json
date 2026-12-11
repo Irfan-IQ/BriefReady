@@ -1,0 +1,19 @@
+{
+  "recipient": "amira@willowbakery.example",
+  "subject": "Re: Bakery website request",
+  "body": "Thanks for sharing your request. To prepare an accurate project brief, could you clarify:\n\n1. How should online ordering and payment work?\n2. Which pages are required, and how many pages should there be?\n3. Can you clarify: Explicit number: 2026?\n4. Can you clarify: Explicit number: 11?\n5. Can you clarify: Explicit number: 00?\n6. Can you clarify: Explicit number: 15?\n7. Can you clarify: Explicit number: 2027?\n8. Who will provide the content and assets?\n\nThanks,\nBriefReady",
+  "original_message_id": "18c9a4f2b103",
+  "thread_id": "18c9a4f2b100",
+  "project_id": "11111111-1111-4111-8111-111111111111",
+  "analysis_id": "2c02014f-a5e2-4ea6-be71-21f288ae2666",
+  "question_ids": [
+    "q9",
+    "q7",
+    "q1",
+    "q2",
+    "q3",
+    "q4",
+    "q5",
+    "q6"
+  ]
+}

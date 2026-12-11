@@ -1,7 +1,7 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session
 
 from app.analysis.context import build_knowledge, merge_with_knowledge
@@ -17,7 +17,8 @@ from app.engines.contracts import (
     TechnologyRecommendationResult, TechnologyWeights,
 )
 from app.engines.technology import rank_candidates, rerank_candidates
-from app.models import AnalysisRun, BriefVersion, Chat, Message, Project, utc_now
+from app.models import AnalysisRun, BriefVersion, Chat, GmailImport, Message, Project, utc_now
+from app.integrations.gmail.oauth import COOKIE, digest
 from app.platform_schemas import (
     AnalysisRunRead, AnalysisRunSummary, BriefVersionCreate, BriefVersionRead,
     ChatCreate, ChatRead, ChatUpdate, MessageRead, ProjectContextRead, ProjectContextUpdate,
@@ -36,7 +37,25 @@ class TechnologyRankRequest(BaseModel):
     weights: TechnologyWeights | None = None
     team_familiarity: dict[str, float] | None = None
 
-router = APIRouter(prefix="/api/v1", tags=["platform"])
+def _gmail_project_allowed(db: Session, project_id: str, request: Request) -> bool:
+    # Old databases must keep working while the optional migration is not yet applied.
+    if not inspect(db.get_bind()).has_table("gmail_imports"):
+        return True
+    owners = set(db.scalars(select(GmailImport.session_hash).join(Chat, GmailImport.chat_id == Chat.id)
+                            .where(Chat.project_id == project_id)))
+    if not owners:
+        return True
+    cookie = request.cookies.get(COOKIE, "")
+    return len(cookie) == 64 and digest(cookie) in owners
+
+
+def _guard_gmail_project(request: Request, db: Session = Depends(get_db)) -> None:
+    project_id = request.path_params.get("project_id")
+    if project_id and not _gmail_project_allowed(db, project_id, request):
+        raise HTTPException(status_code=404, detail="Project not found")
+
+
+router = APIRouter(prefix="/api/v1", tags=["platform"], dependencies=[Depends(_guard_gmail_project)])
 logger = logging.getLogger("briefready.platform")
 
 
@@ -74,8 +93,9 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)) -> Pro
 
 
 @router.get("/projects", response_model=list[ProjectRead])
-def list_projects(db: Session = Depends(get_db)) -> list[Project]:
-    return list(db.scalars(select(Project).order_by(Project.created_at.desc())))
+def list_projects(request: Request, db: Session = Depends(get_db)) -> list[Project]:
+    return [project for project in db.scalars(select(Project).order_by(Project.created_at.desc()))
+            if _gmail_project_allowed(db, project.id, request)]
 
 
 @router.get("/projects/{project_id}", response_model=ProjectRead)

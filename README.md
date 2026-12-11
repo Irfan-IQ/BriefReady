@@ -53,6 +53,10 @@ Both analysis routes disclose reduced coverage through `analysis_status=degraded
 
 ## Environment and contracts
 
-`backend/.env.example` documents `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANALYSIS_PROVIDER`, and `CORS_ORIGINS`. `frontend/.env.example` documents `VITE_API_BASE_URL` and `VITE_USE_MOCK_API`. Only `VITE_` variables are exposed to browser code; keep credentials on the backend. See [API contracts](docs/API_CONTRACTS.md) for schemas and evidence offsets.
+`backend/.env.example` documents `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANALYSIS_PROVIDER`, `CORS_ORIGINS`, and the optional Gmail connector settings. `frontend/.env.example` documents `VITE_API_BASE_URL` and `VITE_USE_MOCK_API`. Only `VITE_` variables are exposed to browser code; keep credentials on the backend. See [API contracts](docs/API_CONTRACTS.md) for schemas and evidence offsets.
 
-The [project specification](SOLUTION.md) also describes document/audio ingestion, shared project uploads, task graphs, stack ranking, and Gmail. Those features remain outside this phase. spaCy uses `en_core_web_sm` when installed; otherwise it runs a conservative token-level fallback with a warning in the response. To enable full parsing locally, run `python -m spacy download en_core_web_sm` in the backend environment.
+### Optional Gmail connector
+
+The connector is off by default. Configure `GMAIL_ENABLED=true`, a Google OAuth Web client, exact callback URI, a Fernet encryption key, and the trusted frontend origin in `backend/.env`; apply `alembic upgrade head`. Use Google Cloud Console to enable the Gmail API and register `http://localhost:8000/api/v1/gmail/callback` for local development. The frontend must send cookies (`credentials: 'include'`) to Gmail and Gmail-imported project routes. Selected email or thread imports use the existing analysis pipeline. Reply previews and Gmail drafts require explicit action; the API cannot send email. See [Gmail integration setup and contracts](docs/GMAIL_INTEGRATION.md) and [frontend handover](docs/FRONTEND_HANDOVER.md).
+
+The [project specification](SOLUTION.md) also describes document/audio ingestion and shared project uploads; those remain outside this work. spaCy uses `en_core_web_sm` when installed; otherwise it runs a conservative token-level fallback with a warning in the response. To enable full parsing locally, run `python -m spacy download en_core_web_sm` in the backend environment.

@@ -14,6 +14,12 @@ No authentication, database, or AI key required. Returns HTTP 200:
 
 FastAPI also exposes generated OpenAPI at `/openapi.json` and interactive docs at `/docs`.
 
+## Optional Gmail connector
+
+When `GMAIL_ENABLED=true` and the server has complete Google OAuth configuration, `/api/v1/gmail` exposes connect, callback, status, account, disconnect, search/list, message detail, thread detail, selected import, clarification reply preview, and draft create/update routes. It uses an HttpOnly session cookie and never returns credentials or sends mail. Disabled or incomplete configuration returns 503 for Gmail routes; existing API routes remain available. Gmail-imported projects require that same cookie on their normal project/chat/analysis routes. The frontend sends `credentials: 'include'`.
+
+The complete request and response schemas, error codes, offset mapping, examples, and deployment setup are in [Gmail integration](GMAIL_INTEGRATION.md). Runtime Pydantic models are in `backend/app/integrations/gmail/schemas.py`; the TypeScript mirror is `frontend/src/types/gmail.ts`. `ImportResponse.analysis` is the existing `AnalysisRunRead` contract, with no separate email extraction schema. `source_metadata.messages[]` maps analysis evidence spans back to individual original emails. Draft requests require a session-owned imported analysis and do not expose a send operation.
+
 ## Platform persistence
 
 All paths below begin with `/api/v1`. Project and chat endpoints require `DATABASE_URL` and an applied Alembic migration. IDs are UUID strings. Timestamps are ISO 8601 UTC strings. Lists are ordered newest first unless stated otherwise.

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "gmail_auth_expired",
+    "message": "Google authorization failed"
+  }
+}
