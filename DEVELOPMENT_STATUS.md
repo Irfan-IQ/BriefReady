@@ -35,6 +35,13 @@ Pipeline already runs Gemini, spaCy, and Regex in parallel, validates evidence, 
 
 `pytest -q` now runs 35 tests (previous 32 plus 3 new), all passing.
 
+## Round 2 backend — Phase 3 clarification questions (2026-12-11)
+
+- `ClarificationQuestion` now carries `reason`, `ambiguity` (`missing` / `unclear` / `conflict`), `blocking`, and optional `suggested_format` alongside the existing id, text, priority, and requirement ids. The matching TypeScript type in `frontend/src/types/api.ts` and the contract table in `docs/API_CONTRACTS.md` were updated together.
+- Question generation uses a small per-case template table in `backend/app/analysis/questions.py`; blocking questions are sorted before non-blocking ones within a priority level, and duplicate questions still merge their requirement ids.
+- A copy-ready clarification message builder (`build_clarification_message`) and a stateless `POST /api/v1/clarifications/message` route are available for the frontend to produce a message without any email transport.
+- Added 7 new tests covering reason / blocking / suggested-format metadata, confirmed-requirement filtering, deduplication, conflict ambiguity flag, the copy-ready builder, the HTTP route, and the empty-list friendly message. `pytest -q` runs 42 tests.
+
 ## 1. Implemented features
 
 - Pasted plain-text normalization retains original wording and offsets. Gemini, spaCy, and Regex extractors run concurrently; evidence is checked against the original request; aligned findings become Confirmed, Unclear, or Missing. Clarification questions and a draft brief are produced.

@@ -35,6 +35,10 @@ export interface ClarificationQuestion {
   question: string
   priority: number // 1 (highest) through 3
   requirement_ids: string[]
+  reason: string
+  ambiguity: 'missing' | 'unclear' | 'conflict'
+  blocking: boolean
+  suggested_format: string | null
 }
 
 export interface ActionTask {

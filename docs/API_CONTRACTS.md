@@ -49,6 +49,10 @@ Example request:
 
 The full example response is [`shared/fixtures/analysis-website.json`](../shared/fixtures/analysis-website.json). More sample inputs are in [`shared/fixtures/client-requests.json`](../shared/fixtures/client-requests.json).
 
+### `POST /api/v1/clarifications/message`
+
+Request: `{"questions": ClarificationQuestion[]}`. Response: `{"message": string}`. The route is pure text generation; no email is sent. It accepts any subset of questions a frontend wants to copy, and preserves their order.
+
 The pipeline currently leaves `tasks` and `stack_candidates` empty. Those fields are reserved for later DAG and MCDA work. `brief_markdown` includes only Confirmed statements, with unresolved items under “To be confirmed.” A Gemini-only proposal can be Confirmed if its exact quote, requested action, subject, polarity, and statement support are clear. An existing quote alone is insufficient. Extractor silence is not a disagreement. A second Gemini call occurs only when validated findings for the same topic have incompatible explicit values; an explicit client contradiction remains Unclear even if the model selects a side.
 
 `analysis_status` is `complete` or `degraded`. `warnings` gives user-facing reasons for reduced coverage, including mock Gemini, extractor failure, unavailable full spaCy model, or failed reconciliation. Detailed per-extractor diagnostics remain in `extractor_results[].warnings`. Historical response JSON without these two fields remains readable through Pydantic defaults.
@@ -62,7 +66,7 @@ The pipeline currently leaves `tasks` and `stack_candidates` empty. Those fields
 | `SourceEvidence` | `source_id`, `quote`, `start`, `end` | Offset interval is half-open: `[start, end)`. |
 | `ExtractedRequirement` | `id`, `category`, `statement`, `status`, `confidence`, `evidence` | Category: `deliverable`, `feature`, `constraint`, `deadline`, `responsibility`, `other`. Confidence is 0–1, expressing confidence in the status decision. |
 | `ExtractorResult` | `extractor`, `requirements`, `warnings` | Extractor is `gemini`, `spacy`, or `regex`; raw per-extractor findings may overlap. |
-| `ClarificationQuestion` | `id`, `question`, `priority`, `requirement_ids` | Priority 1 is highest; allowed range 1–3. |
+| `ClarificationQuestion` | `id`, `question`, `priority`, `requirement_ids`, `reason`, `ambiguity`, `blocking`, `suggested_format` | Priority 1 is highest; allowed range 1–3. `ambiguity` is `missing`, `unclear`, or `conflict`. `blocking` is true when the answer blocks implementation. `suggested_format` is a free-text hint or `null`. |
 | `ActionTask` | `id`, `title`, `description`, `priority`, `depends_on`, `requirement_ids` | `depends_on` lists task IDs. Task dependencies should form a DAG. Priority 1 is highest. |
 | `TechnologyStackCandidate` | `id`, `name`, `rationale`, `score`, `criterion_scores`, `requirement_ids` | Score is 0–100 or `null` if unranked. `criterion_scores` holds future MCDA component scores; candidates are suggestions, never client facts. |
 | `AnalysisResponse` | `analysis_id`, `analysis_status`, `warnings`, `input`, `requirements`, `extractor_results`, `questions`, `tasks`, `stack_candidates`, `brief_markdown` | `requirements` contains reconciled findings. Brief prose may assert only confirmed details; unresolved items belong under “To be confirmed.” |

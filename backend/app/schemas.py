@@ -68,6 +68,10 @@ class ClarificationQuestion(BaseModel):
     question: str = Field(min_length=1)
     priority: int = Field(ge=1, le=3, description="1 is highest priority")
     requirement_ids: list[str] = Field(default_factory=list)
+    reason: str = Field(default="", description="Why the question is necessary for this client request")
+    ambiguity: Literal["missing", "unclear", "conflict"] = "missing"
+    blocking: bool = Field(default=False, description="True when the answer blocks implementation")
+    suggested_format: str | None = Field(default=None, description="Suggested response format or example")
 
 
 class ActionTask(BaseModel):

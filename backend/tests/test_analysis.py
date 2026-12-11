@@ -284,6 +284,97 @@ def test_acceptance_criteria_mention_skips_missing_decision() -> None:
     assert not any("Acceptance criteria" in item.statement for item in missing)
 
 
+def test_questions_carry_reason_blocking_and_suggested_format() -> None:
+    response, _ = run("Build a website with online ordering.")
+    budget = next(item for item in response.questions if "budget" in item.question.casefold())
+    assert budget.blocking is True
+    assert budget.ambiguity == "missing"
+    assert budget.reason and budget.suggested_format
+    acceptance = next(item for item in response.questions if "acceptance" in item.question.casefold())
+    assert acceptance.blocking is False
+    assert acceptance.ambiguity == "missing"
+    assert acceptance.suggested_format
+
+
+def test_questions_are_not_generated_for_confirmed_requirements() -> None:
+    response, _ = run("Build 5 pages within 2 weeks for $5,000 by March 15, 2027.")
+    confirmed_ids = {item.id for item in response.requirements if item.status == RequirementStatus.CONFIRMED}
+    for question in response.questions:
+        assert not confirmed_ids.intersection(question.requirement_ids) or any(
+            item.id in question.requirement_ids and item.status != RequirementStatus.CONFIRMED
+            for item in response.requirements
+        )
+
+
+def test_duplicate_questions_are_merged_with_combined_requirement_ids() -> None:
+    from app.analysis.questions import generate_questions
+    from app.schemas import ExtractedRequirement, SourceEvidence
+
+    requirements = [
+        ExtractedRequirement(
+            id="r1", category=RequirementCategory.OTHER, statement="The meaning of modern needs clarification.",
+            status=RequirementStatus.UNCLEAR, confidence=0.5,
+            evidence=[SourceEvidence(source_id="client_request", quote="modern", start=0, end=6)],
+        ),
+        ExtractedRequirement(
+            id="r2", category=RequirementCategory.OTHER, statement="The meaning of modern needs clarification.",
+            status=RequirementStatus.UNCLEAR, confidence=0.5,
+            evidence=[SourceEvidence(source_id="client_request", quote="modern", start=0, end=6)],
+        ),
+    ]
+    questions = generate_questions(requirements)
+    assert len(questions) == 1
+    assert set(questions[0].requirement_ids) == {"r1", "r2"}
+
+
+def test_conflict_question_is_marked_conflict_and_blocking() -> None:
+    provider = MockGeminiProvider(
+        GeminiExtraction(findings=[
+            finding("online payments", "required", "Include online payments"),
+            finding("online payments", "excluded", "Do not include online payments"),
+        ]),
+        ReconciliationBatch(conflicts=[Reconciliation(topic="online payments", explanation="Opposed statements.", question="Should we include online payments?")]),
+    )
+    response, _ = run("Include online payments. Do not include online payments.", provider)
+    conflict = next(item for item in response.questions if item.ambiguity == "conflict")
+    assert conflict.blocking is True
+    assert conflict.question == "Should we include online payments?"
+
+
+def test_build_clarification_message_returns_copy_ready_text() -> None:
+    from app.analysis.questions import build_clarification_message
+    from app.schemas import ClarificationQuestion
+
+    question = ClarificationQuestion(
+        id="q1", question="What is the budget for this work?", priority=1, requirement_ids=["r1"],
+        reason="No budget was stated.", ambiguity="missing", blocking=True,
+        suggested_format="A single figure in USD.",
+    )
+    message = build_clarification_message([question])
+    assert "What is the budget for this work?" in message
+    assert "blocks implementation" in message
+    assert "Suggested format" in message
+    assert "A single figure in USD." in message
+
+
+def test_clarification_message_endpoint_echoes_questions() -> None:
+    client = TestClient(app)
+    payload = {"questions": [{
+        "id": "q1", "question": "What is the budget for this work?", "priority": 1,
+        "requirement_ids": ["r1"], "reason": "No budget stated.", "ambiguity": "missing",
+        "blocking": True, "suggested_format": "A single figure in USD.",
+    }]}
+    response = client.post("/api/v1/clarifications/message", json=payload)
+    assert response.status_code == 200
+    assert "budget for this work" in response.json()["message"]
+
+
+def test_empty_clarification_list_returns_friendly_message() -> None:
+    from app.analysis.questions import build_clarification_message
+
+    assert "No clarification questions" in build_clarification_message([])
+
+
 def test_gemini_output_requires_valid_pydantic_structure() -> None:
     try:
         GeminiExtraction.model_validate({"findings": [{"topic": "budget", "value": "100", "category": "constraint", "statement": "budget", "evidence_quote": "$100", "confidence": 2}]})

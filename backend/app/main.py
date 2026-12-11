@@ -10,10 +10,12 @@ from sqlalchemy.exc import OperationalError
 from app.config import get_settings
 from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
+from app.analysis.questions import build_clarification_message
 from app.db import DatabaseUnavailable
 from app.dependencies import get_analysis_provider
 from app.routes.platform import router as platform_router
-from app.schemas import AnalysisResponse, ClientInput
+from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
+from pydantic import BaseModel
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("briefready.api")
@@ -75,3 +77,16 @@ async def analyze_request(client_input: ClientInput, provider: GeminiProvider = 
     if not client_input.text.strip():
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
     return await analyze(client_input, provider)
+
+
+class ClarificationMessageRequest(BaseModel):
+    questions: list[ClarificationQuestion]
+
+
+class ClarificationMessageResponse(BaseModel):
+    message: str
+
+
+@app.post("/api/v1/clarifications/message", response_model=ClarificationMessageResponse)
+def clarification_message(payload: ClarificationMessageRequest) -> ClarificationMessageResponse:
+    return ClarificationMessageResponse(message=build_clarification_message(payload.questions))
