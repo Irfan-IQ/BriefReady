@@ -93,6 +93,12 @@ export function AppLayout() {
       </aside>
 
       <main className="main-content">
+        {isMockMode && (
+          <div role="status" className="sample-banner">
+            <strong>Sample mode.</strong>
+            <span>Data lives in this browser only. The prefilled bakery request has a full example analysis; new text is analysed locally with no fabricated findings.</span>
+          </div>
+        )}
         <Outlet />
       </main>
     </div>

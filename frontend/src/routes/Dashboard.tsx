@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, FolderKanban } from 'lucide-react'
-import { api } from '../lib/api'
+import { Plus, FolderKanban, Mail, Sparkles } from 'lucide-react'
+import { api, isMockMode } from '../lib/api'
 import { useProjects } from '../lib/hooks'
 
 export function Dashboard() {
@@ -19,18 +19,33 @@ export function Dashboard() {
 
   return (
     <div className="content-wrap">
-      <div className="page-title-row">
-        <h1 className="page-title">Projects</h1>
-        <form onSubmit={create} className="nav-create-form inline">
-          <input aria-label="New project name" value={name} onChange={(event) => setName(event.target.value)} placeholder="New project name" maxLength={120} />
-          <button type="submit" className="primary-button" disabled={busy || !name.trim()}><Plus size={14} /> New project</button>
+      <header className="dashboard-header">
+        <div>
+          <h1 className="page-title">Projects</h1>
+          <p className="page-sub">One project per client. One chat per conversation. One analysis per request.</p>
+        </div>
+        <div className="dashboard-chips">
+          <span className="status-chip"><Mail size={12} aria-hidden /> {isMockMode ? 'Gmail disabled (mock mode)' : 'Gmail: check in a project'}</span>
+          {isMockMode && <span className="status-chip warm"><Sparkles size={12} aria-hidden /> Sample mode</span>}
+        </div>
+      </header>
+
+      <section className="dashboard-create card">
+        <form onSubmit={create} className="create-row" aria-label="Create project">
+          <label htmlFor="new-project-name">New project</label>
+          <input id="new-project-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Client or project name" maxLength={120} />
+          <button type="submit" className="primary-button" disabled={busy || !name.trim()}><Plus size={14} /> Create</button>
         </form>
-      </div>
+      </section>
+
       {error && <div role="alert" className="message-banner error-banner">{error}</div>}
-      {loading && !projects ? <p>Loading…</p> : projects && projects.length === 0 ? (
+
+      {loading && !projects ? (
+        <div className="loading-card"><span className="button-spinner" /> Loading projects…</div>
+      ) : projects && projects.length === 0 ? (
         <div className="empty-card">
           <h3>No projects yet</h3>
-          <p>Create a project to organise client requests and briefs.</p>
+          <p>Create one above to start organising client requests.</p>
         </div>
       ) : (
         <ul className="project-grid">
@@ -38,7 +53,7 @@ export function Dashboard() {
             <li key={project.id}>
               <Link to={`/app/p/${project.id}`} className="project-card">
                 <FolderKanban size={18} className="project-card-icon" aria-hidden />
-                <div>
+                <div className="project-card-body">
                   <strong>{project.name}</strong>
                   <small>Open project →</small>
                 </div>
