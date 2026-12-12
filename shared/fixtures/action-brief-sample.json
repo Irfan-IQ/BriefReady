@@ -1,0 +1,268 @@
+{
+  "tasks": [
+    {
+      "id": "t1",
+      "title": "Confirm scope and deliverables",
+      "description": "Collect every deliverable and scope boundary in writing.",
+      "priority": 1,
+      "depends_on": [],
+      "requirement_ids": [],
+      "category": "discovery",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 0 confirmed requirement(s) match this area."
+    },
+    {
+      "id": "t2",
+      "title": "Confirm deadline and milestones",
+      "description": "Lock the delivery date and any intermediate milestones.",
+      "priority": 1,
+      "depends_on": [
+        "t1"
+      ],
+      "requirement_ids": [
+        "r1"
+      ],
+      "category": "discovery",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 1 confirmed requirement(s) match this area."
+    },
+    {
+      "id": "t3",
+      "title": "Design information architecture",
+      "description": "Draft the page list, navigation, and user flows.",
+      "priority": 2,
+      "depends_on": [
+        "t1",
+        "t2"
+      ],
+      "requirement_ids": [],
+      "category": "design",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 0 confirmed requirement(s) match this area and 2 requirement(s) need clarification."
+    },
+    {
+      "id": "t5",
+      "title": "Build core pages",
+      "description": "Implement the agreed pages with the confirmed content.",
+      "priority": 2,
+      "depends_on": [
+        "t3"
+      ],
+      "requirement_ids": [
+        "r2"
+      ],
+      "category": "build",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 1 confirmed requirement(s) match this area and 1 requirement(s) need clarification."
+    },
+    {
+      "id": "t6",
+      "title": "Integrate online ordering and payment",
+      "description": "Wire up the ordering flow and the payment provider.",
+      "priority": 1,
+      "depends_on": [
+        "t5"
+      ],
+      "requirement_ids": [],
+      "category": "integration",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 0 confirmed requirement(s) match this area and 1 requirement(s) need clarification."
+    },
+    {
+      "id": "t9",
+      "title": "Test against acceptance criteria",
+      "description": "Verify functional, visual, and performance acceptance criteria.",
+      "priority": 2,
+      "depends_on": [
+        "t5",
+        "t6"
+      ],
+      "requirement_ids": [],
+      "category": "testing",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 0 confirmed requirement(s) match this area and 1 requirement(s) need clarification."
+    }
+  ],
+  "ordered_tasks": [
+    {
+      "id": "t1",
+      "title": "Confirm scope and deliverables",
+      "description": "Collect every deliverable and scope boundary in writing.",
+      "priority": 1,
+      "depends_on": [],
+      "requirement_ids": [],
+      "category": "discovery",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 0 confirmed requirement(s) match this area."
+    },
+    {
+      "id": "t2",
+      "title": "Confirm deadline and milestones",
+      "description": "Lock the delivery date and any intermediate milestones.",
+      "priority": 1,
+      "depends_on": [
+        "t1"
+      ],
+      "requirement_ids": [
+        "r1"
+      ],
+      "category": "discovery",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 1 confirmed requirement(s) match this area."
+    },
+    {
+      "id": "t3",
+      "title": "Design information architecture",
+      "description": "Draft the page list, navigation, and user flows.",
+      "priority": 2,
+      "depends_on": [
+        "t1",
+        "t2"
+      ],
+      "requirement_ids": [],
+      "category": "design",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 0 confirmed requirement(s) match this area and 2 requirement(s) need clarification."
+    },
+    {
+      "id": "t5",
+      "title": "Build core pages",
+      "description": "Implement the agreed pages with the confirmed content.",
+      "priority": 2,
+      "depends_on": [
+        "t3"
+      ],
+      "requirement_ids": [
+        "r2"
+      ],
+      "category": "build",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 1 confirmed requirement(s) match this area and 1 requirement(s) need clarification."
+    },
+    {
+      "id": "t6",
+      "title": "Integrate online ordering and payment",
+      "description": "Wire up the ordering flow and the payment provider.",
+      "priority": 1,
+      "depends_on": [
+        "t5"
+      ],
+      "requirement_ids": [],
+      "category": "integration",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 0 confirmed requirement(s) match this area and 1 requirement(s) need clarification."
+    },
+    {
+      "id": "t9",
+      "title": "Test against acceptance criteria",
+      "description": "Verify functional, visual, and performance acceptance criteria.",
+      "priority": 2,
+      "depends_on": [
+        "t5",
+        "t6"
+      ],
+      "requirement_ids": [],
+      "category": "testing",
+      "blocking_clarification_ids": [],
+      "explanation": "Recommended because 0 confirmed requirement(s) match this area and 1 requirement(s) need clarification."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "t1",
+      "title": "Confirm scope and deliverables",
+      "level": 0,
+      "category": "discovery",
+      "blocked": false
+    },
+    {
+      "id": "t2",
+      "title": "Confirm deadline and milestones",
+      "level": 1,
+      "category": "discovery",
+      "blocked": false
+    },
+    {
+      "id": "t3",
+      "title": "Design information architecture",
+      "level": 2,
+      "category": "design",
+      "blocked": false
+    },
+    {
+      "id": "t5",
+      "title": "Build core pages",
+      "level": 3,
+      "category": "build",
+      "blocked": false
+    },
+    {
+      "id": "t6",
+      "title": "Integrate online ordering and payment",
+      "level": 4,
+      "category": "integration",
+      "blocked": false
+    },
+    {
+      "id": "t9",
+      "title": "Test against acceptance criteria",
+      "level": 5,
+      "category": "testing",
+      "blocked": false
+    }
+  ],
+  "edges": [
+    {
+      "source": "t1",
+      "target": "t2"
+    },
+    {
+      "source": "t1",
+      "target": "t3"
+    },
+    {
+      "source": "t2",
+      "target": "t3"
+    },
+    {
+      "source": "t3",
+      "target": "t5"
+    },
+    {
+      "source": "t5",
+      "target": "t6"
+    },
+    {
+      "source": "t5",
+      "target": "t9"
+    },
+    {
+      "source": "t6",
+      "target": "t9"
+    }
+  ],
+  "dependency_levels": [
+    [
+      "t1"
+    ],
+    [
+      "t2"
+    ],
+    [
+      "t3"
+    ],
+    [
+      "t5"
+    ],
+    [
+      "t6"
+    ],
+    [
+      "t9"
+    ]
+  ],
+  "parallel_groups": [],
+  "blocked_tasks": [],
+  "cycle_task_ids": [],
+  "validation_errors": []
+}

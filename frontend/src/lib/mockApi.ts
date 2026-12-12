@@ -1,8 +1,11 @@
 import fixture from '../../../shared/fixtures/analysis-full-pipeline.json'
 import sampleRankings from '../../../shared/fixtures/clarifications-sample-presets.json'
+import sampleActionBrief from '../../../shared/fixtures/action-brief-sample.json'
+import sampleTechnologyRankings from '../../../shared/fixtures/technology-sample-presets.json'
 import type { AnalysisResponse, AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, Project } from '../types/api'
-import type { ClarificationRankingResult } from '../types/engines'
+import type { ActionBriefResult, ClarificationRankingResult, TechnologyRecommendationResult } from '../types/engines'
 import { clarificationPresets } from './clarificationPresets'
+import { technologyPresets } from './technologyPresets'
 import type { BriefReadyApi } from './api'
 
 interface MockStore {
@@ -123,5 +126,19 @@ export const mockApi: BriefReadyApi = {
       if (question.suggested_format) lines.push(`   Suggested format: ${question.suggested_format}`)
     })
     return [...lines, '', 'Thanks.'].join('\n') + '\n'
+  },
+  async getActionBrief(projectId, chatId, runId) {
+    const run = await this.getAnalysis(projectId, chatId, runId)
+    if (run.response.input.text === fixture.input.text) return sampleActionBrief as ActionBriefResult
+    return { tasks: [], ordered_tasks: [], nodes: [], edges: [], dependency_levels: [], parallel_groups: [], blocked_tasks: [], cycle_task_ids: [], validation_errors: [] }
+  },
+  async rerankTechnology(projectId, chatId, runId, weights) {
+    const run = await this.getAnalysis(projectId, chatId, runId)
+    if (run.response.input.text !== fixture.input.text || run.response.input.project_type !== 'software') return { ranked_candidates: [], warnings: [] }
+    const preset = (Object.keys(technologyPresets) as (keyof typeof technologyPresets)[]).find((name) =>
+      Object.entries(technologyPresets[name]).every(([criterion, value]) => weights[criterion as keyof typeof weights] === value),
+    )
+    if (!preset) throw new Error('Offline sample mode supports the three shown stack presets only.')
+    return sampleTechnologyRankings[preset] as TechnologyRecommendationResult
   },
 }

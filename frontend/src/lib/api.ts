@@ -1,5 +1,5 @@
 import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, ClarificationQuestion, Project } from '../types/api'
-import type { ClarificationRankingResult, ClarificationWeights } from '../types/engines'
+import type { ActionBriefResult, ClarificationRankingResult, ClarificationWeights, TechnologyRecommendationResult, TechnologyWeights } from '../types/engines'
 import { mockApi } from './mockApi'
 
 export interface BriefReadyApi {
@@ -14,6 +14,8 @@ export interface BriefReadyApi {
   saveBriefVersion(projectId: string, chatId: string, runId: string, content: string, baseVersion: number): Promise<BriefVersion>
   rerankClarifications(projectId: string, chatId: string, runId: string, weights: ClarificationWeights): Promise<ClarificationRankingResult>
   buildClarificationMessage(questions: ClarificationQuestion[]): Promise<string>
+  getActionBrief(projectId: string, chatId: string, runId: string): Promise<ActionBriefResult>
+  rerankTechnology(projectId: string, chatId: string, runId: string, weights: TechnologyWeights): Promise<TechnologyRecommendationResult>
 }
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
@@ -50,6 +52,8 @@ const httpApi: BriefReadyApi = {
   saveBriefVersion: (projectId, chatId, runId, content, baseVersion) => request(`${path(projectId, chatId)}/analyses/${runId}/brief-versions`, { method: 'POST', body: JSON.stringify({ content, base_version: baseVersion }) }),
   rerankClarifications: (projectId, chatId, runId, weights) => request(`${path(projectId, chatId)}/analyses/${runId}/clarifications/rank`, { method: 'POST', body: JSON.stringify({ weights }) }),
   buildClarificationMessage: async (questions) => (await request<{ message: string }>('/api/v1/clarifications/message', { method: 'POST', body: JSON.stringify({ questions }) })).message,
+  getActionBrief: (projectId, chatId, runId) => request(`${path(projectId, chatId)}/analyses/${runId}/action-brief`),
+  rerankTechnology: (projectId, chatId, runId, weights) => request(`${path(projectId, chatId)}/analyses/${runId}/technology/rank`, { method: 'POST', body: JSON.stringify({ weights }) }),
 }
 
 export const isMockMode = import.meta.env.VITE_USE_MOCK_API !== 'false'

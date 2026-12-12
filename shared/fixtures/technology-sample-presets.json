@@ -1,0 +1,653 @@
+{
+  "balanced": {
+    "ranked_candidates": [
+      {
+        "id": "s1",
+        "name": "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+        "rationale": "Matches tags: web.",
+        "score": 78.2,
+        "criterion_scores": {
+          "dev_speed": 0.82,
+          "deployment_simplicity": 0.77,
+          "scalability": 0.83,
+          "cost_efficiency": 0.79,
+          "maintainability": 0.84,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "frontend",
+            "name": "React",
+            "description": "Component UI library for SPAs."
+          },
+          {
+            "role": "backend",
+            "name": "FastAPI",
+            "description": "Python async web framework with Pydantic schemas."
+          },
+          {
+            "role": "database",
+            "name": "PostgreSQL",
+            "description": "Open-source relational database."
+          },
+          {
+            "role": "deployment",
+            "name": "Vercel",
+            "description": "Managed hosting for Next.js and static sites."
+          },
+          {
+            "role": "deployment",
+            "name": "Fly.io",
+            "description": "Container hosting with global edges."
+          }
+        ],
+        "advantages": [
+          "Fast iteration",
+          "Strong typing end-to-end",
+          "Open-source database"
+        ],
+        "tradeoffs": [
+          "Two hosting platforms to manage"
+        ],
+        "alternatives": [
+          "Next.js + Node.js + MongoDB",
+          "React + FastAPI + SQLite (MVP)"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      },
+      {
+        "id": "s2",
+        "name": "Next.js + Node.js + MongoDB",
+        "rationale": "Matches tags: web.",
+        "score": 77.31,
+        "criterion_scores": {
+          "dev_speed": 0.85,
+          "deployment_simplicity": 0.8125,
+          "scalability": 0.825,
+          "cost_efficiency": 0.725,
+          "maintainability": 0.7875,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "frontend",
+            "name": "Next.js",
+            "description": "React framework with SSR and static export."
+          },
+          {
+            "role": "backend",
+            "name": "Node.js (Express)",
+            "description": "JavaScript/TypeScript backend."
+          },
+          {
+            "role": "database",
+            "name": "MongoDB",
+            "description": "Document database."
+          },
+          {
+            "role": "deployment",
+            "name": "Vercel",
+            "description": "Managed hosting for Next.js and static sites."
+          }
+        ],
+        "advantages": [
+          "Single language",
+          "SSR + SEO out of the box"
+        ],
+        "tradeoffs": [
+          "Document model may not fit relational workloads"
+        ],
+        "alternatives": [
+          "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+          "React + FastAPI + SQLite (MVP)"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      },
+      {
+        "id": "s4",
+        "name": "React + FastAPI + SQLite (MVP)",
+        "rationale": "Matches tags: web.",
+        "score": 75.92,
+        "criterion_scores": {
+          "dev_speed": 0.8667,
+          "deployment_simplicity": 0.8,
+          "scalability": 0.6333,
+          "cost_efficiency": 0.8833,
+          "maintainability": 0.7833,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "frontend",
+            "name": "React",
+            "description": "Component UI library for SPAs."
+          },
+          {
+            "role": "backend",
+            "name": "FastAPI",
+            "description": "Python async web framework with Pydantic schemas."
+          },
+          {
+            "role": "database",
+            "name": "SQLite",
+            "description": "Single-file embedded database."
+          }
+        ],
+        "advantages": [
+          "Minimal infrastructure",
+          "Cheapest to run"
+        ],
+        "tradeoffs": [
+          "SQLite does not scale horizontally"
+        ],
+        "alternatives": [
+          "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+          "Next.js + Node.js + MongoDB"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      },
+      {
+        "id": "s3",
+        "name": "Django + PostgreSQL",
+        "rationale": "Matches tags: web.",
+        "score": 75.67,
+        "criterion_scores": {
+          "dev_speed": 0.75,
+          "deployment_simplicity": 0.7167,
+          "scalability": 0.8167,
+          "cost_efficiency": 0.8167,
+          "maintainability": 0.8167,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "backend",
+            "name": "Django",
+            "description": "Batteries-included Python framework."
+          },
+          {
+            "role": "database",
+            "name": "PostgreSQL",
+            "description": "Open-source relational database."
+          },
+          {
+            "role": "deployment",
+            "name": "Fly.io",
+            "description": "Container hosting with global edges."
+          }
+        ],
+        "advantages": [
+          "Built-in admin",
+          "Battle-tested"
+        ],
+        "tradeoffs": [
+          "Slower frontend iteration than React/Next.js"
+        ],
+        "alternatives": [
+          "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+          "Next.js + Node.js + MongoDB"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      }
+    ],
+    "warnings": []
+  },
+  "speed": {
+    "ranked_candidates": [
+      {
+        "id": "s4",
+        "name": "React + FastAPI + SQLite (MVP)",
+        "rationale": "Matches tags: web.",
+        "score": 78.67,
+        "criterion_scores": {
+          "dev_speed": 0.8667,
+          "deployment_simplicity": 0.8,
+          "scalability": 0.6333,
+          "cost_efficiency": 0.8833,
+          "maintainability": 0.7833,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "frontend",
+            "name": "React",
+            "description": "Component UI library for SPAs."
+          },
+          {
+            "role": "backend",
+            "name": "FastAPI",
+            "description": "Python async web framework with Pydantic schemas."
+          },
+          {
+            "role": "database",
+            "name": "SQLite",
+            "description": "Single-file embedded database."
+          }
+        ],
+        "advantages": [
+          "Minimal infrastructure",
+          "Cheapest to run"
+        ],
+        "tradeoffs": [
+          "SQLite does not scale horizontally"
+        ],
+        "alternatives": [
+          "Next.js + Node.js + MongoDB",
+          "React + FastAPI + PostgreSQL on Vercel/Fly.io"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      },
+      {
+        "id": "s2",
+        "name": "Next.js + Node.js + MongoDB",
+        "rationale": "Matches tags: web.",
+        "score": 78.62,
+        "criterion_scores": {
+          "dev_speed": 0.85,
+          "deployment_simplicity": 0.8125,
+          "scalability": 0.825,
+          "cost_efficiency": 0.725,
+          "maintainability": 0.7875,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "frontend",
+            "name": "Next.js",
+            "description": "React framework with SSR and static export."
+          },
+          {
+            "role": "backend",
+            "name": "Node.js (Express)",
+            "description": "JavaScript/TypeScript backend."
+          },
+          {
+            "role": "database",
+            "name": "MongoDB",
+            "description": "Document database."
+          },
+          {
+            "role": "deployment",
+            "name": "Vercel",
+            "description": "Managed hosting for Next.js and static sites."
+          }
+        ],
+        "advantages": [
+          "Single language",
+          "SSR + SEO out of the box"
+        ],
+        "tradeoffs": [
+          "Document model may not fit relational workloads"
+        ],
+        "alternatives": [
+          "React + FastAPI + SQLite (MVP)",
+          "React + FastAPI + PostgreSQL on Vercel/Fly.io"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      },
+      {
+        "id": "s1",
+        "name": "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+        "rationale": "Matches tags: web.",
+        "score": 77.8,
+        "criterion_scores": {
+          "dev_speed": 0.82,
+          "deployment_simplicity": 0.77,
+          "scalability": 0.83,
+          "cost_efficiency": 0.79,
+          "maintainability": 0.84,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "frontend",
+            "name": "React",
+            "description": "Component UI library for SPAs."
+          },
+          {
+            "role": "backend",
+            "name": "FastAPI",
+            "description": "Python async web framework with Pydantic schemas."
+          },
+          {
+            "role": "database",
+            "name": "PostgreSQL",
+            "description": "Open-source relational database."
+          },
+          {
+            "role": "deployment",
+            "name": "Vercel",
+            "description": "Managed hosting for Next.js and static sites."
+          },
+          {
+            "role": "deployment",
+            "name": "Fly.io",
+            "description": "Container hosting with global edges."
+          }
+        ],
+        "advantages": [
+          "Fast iteration",
+          "Strong typing end-to-end",
+          "Open-source database"
+        ],
+        "tradeoffs": [
+          "Two hosting platforms to manage"
+        ],
+        "alternatives": [
+          "React + FastAPI + SQLite (MVP)",
+          "Next.js + Node.js + MongoDB"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      },
+      {
+        "id": "s3",
+        "name": "Django + PostgreSQL",
+        "rationale": "Matches tags: web.",
+        "score": 73.84,
+        "criterion_scores": {
+          "dev_speed": 0.75,
+          "deployment_simplicity": 0.7167,
+          "scalability": 0.8167,
+          "cost_efficiency": 0.8167,
+          "maintainability": 0.8167,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "backend",
+            "name": "Django",
+            "description": "Batteries-included Python framework."
+          },
+          {
+            "role": "database",
+            "name": "PostgreSQL",
+            "description": "Open-source relational database."
+          },
+          {
+            "role": "deployment",
+            "name": "Fly.io",
+            "description": "Container hosting with global edges."
+          }
+        ],
+        "advantages": [
+          "Built-in admin",
+          "Battle-tested"
+        ],
+        "tradeoffs": [
+          "Slower frontend iteration than React/Next.js"
+        ],
+        "alternatives": [
+          "React + FastAPI + SQLite (MVP)",
+          "Next.js + Node.js + MongoDB"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      }
+    ],
+    "warnings": []
+  },
+  "scale": {
+    "ranked_candidates": [
+      {
+        "id": "s1",
+        "name": "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+        "rationale": "Matches tags: web.",
+        "score": 78.8,
+        "criterion_scores": {
+          "dev_speed": 0.82,
+          "deployment_simplicity": 0.77,
+          "scalability": 0.83,
+          "cost_efficiency": 0.79,
+          "maintainability": 0.84,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "frontend",
+            "name": "React",
+            "description": "Component UI library for SPAs."
+          },
+          {
+            "role": "backend",
+            "name": "FastAPI",
+            "description": "Python async web framework with Pydantic schemas."
+          },
+          {
+            "role": "database",
+            "name": "PostgreSQL",
+            "description": "Open-source relational database."
+          },
+          {
+            "role": "deployment",
+            "name": "Vercel",
+            "description": "Managed hosting for Next.js and static sites."
+          },
+          {
+            "role": "deployment",
+            "name": "Fly.io",
+            "description": "Container hosting with global edges."
+          }
+        ],
+        "advantages": [
+          "Fast iteration",
+          "Strong typing end-to-end",
+          "Open-source database"
+        ],
+        "tradeoffs": [
+          "Two hosting platforms to manage"
+        ],
+        "alternatives": [
+          "Next.js + Node.js + MongoDB",
+          "Django + PostgreSQL"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      },
+      {
+        "id": "s2",
+        "name": "Next.js + Node.js + MongoDB",
+        "rationale": "Matches tags: web.",
+        "score": 77.62,
+        "criterion_scores": {
+          "dev_speed": 0.85,
+          "deployment_simplicity": 0.8125,
+          "scalability": 0.825,
+          "cost_efficiency": 0.725,
+          "maintainability": 0.7875,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "frontend",
+            "name": "Next.js",
+            "description": "React framework with SSR and static export."
+          },
+          {
+            "role": "backend",
+            "name": "Node.js (Express)",
+            "description": "JavaScript/TypeScript backend."
+          },
+          {
+            "role": "database",
+            "name": "MongoDB",
+            "description": "Document database."
+          },
+          {
+            "role": "deployment",
+            "name": "Vercel",
+            "description": "Managed hosting for Next.js and static sites."
+          }
+        ],
+        "advantages": [
+          "Single language",
+          "SSR + SEO out of the box"
+        ],
+        "tradeoffs": [
+          "Document model may not fit relational workloads"
+        ],
+        "alternatives": [
+          "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+          "Django + PostgreSQL"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      },
+      {
+        "id": "s3",
+        "name": "Django + PostgreSQL",
+        "rationale": "Matches tags: web.",
+        "score": 76.84,
+        "criterion_scores": {
+          "dev_speed": 0.75,
+          "deployment_simplicity": 0.7167,
+          "scalability": 0.8167,
+          "cost_efficiency": 0.8167,
+          "maintainability": 0.8167,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "backend",
+            "name": "Django",
+            "description": "Batteries-included Python framework."
+          },
+          {
+            "role": "database",
+            "name": "PostgreSQL",
+            "description": "Open-source relational database."
+          },
+          {
+            "role": "deployment",
+            "name": "Fly.io",
+            "description": "Container hosting with global edges."
+          }
+        ],
+        "advantages": [
+          "Built-in admin",
+          "Battle-tested"
+        ],
+        "tradeoffs": [
+          "Slower frontend iteration than React/Next.js"
+        ],
+        "alternatives": [
+          "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+          "Next.js + Node.js + MongoDB"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      },
+      {
+        "id": "s4",
+        "name": "React + FastAPI + SQLite (MVP)",
+        "rationale": "Matches tags: web.",
+        "score": 71.5,
+        "criterion_scores": {
+          "dev_speed": 0.8667,
+          "deployment_simplicity": 0.8,
+          "scalability": 0.6333,
+          "cost_efficiency": 0.8833,
+          "maintainability": 0.7833,
+          "team_familiarity": 0.5
+        },
+        "requirement_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "components": [
+          {
+            "role": "frontend",
+            "name": "React",
+            "description": "Component UI library for SPAs."
+          },
+          {
+            "role": "backend",
+            "name": "FastAPI",
+            "description": "Python async web framework with Pydantic schemas."
+          },
+          {
+            "role": "database",
+            "name": "SQLite",
+            "description": "Single-file embedded database."
+          }
+        ],
+        "advantages": [
+          "Minimal infrastructure",
+          "Cheapest to run"
+        ],
+        "tradeoffs": [
+          "SQLite does not scale horizontally"
+        ],
+        "alternatives": [
+          "React + FastAPI + PostgreSQL on Vercel/Fly.io",
+          "Next.js + Node.js + MongoDB"
+        ],
+        "compatibility_warnings": [],
+        "source": "rule"
+      }
+    ],
+    "warnings": []
+  }
+}

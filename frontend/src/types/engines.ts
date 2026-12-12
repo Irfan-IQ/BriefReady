@@ -30,23 +30,39 @@ export interface ClarificationRankingResult { ranked: RankedClarification[]; war
 export interface ActionBriefInput {
   requirements: ExtractedRequirement[]
   candidate_tasks: ActionTask[]
+  clarification_question_ids: string[]
 }
 
 export interface BlockedTask {
   task: ActionTask
   blocking_requirement_ids: string[]
+  blocking_clarification_ids: string[]
+  blocking_task_ids: string[]
+  reason: string
 }
 
+export interface GraphNode { id: string; title: string; level: number; category: string; blocked: boolean }
+export interface GraphEdge { source: string; target: string }
+
 export interface ActionBriefResult {
+  tasks: ActionTask[]
   ordered_tasks: ActionTask[]
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  dependency_levels: string[][]
+  parallel_groups: string[][]
   blocked_tasks: BlockedTask[]
   cycle_task_ids: string[]
+  validation_errors: string[]
 }
 
 export interface TechnologyWeights {
-  fast_deployment: number
+  dev_speed: number
+  deployment_simplicity: number
   scalability: number
-  execution_speed: number
+  cost_efficiency: number
+  maintainability: number
+  team_familiarity: number
 }
 
 export interface TechnologyRecommendationInput {
@@ -54,7 +70,8 @@ export interface TechnologyRecommendationInput {
   requirements: ExtractedRequirement[]
   rule_candidates: TechnologyStackCandidate[]
   gemini_candidates: TechnologyStackCandidate[]
+  team_familiarity: Record<string, number>
   weights: TechnologyWeights
 }
 
-export interface TechnologyRecommendationResult { ranked_candidates: TechnologyStackCandidate[] }
+export interface TechnologyRecommendationResult { ranked_candidates: TechnologyStackCandidate[]; warnings: string[] }

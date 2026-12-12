@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import sample from '../../shared/fixtures/analysis-full-pipeline.json'
 import { BriefEditor } from './components/BriefEditor'
+import { ActionPlan } from './components/ActionPlan'
 import { QuestionsPanel } from './components/QuestionsPanel'
 import { RequirementReview } from './components/RequirementReview'
+import { StackPanel } from './components/StackPanel'
 import { api, isMockMode } from './lib/api'
 import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, Project } from './types/api'
 
@@ -230,6 +232,10 @@ function App() {
               <div className="result-columns">
                 <BriefEditor content={draft} versions={versions} selectedVersion={selectedVersion} saving={busy === 'brief'} onChange={setDraft} onSave={saveBrief} onSelectVersion={(version) => { setDraft(version.content); setSelectedVersion(version.version) }} onCopy={copyBrief} />
                 <QuestionsPanel key={run.id} projectId={projectId!} chatId={run.chat_id} runId={run.id} questions={run.response.questions} />
+              </div>
+              <div className="delivery-sections">
+                <ActionPlan key={`plan-${run.id}`} projectId={projectId!} chatId={run.chat_id} runId={run.id} tasks={run.response.tasks} questions={run.response.questions} />
+                {run.response.input.project_type === 'software' && <StackPanel key={`stack-${run.id}`} projectId={projectId!} chatId={run.chat_id} runId={run.id} candidates={run.response.stack_candidates} />}
               </div>
             </section>}
           </div>}

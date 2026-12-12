@@ -10,9 +10,14 @@ globalThis.localStorage = {
 
 const fixture = JSON.parse(readFileSync('../shared/fixtures/analysis-full-pipeline.json', 'utf8').replace(/^\uFEFF/, ''))
 const sampleRankings = JSON.parse(readFileSync('../shared/fixtures/clarifications-sample-presets.json', 'utf8'))
+const sampleActionBrief = JSON.parse(readFileSync('../shared/fixtures/action-brief-sample.json', 'utf8'))
+const sampleTechnologyRankings = JSON.parse(readFileSync('../shared/fixtures/technology-sample-presets.json', 'utf8'))
 const presetSource = readFileSync('src/lib/clarificationPresets.ts', 'utf8')
 const presetModule = ts.transpileModule(presetSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const { clarificationPresets } = await import(`data:text/javascript;base64,${Buffer.from(presetModule).toString('base64')}`)
+const technologyPresetSource = readFileSync('src/lib/technologyPresets.ts', 'utf8')
+const technologyPresetModule = ts.transpileModule(technologyPresetSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+const { technologyPresets } = await import(`data:text/javascript;base64,${Buffer.from(technologyPresetModule).toString('base64')}`)
 const source = readFileSync('src/lib/mockApi.ts', 'utf8').replace(
   "import fixture from '../../../shared/fixtures/analysis-full-pipeline.json'",
   `const fixture = ${JSON.stringify(fixture)}`,
@@ -22,6 +27,15 @@ const source = readFileSync('src/lib/mockApi.ts', 'utf8').replace(
 ).replace(
   "import { clarificationPresets } from './clarificationPresets'",
   `const clarificationPresets = ${JSON.stringify(clarificationPresets)}`,
+).replace(
+  "import sampleActionBrief from '../../../shared/fixtures/action-brief-sample.json'",
+  `const sampleActionBrief = ${JSON.stringify(sampleActionBrief)}`,
+).replace(
+  "import sampleTechnologyRankings from '../../../shared/fixtures/technology-sample-presets.json'",
+  `const sampleTechnologyRankings = ${JSON.stringify(sampleTechnologyRankings)}`,
+).replace(
+  "import { technologyPresets } from './technologyPresets'",
+  `const technologyPresets = ${JSON.stringify(technologyPresets)}`,
 )
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
@@ -53,4 +67,10 @@ const selected = ranked.ranked.slice(0, 2).map((item) => run.response.questions.
 const message = await mockApi.buildClarificationMessage(selected)
 assert.ok(message.indexOf(selected[0].question) < message.indexOf(selected[1].question))
 assert.match(message, /Suggested format:/)
-console.log('Mock frontend workflow passed: project → chat → analysis → brief versions → clarification ranking and message')
+const action = await mockApi.getActionBrief(project.id, chat.id, run.id)
+assert.ok(action.dependency_levels.length > 0)
+assert.deepEqual(action.blocked_tasks, sampleActionBrief.blocked_tasks)
+const stacks = await mockApi.rerankTechnology(project.id, chat.id, run.id, technologyPresets.speed)
+assert.equal(stacks.ranked_candidates.length, run.response.stack_candidates.length)
+assert.ok(stacks.ranked_candidates.every((item, index, all) => index === 0 || (all[index - 1].score ?? 0) >= (item.score ?? 0)))
+console.log('Mock frontend workflow passed: project → chat → analysis → brief versions → clarifications → action plan → stack ranking')
