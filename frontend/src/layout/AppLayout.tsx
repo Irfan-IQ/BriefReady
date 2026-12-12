@@ -1,202 +1,103 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
-import { FolderKanban, MessageSquare, Mail, Plus, Menu, X, ChevronRight, Settings, LogOut } from 'lucide-react'
+import { Bell, ChartNoAxesColumn, ChevronUp, Folder, House, Layers3, Menu, MessageCircle, MoreVertical, Plus, Search, Settings, X } from 'lucide-react'
 import { isMockMode } from '../lib/api'
 import { useAuth, useGuestMigration } from '../lib/auth'
-import { useApi, useChats, useProjects } from '../lib/hooks'
+import { useApi, useProjects } from '../lib/hooks'
+import type { Chat } from '../types/api'
+
+function relativeTime(value: string) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000))
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} hr ago`
+  const days = Math.floor(hours / 24)
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`
+}
 
 export function AppLayout() {
   const api = useApi()
-  const { state: authState, logout } = useAuth()
+  const { state: authState } = useAuth()
   const { migrationError, dismissMigrationError } = useGuestMigration()
-  const { projectId, chatId } = useParams()
+  const { projectId, chatId, runId } = useParams()
   const location = useLocation()
   const { data: projects, reload: reloadProjects } = useProjects()
-  const { data: chats, reload: reloadChats } = useChats(projectId)
+  const [allChats, setAllChats] = useState<Record<string, Chat[]>>({})
   const [projectName, setProjectName] = useState('')
-  const [chatTitle, setChatTitle] = useState('')
-  const [busy, setBusy] = useState('')
+  const [showCreate, setShowCreate] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [lastPath, setLastPath] = useState(location.pathname)
-  const profileRef = useRef<HTMLDivElement | null>(null)
+  const [query, setQuery] = useState('')
+  const [projectsOpen, setProjectsOpen] = useState(true)
+  const [chatsOpen, setChatsOpen] = useState(true)
 
   if (location.pathname !== lastPath) {
     setLastPath(location.pathname)
     if (mobileOpen) setMobileOpen(false)
-    if (profileMenuOpen) setProfileMenuOpen(false)
   }
-
   useEffect(() => {
-    if (!profileMenuOpen) return
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setProfileMenuOpen(false)
-    }
-    function onPointer(event: MouseEvent) {
-      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
-        setProfileMenuOpen(false)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('mousedown', onPointer)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('mousedown', onPointer)
-    }
-  }, [profileMenuOpen])
+    if (!projects?.length) return
+    let active = true
+    Promise.all(projects.map(async (project) => [project.id, await api.listChats(project.id)] as const))
+      .then((pairs) => { if (active) setAllChats(Object.fromEntries(pairs)) })
+      .catch(() => { if (active) setAllChats({}) })
+    return () => { active = false }
+  }, [api, projects, location.pathname])
 
-  const sortedProjects = useMemo(() => projects ?? [], [projects])
-  const sortedChats = useMemo(() => chats ?? [], [chats])
+  const visibleProjects = useMemo(() => (projects ?? []).filter((item) => item.name.toLowerCase().includes(query.toLowerCase())), [projects, query])
+  const recentChats = useMemo(() => Object.values(allChats).flat().sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()).slice(0, 5), [allChats])
+  const initials = authState.kind === 'user' ? (authState.user.display_name || authState.user.email).split(/\s+|@/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') : 'BR'
+  const analysisBase = projectId && chatId && runId ? `/app/p/${projectId}/c/${chatId}/r/${runId}` : ''
 
   async function createProject(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!projectName.trim()) return
-    setBusy('project')
-    try { await api.createProject(projectName); setProjectName(''); reloadProjects() }
-    finally { setBusy('') }
+    setBusy(true)
+    try { await api.createProject(projectName); setProjectName(''); setShowCreate(false); reloadProjects() }
+    finally { setBusy(false) }
   }
 
-  async function createChat(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!projectId || !chatTitle.trim()) return
-    setBusy('chat')
-    try { await api.createChat(projectId, chatTitle); setChatTitle(''); reloadChats() }
-    finally { setBusy('') }
-  }
-
-  return (
-    <div className={`app-shell ${mobileOpen ? 'sidebar-open' : ''}`}>
-      <button
-        type="button"
-        className="mobile-menu-button"
-        aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
-        aria-expanded={mobileOpen}
-        onClick={() => setMobileOpen((value) => !value)}
-      >{mobileOpen ? <X size={16} /> : <Menu size={16} />}</button>
-
-      <div className={`sidebar-scrim ${mobileOpen ? 'open' : ''}`} onClick={() => setMobileOpen(false)} aria-hidden={!mobileOpen} />
-
-      <aside className="sidebar" aria-label="Workspace navigation">
-        <div className="brand-block">
-          <Link to="/" className="wordmark"><span>Brief</span><strong>Ready</strong></Link>
-        </div>
-
-        <nav className="workspace-nav">
-          <section className="nav-section">
-            <div className="nav-heading"><h2>Projects</h2><span>{sortedProjects.length}</span></div>
-            {sortedProjects.length === 0 && <p className="nav-empty">No projects yet.</p>}
-            <ul className="nav-list">
-              {sortedProjects.map((item) => (
-                <li key={item.id}>
-                  <NavLink
-                    to={`/app/p/${item.id}`}
-                    className={({ isActive }) => `nav-item ${isActive || projectId === item.id ? 'active' : ''}`}
-                  >
-                    <FolderKanban size={14} aria-hidden />
-                    <span>{item.name}</span>
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-            <form onSubmit={createProject} className="nav-create-form">
-              <input aria-label="New project name" value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="New project" maxLength={120} />
-              <button type="submit" disabled={!!busy || !projectName.trim()} aria-label="Create project"><Plus size={14} /></button>
-            </form>
-          </section>
-
-          {projectId && (
-            <section className="nav-section">
-              <div className="nav-heading"><h2>Chats</h2><span>{sortedChats.length}</span></div>
-              {sortedChats.length === 0 && <p className="nav-empty">No chats yet.</p>}
-              <ul className="nav-list">
-                {sortedChats.map((item) => (
-                  <li key={item.id}>
-                    <NavLink
-                      to={`/app/p/${projectId}/c/${item.id}`}
-                      className={({ isActive }) => `nav-item ${isActive || chatId === item.id ? 'active' : ''}`}
-                    >
-                      <MessageSquare size={14} aria-hidden />
-                      <span>{item.title}</span>
-                    </NavLink>
-                  </li>
-                ))}
-              </ul>
-              <form onSubmit={createChat} className="nav-create-form">
-                <input aria-label="New conversation title" value={chatTitle} onChange={(event) => setChatTitle(event.target.value)} placeholder="New chat" maxLength={120} />
-                <button type="submit" disabled={!!busy || !chatTitle.trim()} aria-label="Create conversation"><Plus size={14} /></button>
-              </form>
-            </section>
-          )}
-        </nav>
-
-        {isMockMode ? (
-          <div className="sidebar-footer">
-            <Mail size={12} aria-hidden />
-            <span>Offline sample mode</span>
-          </div>
-        ) : authState.kind === 'user' ? (
-          <div className="sidebar-profile" ref={profileRef}>
-            {profileMenuOpen && (
-              <div className="profile-menu" role="menu" aria-label="Account menu">
-                <Link to="/app/settings" role="menuitem" className="profile-menu-item">
-                  <Settings size={13} aria-hidden />
-                  <span>Settings</span>
-                </Link>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="profile-menu-item"
-                  onClick={() => { setProfileMenuOpen(false); void logout() }}
-                >
-                  <LogOut size={13} aria-hidden />
-                  <span>Sign out</span>
-                </button>
-              </div>
-            )}
-            <button
-              type="button"
-              className="profile-trigger"
-              aria-haspopup="menu"
-              aria-expanded={profileMenuOpen}
-              onClick={() => setProfileMenuOpen((open) => !open)}
-            >
-              <span className="profile-label">{authState.user.display_name || authState.user.email}</span>
-              <ChevronRight size={14} className={`profile-chevron ${profileMenuOpen ? 'open' : ''}`} aria-hidden />
-            </button>
-          </div>
-        ) : (
-          <div className="guest-footer">
-            <p className="guest-footer-copy">Guest session · Data stays in this browser</p>
-            <div className="guest-split-buttons">
-              <Link to="/login" state={{ from: location.pathname }} className="guest-split-btn">Log in</Link>
-              <Link to="/signup" state={{ from: location.pathname }} className="guest-split-btn primary">Sign up</Link>
-            </div>
-          </div>
-        )}
-      </aside>
-
-      <main className="main-content">
-        {isMockMode && (
-          <div role="status" className="sample-banner">
-            <strong>Sample mode.</strong>
-            <span>Data lives in this browser only. The prefilled bakery request has a full example analysis; new text is analysed locally with no fabricated findings.</span>
-          </div>
-        )}
-        {!isMockMode && migrationError && (
-          <div role="status" className="migration-banner">
-            <span>{migrationError}</span>
-            <button
-              type="button"
-              className="guest-banner-close"
-              aria-label="Dismiss migration notice"
-              onClick={dismissMigrationError}
-            >
-              <X size={14} aria-hidden />
-            </button>
-          </div>
-        )}
-        <Outlet />
-      </main>
-    </div>
-  )
+  return <div className={`app-shell br-shell ${mobileOpen ? 'sidebar-open' : ''}`}>
+    <header className="br-topbar">
+      <button type="button" className="br-mobile-toggle" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={21} /></button>
+      <Link to="/app" className="br-brand"><Layers3 size={25} fill="currentColor" strokeWidth={1.5} /><span>BriefReady</span></Link>
+      <nav className="br-topnav" aria-label="Main navigation">
+        <NavLink to="/app" end className={({ isActive }) => `br-toplink ${isActive || location.pathname.includes('/r/') ? 'active' : ''}`}><House size={17} />Workspace</NavLink>
+        <NavLink to={projectId ? `/app/p/${projectId}` : '/app'} className={() => `br-toplink ${projectId && !runId ? 'active' : ''}`}><Folder size={17} />Projects</NavLink>
+        <Link to={analysisBase ? `${analysisBase}/review` : '/app'} className="br-toplink"><ChartNoAxesColumn size={17} />Reports</Link>
+      </nav>
+      <div className="br-toptools">
+        <label className="br-search"><Search size={16} /><input aria-label="Search projects" placeholder="Search projects…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+        {isMockMode && <span className="br-sample-chip">Sample mode</span>}
+        <button type="button" className="br-icon-button" aria-label="Notifications" title="Notifications coming soon" disabled><Bell size={19} /><span className="br-notification-dot" /></button>
+        {authState.kind === 'user' ? <Link to="/app/settings" className="br-avatar" aria-label="Account settings">{initials}</Link> : <Link to="/login" className="br-avatar" aria-label="Log in">{initials}</Link>}
+      </div>
+    </header>
+    <div className={`sidebar-scrim ${mobileOpen ? 'open' : ''}`} onClick={() => setMobileOpen(false)} aria-hidden={!mobileOpen} />
+    <aside className="sidebar br-sidebar" aria-label="Workspace navigation">
+      <button type="button" className="br-drawer-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={18} /></button>
+      <button type="button" className="br-new-project" onClick={() => setShowCreate((value) => !value)}><Plus size={17} /> New Project</button>
+      {showCreate && <form onSubmit={createProject} className="br-create-form"><input autoFocus aria-label="Project name" placeholder="Project name" maxLength={120} value={projectName} onChange={(event) => setProjectName(event.target.value)} /><button disabled={busy || !projectName.trim()} type="submit">Create</button></form>}
+      <section className="br-sidebar-section">
+        <button type="button" className="br-sidebar-heading" onClick={() => setProjectsOpen((value) => !value)} aria-expanded={projectsOpen}>Projects <ChevronUp size={16} className={projectsOpen ? '' : 'closed'} /></button>
+        {projectsOpen && <div className="br-project-list">{visibleProjects.map((item) => {
+          const chats = allChats[item.id] ?? []
+          return <NavLink key={item.id} to={`/app/p/${item.id}`} className={`br-project-row ${projectId === item.id ? 'active' : ''}`}>
+            <Folder size={19} /><span><strong>{item.name}</strong><small>{chats.length} {chats.length === 1 ? 'chat' : 'chats'} · {relativeTime(item.updated_at)}</small></span>{projectId === item.id && <MoreVertical size={16} />}
+          </NavLink>
+        })}{visibleProjects.length === 0 && <p className="br-empty-side">{query ? 'No matching projects.' : 'No projects yet.'}</p>}</div>}
+      </section>
+      <section className="br-sidebar-section br-recent-section">
+        <button type="button" className="br-sidebar-heading" onClick={() => setChatsOpen((value) => !value)} aria-expanded={chatsOpen}>Recent Chats <ChevronUp size={16} className={chatsOpen ? '' : 'closed'} /></button>
+        {chatsOpen && <div className="br-recent-list">{recentChats.map((item) => <Link key={item.id} to={`/app/p/${item.project_id}/c/${item.id}`} className="br-recent-row"><MessageCircle size={17} /><span>{item.title}</span></Link>)}{recentChats.length === 0 && <p className="br-empty-side">No conversations yet.</p>}</div>}
+      </section>
+      {!isMockMode && authState.kind === 'user' && <Link to="/app/settings" className="br-sidebar-settings"><Settings size={16} /> Settings</Link>}
+    </aside>
+    <main className="main-content br-main">
+      {migrationError && <div role="status" className="migration-banner">{migrationError}<button type="button" aria-label="Dismiss migration notice" onClick={dismissMigrationError}><X size={14} /></button></div>}
+      <Outlet />
+    </main>
+  </div>
 }

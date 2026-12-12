@@ -4,6 +4,7 @@ import { Dashboard } from './routes/Dashboard'
 import { ProjectOverview } from './routes/ProjectOverview'
 import { Conversation } from './routes/Conversation'
 import { AnalysisWorkspace } from './routes/AnalysisWorkspace'
+import { WorkspaceOverview } from './routes/WorkspaceOverview'
 import { LoginPage } from './routes/auth/LoginPage'
 import { SignupPage } from './routes/auth/SignupPage'
 import { VerifyEmailPage } from './routes/auth/VerifyEmailPage'
@@ -52,7 +53,7 @@ function App() {
           <Route path="settings" element={<SettingsPage />} />
           <Route path="p/:projectId" element={<ProjectOverview />} />
           <Route path="p/:projectId/c/:chatId" element={<Conversation />} />
-          <Route path="p/:projectId/c/:chatId/r/:runId" element={<Navigate to="review" replace />} />
+          <Route path="p/:projectId/c/:chatId/r/:runId" element={<WorkspaceOverview />} />
           <Route path="p/:projectId/c/:chatId/r/:runId/:tab" element={<AnalysisWorkspace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

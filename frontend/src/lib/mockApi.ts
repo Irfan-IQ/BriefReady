@@ -178,7 +178,16 @@ export const mockApi: BriefReadyApi = {
     const preset = (Object.keys(technologyPresets) as (keyof typeof technologyPresets)[]).find((name) =>
       Object.entries(technologyPresets[name]).every(([criterion, value]) => weights[criterion as keyof typeof weights] === value),
     )
-    if (!preset) throw new Error('Offline sample mode supports the three shown stack presets only.')
+    if (!preset) throw new Error('Offline sample mode supports the shown stack presets only.')
+    if (preset === 'budget') {
+      return {
+        ranked_candidates: [...run.response.stack_candidates].sort((a, b) =>
+          Object.entries(weights).reduce((sum, [key, weight]) => sum + (b.criterion_scores[key] ?? 0) * weight, 0)
+          - Object.entries(weights).reduce((sum, [key, weight]) => sum + (a.criterion_scores[key] ?? 0) * weight, 0),
+        ),
+        warnings: [],
+      }
+    }
     return sampleTechnologyRankings[preset] as TechnologyRecommendationResult
   },
   async gmailStatus() { return { connected: false, email: null, scopes: [] } },

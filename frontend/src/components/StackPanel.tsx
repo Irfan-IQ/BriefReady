@@ -16,6 +16,7 @@ const presetLabels: Record<TechnologyPreset, string> = {
   balanced: 'Balanced',
   speed: 'Fast delivery',
   scale: 'Scalability',
+  budget: 'Budget-friendly',
 }
 
 const criterionLabels: Record<string, string> = {

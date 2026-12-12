@@ -28,13 +28,13 @@ export function Conversation() {
     try {
       const created = await api.createAnalysis(projectId, chatId, { text: requestText, source_id: 'client_request', project_type: projectType })
       reloadRuns()
-      navigate(`/app/p/${projectId}/c/${chatId}/r/${created.id}/review`)
+      navigate(`/app/p/${projectId}/c/${chatId}/r/${created.id}`)
     } catch (reason) { setError((reason as Error).message); setBusy(false) }
   }
 
   async function handleGmailImport(runId: string, importedChatId: string) {
     reloadRuns()
-    navigate(`/app/p/${projectId}/c/${importedChatId}/r/${runId}/review`)
+    navigate(`/app/p/${projectId}/c/${importedChatId}/r/${runId}`)
   }
 
   if (!projectId || !chatId) return null
@@ -123,7 +123,7 @@ export function Conversation() {
         ) : (
           <div className="run-list">
             {runs.map((item) => (
-              <Link key={item.id} to={`/app/p/${projectId}/c/${chatId}/r/${item.id}/review`} className="run-card">
+              <Link key={item.id} to={`/app/p/${projectId}/c/${chatId}/r/${item.id}`} className="run-card">
                 <span className="run-card-copy"><strong>{item.input_preview}</strong><small>Open analysis →</small></span>
               </Link>
             ))}
