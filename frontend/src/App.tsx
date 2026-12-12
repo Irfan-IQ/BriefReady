@@ -177,46 +177,39 @@ function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand-block">
-          <h1 className="wordmark"><span>Brief</span><strong>Ready.</strong></h1>
-          <p>From request to ready brief.</p>
+          <h1 className="wordmark"><span>Brief</span><strong>Ready</strong></h1>
         </div>
-        <div className="sidebar-divider" />
         <nav aria-label="Workspace navigation" className="workspace-nav">
           <section className="nav-section">
             <div className="nav-heading"><h2>Projects</h2><span>{projects.length}</span></div>
-            {projects.length === 0 && <p className="nav-empty">Your projects will appear here.</p>}
-            <ul className="nav-list">{projects.map((item) => <li key={item.id}><button type="button" onClick={() => selectProject(item.id)} aria-current={projectId === item.id ? 'page' : undefined} className={`nav-item ${projectId === item.id ? 'active' : ''}`}><span className="nav-item-icon" aria-hidden="true">▦</span><span>{item.name}</span></button></li>)}</ul>
+            {projects.length === 0 && <p className="nav-empty">No projects yet.</p>}
+            <ul className="nav-list">{projects.map((item) => <li key={item.id}><button type="button" onClick={() => selectProject(item.id)} aria-current={projectId === item.id ? 'page' : undefined} className={`nav-item ${projectId === item.id ? 'active' : ''}`}><span>{item.name}</span></button></li>)}</ul>
             <form onSubmit={createProject} className="nav-create-form">
-              <input aria-label="New project name" value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="New project name" maxLength={120} />
+              <input aria-label="New project name" value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="New project" maxLength={120} />
               <button type="submit" disabled={!!busy || !projectName.trim()} aria-label="Create project">+</button>
             </form>
           </section>
           {projectId && <section className="nav-section">
-            <div className="nav-heading"><h2>Conversations</h2><span>{chats.length}</span></div>
-            {chats.length === 0 && <p className="nav-empty">Add a conversation to begin.</p>}
-            <ul className="nav-list">{chats.map((item) => <li key={item.id}><button type="button" onClick={() => selectChat(item.id)} aria-current={chatId === item.id ? 'page' : undefined} className={`nav-item ${chatId === item.id ? 'active' : ''}`}><span className="nav-item-icon" aria-hidden="true">◫</span><span>{item.title}</span></button></li>)}</ul>
+            <div className="nav-heading"><h2>Chats</h2><span>{chats.length}</span></div>
+            {chats.length === 0 && <p className="nav-empty">No chats yet.</p>}
+            <ul className="nav-list">{chats.map((item) => <li key={item.id}><button type="button" onClick={() => selectChat(item.id)} aria-current={chatId === item.id ? 'page' : undefined} className={`nav-item ${chatId === item.id ? 'active' : ''}`}><span>{item.title}</span></button></li>)}</ul>
             <form onSubmit={createChat} className="nav-create-form">
-              <input aria-label="New conversation title" value={chatTitle} onChange={(event) => setChatTitle(event.target.value)} placeholder="New conversation" maxLength={120} />
+              <input aria-label="New conversation title" value={chatTitle} onChange={(event) => setChatTitle(event.target.value)} placeholder="New chat" maxLength={120} />
               <button type="submit" disabled={!!busy || !chatTitle.trim()} aria-label="Create conversation">+</button>
             </form>
           </section>}
         </nav>
-        <div className="sidebar-footer"><span className="connection-dot" /><span>{isMockMode ? 'Offline sample mode' : 'Connected to API'}</span></div>
+        <div className="sidebar-footer"><span className="connection-dot" /><span>{isMockMode ? 'Offline sample' : 'Connected'}</span></div>
       </aside>
 
       <main className="main-content">
         <div className="content-wrap">
-          <header className="page-header">
-            <div className="breadcrumb">Workspace <span>/</span> {selectedProject?.name ?? 'New project'} {selectedChat && <><span>/</span> {selectedChat.title}</>}</div>
-            <div className="eyebrow"><span className="eyebrow-mark" /> BRIEFREADY WORKSPACE</div>
-            <h2>Turn client requests into <em>clear direction.</em></h2>
-            <p>Review what is confirmed, surface the decisions that matter, and shape a brief you can trust.</p>
-          </header>
+          <div className="breadcrumb">{selectedProject?.name ?? 'No project'}{selectedChat && <><span>/</span>{selectedChat.title}</>}</div>
 
           {error && <div role="alert" className="message-banner error-banner">{error}</div>}
           {notice && <div role="status" className="message-banner success-banner">{notice}</div>}
-          {!projectId && <div className="empty-card"><span className="empty-icon">▦</span><h3>Start with a project</h3><p>Create a project in the sidebar to organise client requests and briefs.</p></div>}
-          {projectId && !chatId && <div className="empty-card"><span className="empty-icon">◫</span><h3>Start a conversation</h3><p>Add a conversation for {selectedProject?.name} to analyse a client request.</p></div>}
+          {!projectId && <div className="empty-card"><h3>Start with a project</h3><p>Create a project in the sidebar to organise client requests and briefs.</p></div>}
+          {projectId && !chatId && <div className="empty-card"><h3>Start a conversation</h3><p>Add a chat for {selectedProject?.name} to analyse a client request.</p></div>}
 
           {projectId && <div className="project-tools">
             <ProjectContextPanel key={projectId} projectId={projectId} refreshKey={`${projectId}-${knowledgeRefresh}`} />
