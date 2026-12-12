@@ -27,17 +27,27 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions }: Props
   const hasCycle = (plan?.cycle_task_ids.length ?? 0) > 0
 
   return <section className="delivery-panel" aria-label="Action plan">
-    <div className="delivery-heading"><div><span className="section-kicker">FROM BRIEF TO BUILD</span><h4>Action plan</h4><p>Tasks are grouped by dependency level. Work in the same stage can move in parallel where blockers allow.</p></div><span className="question-count">{tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}</span></div>
     {tasks.length === 0 ? <div className="delivery-empty"><strong>No action tasks in this analysis</strong><p>This is a valid result for requests that do not call for a delivery plan.</p></div> : <>
       {loading && <p role="status" className="ranking-state"><span className="button-spinner" /> Building dependency view…</p>}
       {error && <p role="alert" className="message-banner error-banner">Could not load the dependency view: {error}. Saved tasks are shown below.</p>}
       {plan && (plan.validation_errors.length > 0 || hasCycle) && <div className="analysis-warning-card"><strong>Review task dependencies</strong><ul>{plan.validation_errors.map((item, index) => <li key={index}>{item}</li>)}{hasCycle && <li>A dependency cycle involves {plan.cycle_task_ids.length} {plan.cycle_task_ids.length === 1 ? 'task' : 'tasks'}; no ordered flow is shown.</li>}</ul></div>}
-      {plan && !hasCycle && levels.length > 0 ? <div className="action-stages">{levels.map((taskIds, index) => <div className="action-stage" key={index}><div className="stage-heading"><span>STAGE {String(index + 1).padStart(2, '0')}</span><small>{taskIds.length > 1 ? 'Can run in parallel' : 'Next step'}</small></div><div className="stage-tasks">{taskIds.map((id) => {
-        const task = taskById.get(id)
-        if (!task) return null
-        const blocked = blockedById.get(id)
-        return <article key={id} className={`task-card ${blocked ? 'blocked' : ''}`}><div className="task-topline"><span>{task.category}</span><span>Priority {task.priority}</span></div><h5>{task.title}</h5><p>{task.description}</p>{task.depends_on.length > 0 && <div className="task-dependency"><strong>After</strong> {task.depends_on.map((dependencyId) => taskById.get(dependencyId)?.title ?? dependencyId).join(', ')}</div>}{blocked && <div className="task-blocker"><strong>Blocked</strong><span>{blocked.reason || 'A clarification or earlier task is still needed.'}</span>{blocked.blocking_clarification_ids.map((questionId) => <small key={questionId}>{questionById.get(questionId) ?? `Question ${questionId}`}</small>)}</div>}</article>
-      })}</div></div>)}</div> : !loading && <div className="task-fallback">{(plan?.ordered_tasks.length ? plan.ordered_tasks : tasks).map((task) => <article key={task.id} className="task-card"><div className="task-topline"><span>{task.category}</span><span>Priority {task.priority}</span></div><h5>{task.title}</h5><p>{task.description}</p></article>)}</div>}
+      {plan && !hasCycle && levels.length > 0 ? <div className="action-stages">{levels.map((taskIds, stageIndex) => <div className="action-stage" key={stageIndex}>
+        <div className="stage-heading"><span>Stage {stageIndex + 1}</span><small>{taskIds.length > 1 ? `${taskIds.length} in parallel` : 'Next step'}</small></div>
+        <ul className="stage-tasks">{taskIds.map((id) => {
+          const task = taskById.get(id)
+          if (!task) return null
+          const blocked = blockedById.get(id)
+          return <li key={id} className={`task-row ${blocked ? 'blocked' : ''}`}>
+            <div className="task-row-head">
+              <span className="task-row-title">{task.title}</span>
+              <span className="task-row-meta">{task.category} · P{task.priority}</span>
+            </div>
+            <p className="task-row-desc">{task.description}</p>
+            {task.depends_on.length > 0 && <p className="task-row-dep">After: {task.depends_on.map((dependencyId) => taskById.get(dependencyId)?.title ?? dependencyId).join(', ')}</p>}
+            {blocked && <div className="task-row-blocker"><strong>Blocked</strong> · {blocked.reason || 'A clarification or earlier task is still needed.'}{blocked.blocking_clarification_ids.map((questionId) => <span key={questionId}> — {questionById.get(questionId) ?? `Question ${questionId}`}</span>)}</div>}
+          </li>
+        })}</ul>
+      </div>)}</div> : !loading && <ul className="stage-tasks">{(plan?.ordered_tasks.length ? plan.ordered_tasks : tasks).map((task) => <li key={task.id} className="task-row"><div className="task-row-head"><span className="task-row-title">{task.title}</span><span className="task-row-meta">{task.category} · P{task.priority}</span></div><p className="task-row-desc">{task.description}</p></li>)}</ul>}
     </>}
   </section>
 }

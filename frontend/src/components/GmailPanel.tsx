@@ -99,8 +99,8 @@ export function GmailPanel({ projectId, chatId, runId, projectType, onImported }
     finally { setBusy('') }
   }
 
-  return <section className="phase-panel" aria-labelledby="gmail-heading">
-    <div className="section-heading"><div><span className="section-kicker">OPTIONAL INTEGRATION</span><h3 id="gmail-heading">Gmail</h3></div>{status?.connected && <span className="section-meta">{status.email}</span>}</div>
+  return <section className="card tool-panel" aria-labelledby="gmail-heading">
+    <div className="tool-panel-head"><h3 id="gmail-heading">Gmail</h3>{status?.connected ? <span className="tool-panel-sub">{status.email}</span> : <span className="tool-panel-sub">Optional connector</span>}</div>
     {error && <p role="alert" className="message-banner error-banner">{error}</p>}
     {notice && <p role="status" className="message-banner success-banner">{notice}</p>}
     {isMockMode ? <p className="phase-help">Gmail is available when the backend API is enabled.</p> : !available ? <p className="phase-help">Gmail is unavailable. Configure the optional connector on the backend to use it.</p> : !status ? <p role="status">Checking Gmail connection…</p> : !status.connected ? <button type="button" className="primary-button" disabled={!!busy} onClick={connect}>{busy === 'connect' ? 'Connecting…' : 'Connect Gmail'}</button> : <div className="gmail-workspace">
