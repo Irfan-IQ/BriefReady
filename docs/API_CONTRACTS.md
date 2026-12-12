@@ -20,9 +20,15 @@ When `GMAIL_ENABLED=true` and the server has complete Google OAuth configuration
 
 The complete request and response schemas, error codes, offset mapping, examples, and deployment setup are in [Gmail integration](GMAIL_INTEGRATION.md). Runtime Pydantic models are in `backend/app/integrations/gmail/schemas.py`; the TypeScript mirror is `frontend/src/types/gmail.ts`. `ImportResponse.analysis` is the existing `AnalysisRunRead` contract, with no separate email extraction schema. `source_metadata.messages[]` maps analysis evidence spans back to individual original emails. Draft requests require a session-owned imported analysis and do not expose a send operation.
 
+## Authentication and guest mode
+
+Account endpoints are mounted at `/auth` (`signup`, `verify-email`, `login`, `logout`, `me`, `resend-verification`, `password-reset/request`, `password-reset/confirm`, `google/start`, `google/callback`, and `migrate-guest`). Authenticated sessions use an `HttpOnly`, `SameSite=Lax` opaque session cookie (`briefready_session`) backed by the `sessions` table. If `AUTH_TOKEN_SECRET` is unset, `/auth/*` returns `503`.
+
+Guests browse without an account using browser `localStorage` (`briefready:guest:v1`) and call only the stateless `POST /api/v1/analyze` endpoint; guest data is never persisted on the server until sign-in, when `POST /auth/migrate-guest` replays the local snapshot idempotently per `migration_token`. See [`backend/README.md`](../backend/README.md) for environment variables and Google OAuth setup.
+
 ## Platform persistence
 
-All paths below begin with `/api/v1`. Project and chat endpoints require `DATABASE_URL` and an applied Alembic migration. IDs are UUID strings. Timestamps are ISO 8601 UTC strings. Lists are ordered newest first unless stated otherwise.
+All paths below begin with `/api/v1` and require an authenticated `briefready_session` cookie (returning `401` when signed out). Project queries are strictly scoped to `current_user.id`; unowned or pre-auth `user_id IS NULL` rows return `404` (never `403`). Project and chat endpoints require `DATABASE_URL` and an applied Alembic migration. IDs are UUID strings. Timestamps are ISO 8601 UTC strings. Lists are ordered newest first unless stated otherwise.
 
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
@@ -41,13 +47,13 @@ All paths below begin with `/api/v1`. Project and chat endpoints require `DATABA
 
 Submitting an analysis stores the unchanged client text as a message, the input and structured response as an analysis run, and brief version 1. Saving an edit always inserts a new immutable version. `base_version` must equal the latest saved version; otherwise the API returns 409 and leaves all versions unchanged. Deleting a project deletes its chats and their saved history; deleting a chat deletes its messages, analyses, and brief versions.
 
-Errors use `{"error":{"code":"validation_error|not_found|conflict|service_unavailable|internal_error","message":"..."}}`. Request validation errors (422) also include `details` with field and message. A missing database configuration returns 503. The standalone `/analyze` route remains stateless; use the nested analysis route for persistence.
+Errors use `{"error":{"code":"bad_request|unauthorized|forbidden|not_found|conflict|validation_error|rate_limited|service_unavailable|internal_error","message":"..."}}`. Request validation errors (422) also include `details` with field and message. A missing database configuration returns 503. The standalone `/analyze` route remains stateless; use the nested analysis route for persistence.
 
 ## Analysis
 
 ### `POST /api/v1/analyze`
 
-This route accepts `ClientInput` and returns `AnalysisResponse`. The nested persisted analysis route uses the same orchestration and provider dependency. Both run Gemini, spaCy, and Regex concurrently, validate evidence, compare findings, and ask clarifying questions. The default `ANALYSIS_PROVIDER=mock` makes no network request; set it to `gemini` and provide `GEMINI_API_KEY` to use the live provider. A missing key in live mode returns HTTP 503. Input validation returns HTTP 422 in the common error envelope. Authentication rules remain undecided.
+This route accepts `ClientInput` and returns `AnalysisResponse` without requiring authentication (used by both guest mode and stateless callers). The nested persisted analysis route uses the same orchestration and provider dependency under the signed-in user's project. Both run Gemini, spaCy, and Regex concurrently, validate evidence, compare findings, and ask clarifying questions. The default `ANALYSIS_PROVIDER=mock` makes no network request; set it to `gemini` and provide `GEMINI_API_KEY` to use the live provider. A missing key in live mode returns HTTP 503. Input validation returns HTTP 422 in the common error envelope.
 
 Example request:
 

@@ -53,7 +53,7 @@ Both analysis routes disclose reduced coverage through `analysis_status=degraded
 
 ## Environment and contracts
 
-`backend/.env.example` documents `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANALYSIS_PROVIDER`, `CORS_ORIGINS`, and the optional Gmail connector settings. `frontend/.env.example` documents `VITE_API_BASE_URL` and `VITE_USE_MOCK_API`. Only `VITE_` variables are exposed to browser code; keep credentials on the backend. See [API contracts](docs/API_CONTRACTS.md) for schemas and evidence offsets.
+`backend/.env.example` documents `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANALYSIS_PROVIDER`, `CORS_ORIGINS`, authentication (`AUTH_TOKEN_SECRET`, Google OAuth, optional SMTP), and the optional Gmail connector settings. With `VITE_USE_MOCK_API=false`, visitors start in guest mode (`localStorage` key `briefready:guest:v1`) and can sign up or log in at any time to migrate their local projects to PostgreSQL; see [backend auth & migration setup](backend/README.md). `frontend/.env.example` documents `VITE_API_BASE_URL` and `VITE_USE_MOCK_API`. Only `VITE_` variables are exposed to browser code; keep credentials on the backend. See [API contracts](docs/API_CONTRACTS.md) for schemas and evidence offsets.
 
 ### Optional Gmail connector
 
