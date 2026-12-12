@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { MessageSquare, Plus, Mail, CheckCircle2, AlertCircle, FileText } from 'lucide-react'
-import { api, isMockMode } from '../lib/api'
-import { useChats, useProject, useProjectKnowledge } from '../lib/hooks'
+import { isMockMode } from '../lib/api'
+import { useApi, useChats, useProject, useProjectKnowledge } from '../lib/hooks'
 import { ProjectContextPanel } from '../components/ProjectContextPanel'
 import type { GmailConnectionStatus } from '../types/gmail'
 
 export function ProjectOverview() {
+  const api = useApi()
   const { projectId } = useParams()
   const { data: project } = useProject(projectId)
   const { data: chats, reload: reloadChats, loading } = useChats(projectId)
@@ -117,6 +118,7 @@ export function ProjectOverview() {
 }
 
 function GmailCard() {
+  const api = useApi()
   const [status, setStatus] = useState<GmailConnectionStatus | null>(null)
   const [error, setError] = useState('')
 
@@ -126,7 +128,7 @@ function GmailCard() {
       .then((value) => { if (active) setStatus(value) })
       .catch((reason: Error) => { if (active) setError(reason.message) })
     return () => { active = false }
-  }, [])
+  }, [api])
 
   if (isMockMode) {
     return (

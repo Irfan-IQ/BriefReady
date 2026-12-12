@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { History, FileText, Plus, Minus, ArrowRight, GitCompare } from 'lucide-react'
-import { api } from '../lib/api'
+import { useApi } from '../lib/hooks'
 import type { AnalysisRun, AnalysisRunSummary, BriefVersion, ExtractedRequirement, RequirementStatus } from '../types/api'
 
 interface Props {
@@ -66,6 +66,7 @@ function compareRequirements(before: ExtractedRequirement[], after: ExtractedReq
 }
 
 export function ChangesTab({ projectId, chatId, runId, currentRun, runSummaries, versions }: Props) {
+  const api = useApi()
   const [leftVersion, setLeftVersion] = useState<number | null>(versions.length > 1 ? versions[1].version : null)
   const [rightVersion, setRightVersion] = useState<number | null>(versions[0]?.version ?? null)
   const [compareRunId, setCompareRunId] = useState<string>('')
@@ -80,7 +81,7 @@ export function ChangesTab({ projectId, chatId, runId, currentRun, runSummaries,
       .then((value) => { if (active) { setCompareRun(value); setRunLoading(false); setRunError('') } })
       .catch((reason: Error) => { if (active) { setRunError(reason.message); setRunLoading(false) } })
     return () => { active = false }
-  }, [projectId, chatId, compareRunId])
+  }, [api, projectId, chatId, compareRunId])
 
   const leftContent = versions.find((v) => v.version === leftVersion)?.content ?? ''
   const rightContent = versions.find((v) => v.version === rightVersion)?.content ?? ''

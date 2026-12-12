@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, isMockMode } from '../lib/api'
+import { isMockMode } from '../lib/api'
+import { useApi } from '../lib/hooks'
 import type { ClientInput } from '../types/api'
 import type { GmailConnectionStatus, GmailEmailDetail, GmailEmailPage, GmailEmailSummary, GmailReplyPreview, GmailThreadDetail } from '../types/gmail'
 
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function GmailPanel({ projectId, chatId, runId, projectType, onImported }: Props) {
+  const api = useApi()
   const [status, setStatus] = useState<GmailConnectionStatus | null>(null)
   const [available, setAvailable] = useState(true)
   const [query, setQuery] = useState('')
@@ -38,7 +40,7 @@ export function GmailPanel({ projectId, chatId, runId, projectType, onImported }
       const url = new URL(window.location.href); url.searchParams.delete('gmail'); window.history.replaceState(null, '', url)
     }
     return () => { active = false }
-  }, [])
+  }, [api])
 
   async function loadMessages(search = query, token?: string) {
     setBusy('list'); setError('')

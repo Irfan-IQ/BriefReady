@@ -1,0 +1,681 @@
+import fixture from '../../../shared/fixtures/analysis-full-pipeline.json'
+import type {
+  ActionTask,
+  AnalysisResponse,
+  AnalysisRunSummary,
+  BriefVersion,
+  Chat,
+  ClarificationQuestion,
+  ClientInput,
+  ExtractedRequirement,
+  Project,
+  ProjectKnowledge,
+} from '../types/api'
+import type { GuestAnalysisRun, GuestSnapshot } from '../types/auth'
+import type {
+  ActionBriefResult,
+  BlockedTask,
+  ClarificationRankingResult,
+  ClarificationWeights,
+  GraphEdge,
+  GraphNode,
+  RankedClarification,
+  TechnologyRecommendationResult,
+  TechnologyWeights,
+} from '../types/engines'
+import type { BriefReadyApi } from './api'
+
+export const GUEST_STORAGE_KEY = 'briefready:guest:v1'
+const MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024
+const TRUNCATION_WARNING = 'Older run data was trimmed to save space — sign up to keep full history.'
+
+const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+const isMockEnv = import.meta.env.VITE_USE_MOCK_API !== 'false'
+
+const now = () => new Date().toISOString()
+const newId = () => crypto.randomUUID()
+
+function emptySnapshot(): GuestSnapshot {
+  return {
+    version: 1,
+    migration_token: '',
+    projects: [],
+    chats: {},
+    analyses: {},
+    briefs: {},
+    knowledge: {},
+    shared_context: {},
+  }
+}
+
+function loadSnapshot(): GuestSnapshot {
+  try {
+    const raw = localStorage.getItem(GUEST_STORAGE_KEY)
+    if (!raw) return emptySnapshot()
+    const parsed = JSON.parse(raw) as Partial<GuestSnapshot>
+    if (parsed.version !== 1) return emptySnapshot()
+    return {
+      version: 1,
+      migration_token: typeof parsed.migration_token === 'string' ? parsed.migration_token : '',
+      projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+      chats: parsed.chats && typeof parsed.chats === 'object' ? parsed.chats : {},
+      analyses: parsed.analyses && typeof parsed.analyses === 'object' ? parsed.analyses : {},
+      briefs: parsed.briefs && typeof parsed.briefs === 'object' ? parsed.briefs : {},
+      knowledge: parsed.knowledge && typeof parsed.knowledge === 'object' ? parsed.knowledge : {},
+      shared_context: parsed.shared_context && typeof parsed.shared_context === 'object' ? parsed.shared_context : {},
+    }
+  } catch {
+    return emptySnapshot()
+  }
+}
+
+export function readGuestSnapshot(): GuestSnapshot | null {
+  const snapshot = loadSnapshot()
+  const hasData =
+    snapshot.projects.length > 0 ||
+    Object.keys(snapshot.shared_context).length > 0 ||
+    Object.keys(snapshot.chats).length > 0
+  if (!hasData || !snapshot.migration_token) return null
+  return snapshot
+}
+
+export function clearGuestSnapshot(): void {
+  localStorage.removeItem(GUEST_STORAGE_KEY)
+}
+
+function compactIfNeeded(snapshot: GuestSnapshot, protectedRunId?: string): string {
+  let serialized = JSON.stringify(snapshot)
+  if (serialized.length <= MAX_SNAPSHOT_CHARS) return serialized
+
+  const candidates: GuestAnalysisRun[] = []
+  for (const runs of Object.values(snapshot.analyses)) {
+    for (const run of runs) {
+      if (!run.truncated && run.id !== protectedRunId) {
+        candidates.push(run)
+      }
+    }
+  }
+  candidates.sort((a, b) => a.created_at.localeCompare(b.created_at))
+
+  for (const run of candidates) {
+    const warnings = run.response.warnings.includes(TRUNCATION_WARNING)
+      ? run.response.warnings
+      : [TRUNCATION_WARNING, ...run.response.warnings]
+    run.truncated = true
+    run.response = {
+      ...run.response,
+      analysis_status: 'degraded',
+      warnings,
+      input: {
+        ...run.response.input,
+        text: run.response.input.text.slice(0, 160),
+      },
+      extractor_results: [],
+      tasks: [],
+      stack_candidates: [],
+    }
+    serialized = JSON.stringify(snapshot)
+    if (serialized.length <= MAX_SNAPSHOT_CHARS) break
+  }
+  return serialized
+}
+
+function saveSnapshot(snapshot: GuestSnapshot, protectedRunId?: string): void {
+  if (!snapshot.migration_token) {
+    snapshot.migration_token = newId()
+  }
+  const serialized = compactIfNeeded(snapshot, protectedRunId)
+  localStorage.setItem(GUEST_STORAGE_KEY, serialized)
+}
+
+function requireItem<T>(item: T | undefined, label: string): T {
+  if (!item) throw new Error(`${label} not found`)
+  return item
+}
+
+function computeKnowledge(snapshot: GuestSnapshot, projectId: string): ProjectKnowledge {
+  const projectChats = snapshot.chats[projectId] ?? []
+  const runs = projectChats.flatMap((chat) => snapshot.analyses[chat.id] ?? [])
+  runs.sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const latestRun = runs.at(-1)
+  const latestBrief = latestRun
+    ? [...(snapshot.briefs[latestRun.id] ?? [])].sort((a, b) => b.version - a.version)[0]?.content ??
+      latestRun.response.brief_markdown
+    : ''
+
+  const confirmed = new Map<string, ExtractedRequirement>()
+  const unresolved = new Map<string, ExtractedRequirement>()
+  const questions = new Map<string, ClarificationQuestion>()
+
+  for (const run of runs) {
+    for (const req of run.response.requirements) {
+      const key = req.statement.toLowerCase().trim().replace(/\.$/, '')
+      if (req.status === 'confirmed') {
+        confirmed.set(key, req)
+        unresolved.delete(key)
+      } else if (!confirmed.has(key)) {
+        unresolved.set(key, req)
+      }
+    }
+    for (const question of run.response.questions) {
+      questions.set(question.question.toLowerCase().trim(), question)
+    }
+  }
+
+  return {
+    project_id: projectId,
+    shared_context: snapshot.shared_context[projectId] ?? '',
+    confirmed_requirements: [...confirmed.values()],
+    unresolved_requirements: [...unresolved.values()],
+    open_questions: [...questions.values()],
+    latest_brief_markdown: latestBrief,
+  }
+}
+
+function fallbackAnalysis(input: ClientInput, runId: string): AnalysisResponse {
+  if (input.text === fixture.input.text) {
+    return { ...(fixture as AnalysisResponse), analysis_id: runId, input }
+  }
+  return {
+    analysis_id: runId,
+    analysis_status: 'degraded',
+    warnings: ['No fixture analysis exists for this request.'],
+    input,
+    requirements: [],
+    extractor_results: [{ extractor: 'gemini', requirements: [], warnings: ['Offline sample mode only analyzes the prefilled sample request.'] }],
+    questions: [],
+    tasks: [],
+    stack_candidates: [],
+    brief_markdown: '# Draft brief\n\nNo analysis is available for this text in offline sample mode. Connect the backend to analyze it.\n',
+  }
+}
+
+async function runStatelessAnalysis(input: ClientInput, runId: string): Promise<AnalysisResponse> {
+  if (isMockEnv) {
+    return fallbackAnalysis(input, runId)
+  }
+  let response: Response
+  try {
+    response = await fetch(`${baseUrl}/api/v1/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+  } catch {
+    throw new Error('Cannot reach the BriefReady API. Check that the backend is running.')
+  }
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null
+    throw new Error(body?.error?.message || `Analysis failed (${response.status})`)
+  }
+  const parsed = (await response.json()) as AnalysisResponse
+  return { ...parsed, analysis_id: runId }
+}
+
+function mergeCarriedKnowledge(current: AnalysisResponse, knowledge: ProjectKnowledge): AnalysisResponse {
+  if (knowledge.confirmed_requirements.length === 0) return current
+  const existingKeys = new Set(
+    current.requirements.map((req) => req.statement.toLowerCase().trim().replace(/\.$/, '')),
+  )
+  const carried: ExtractedRequirement[] = []
+  for (const prev of knowledge.confirmed_requirements) {
+    const normalized = prev.statement.toLowerCase().trim().replace(/\.$/, '')
+    if (existingKeys.has(normalized)) continue
+    carried.push({
+      id: `carry-${prev.id}`,
+      category: prev.category,
+      statement: prev.statement.startsWith('Previously confirmed:')
+        ? prev.statement
+        : `Previously confirmed: ${prev.statement}`,
+      status: 'missing',
+      confidence: prev.confidence,
+      evidence: [],
+    })
+  }
+  if (carried.length === 0) return current
+  return {
+    ...current,
+    warnings: [
+      ...current.warnings,
+      `Carried ${carried.length} confirmed requirement${carried.length === 1 ? '' : 's'} from earlier project chats for review.`,
+    ],
+    requirements: [...current.requirements, ...carried],
+  }
+}
+
+function rankQuestionsLocally(
+  questions: ClarificationQuestion[],
+  requirements: ExtractedRequirement[],
+  weights: ClarificationWeights,
+): ClarificationRankingResult {
+  if (questions.length === 0) return { ranked: [], warnings: [] }
+  const reqById = new Map(requirements.map((item) => [item.id, item]))
+  const criteria = ['business_impact', 'dependency_blocking', 'urgency', 'scope_ambiguity', 'rework_risk'] as const
+  const totalWeight = criteria.reduce((sum, key) => sum + Math.max(0, weights[key]), 0) || 1
+  const normalizedWeights: Record<string, number> = {}
+  for (const key of criteria) {
+    normalizedWeights[key] = Math.max(0, weights[key]) / totalWeight
+  }
+
+  const rawScores = questions.map((q) => {
+    const linked = q.requirement_ids.map((id) => reqById.get(id)).filter((r): r is ExtractedRequirement => !!r)
+    const hasDeliverable = linked.some((r) => r.category === 'deliverable' || r.category === 'constraint')
+    const hasDeadline = linked.some((r) => r.category === 'deadline')
+    const priorityFactor = q.priority === 1 ? 1.0 : q.priority === 2 ? 0.65 : 0.35
+    const scores: Record<string, number> = {
+      business_impact: Math.min(1, priorityFactor * 0.7 + (hasDeliverable ? 0.3 : 0.1)),
+      dependency_blocking: q.blocking ? 1.0 : 0.25,
+      urgency: Math.min(1, (hasDeadline ? 0.5 : 0.15) + priorityFactor * 0.5),
+      scope_ambiguity: q.ambiguity === 'conflict' ? 1.0 : q.ambiguity === 'missing' ? 0.8 : 0.6,
+      rework_risk: Math.min(1, (q.blocking ? 0.45 : 0.15) + (q.ambiguity === 'conflict' ? 0.45 : 0.25)),
+    }
+    const weighted = criteria.reduce((sum, key) => sum + scores[key] * normalizedWeights[key], 0)
+    return { q, scores, weighted }
+  })
+
+  rawScores.sort((a, b) => b.weighted - a.weighted || a.q.priority - b.q.priority)
+  const ranked: RankedClarification[] = rawScores.map((entry, idx) => {
+    const priority_category = entry.weighted >= 0.7 ? 'high' : entry.weighted >= 0.45 ? 'medium' : 'low'
+    return {
+      question_id: entry.q.id,
+      question: entry.q.question,
+      rank: idx + 1,
+      score: Number(entry.weighted.toFixed(4)),
+      criterion_scores: entry.scores,
+      weights: normalizedWeights,
+      priority_category,
+      explanation: entry.q.blocking
+        ? 'Blocks downstream implementation until clarified.'
+        : 'Clarifies open scope before finalising the brief.',
+    }
+  })
+
+  return { ranked, warnings: [] }
+}
+
+function buildActionBriefLocally(
+  tasks: ActionTask[],
+  requirements: ExtractedRequirement[],
+  questions: ClarificationQuestion[],
+): ActionBriefResult {
+  if (tasks.length === 0) {
+    return {
+      tasks: [],
+      ordered_tasks: [],
+      nodes: [],
+      edges: [],
+      dependency_levels: [],
+      parallel_groups: [],
+      blocked_tasks: [],
+      cycle_task_ids: [],
+      validation_errors: [],
+    }
+  }
+  const taskById = new Map(tasks.map((t) => [t.id, t]))
+  const validationErrors: string[] = []
+  const inDegree = new Map<string, number>()
+  const dependents = new Map<string, string[]>()
+  const edges: GraphEdge[] = []
+
+  for (const task of tasks) {
+    inDegree.set(task.id, 0)
+    dependents.set(task.id, [])
+  }
+
+  for (const task of tasks) {
+    const seen = new Set<string>()
+    for (const dep of task.depends_on) {
+      if (dep === task.id || !taskById.has(dep) || seen.has(dep)) {
+        validationErrors.push(`Skipped invalid dependency ${dep} on task ${task.id}`)
+        continue
+      }
+      seen.add(dep)
+      edges.push({ source: dep, target: task.id })
+      inDegree.set(task.id, (inDegree.get(task.id) ?? 0) + 1)
+      dependents.get(dep)!.push(task.id)
+    }
+  }
+
+  const levels: string[][] = []
+  let frontier = tasks.filter((t) => (inDegree.get(t.id) ?? 0) === 0).map((t) => t.id)
+  const orderedIds: string[] = []
+  const levelOf = new Map<string, number>()
+
+  while (frontier.length > 0) {
+    const levelIndex = levels.length
+    levels.push(frontier)
+    const nextFrontier: string[] = []
+    for (const id of frontier) {
+      orderedIds.push(id)
+      levelOf.set(id, levelIndex)
+      for (const child of dependents.get(id) ?? []) {
+        const nextDeg = (inDegree.get(child) ?? 1) - 1
+        inDegree.set(child, nextDeg)
+        if (nextDeg === 0) nextFrontier.push(child)
+      }
+    }
+    frontier = nextFrontier
+  }
+
+  const cycleTaskIds = tasks.filter((t) => !levelOf.has(t.id)).map((t) => t.id)
+  const unresolvedReqIds = new Set(
+    requirements.filter((r) => r.status !== 'confirmed').map((r) => r.id),
+  )
+  const blockingQuestionIds = new Set(questions.filter((q) => q.blocking).map((q) => q.id))
+
+  const blockedTasks: BlockedTask[] = []
+  const blockedIdSet = new Set<string>()
+  for (const task of tasks) {
+    const blockingClars = task.blocking_clarification_ids.filter((id) => blockingQuestionIds.has(id) || questions.some((q) => q.id === id))
+    const blockingReqs = task.requirement_ids.filter((id) => unresolvedReqIds.has(id))
+    const blockingDeps = task.depends_on.filter((id) => blockedIdSet.has(id))
+    if (blockingClars.length > 0 || blockingDeps.length > 0) {
+      blockedIdSet.add(task.id)
+      blockedTasks.push({
+        task,
+        blocking_requirement_ids: blockingReqs,
+        blocking_clarification_ids: blockingClars,
+        blocking_task_ids: blockingDeps,
+        reason: blockingClars.length > 0
+          ? 'Waiting on blocking client clarification.'
+          : 'Depends on an earlier blocked task.',
+      })
+    }
+  }
+
+  const orderedTasks = cycleTaskIds.length > 0 ? tasks : orderedIds.map((id) => taskById.get(id)!)
+  const nodes: GraphNode[] = tasks.map((task) => ({
+    id: task.id,
+    title: task.title,
+    level: levelOf.get(task.id) ?? 0,
+    category: task.category,
+    blocked: blockedIdSet.has(task.id),
+  }))
+
+  return {
+    tasks,
+    ordered_tasks: orderedTasks,
+    nodes,
+    edges,
+    dependency_levels: cycleTaskIds.length > 0 ? [] : levels,
+    parallel_groups: levels.filter((group) => group.length > 1),
+    blocked_tasks: blockedTasks,
+    cycle_task_ids: cycleTaskIds,
+    validation_errors: validationErrors,
+  }
+}
+
+function rerankTechnologyLocally(
+  run: GuestAnalysisRun,
+  weights: TechnologyWeights,
+): TechnologyRecommendationResult {
+  const candidates = run.response.stack_candidates
+  if (candidates.length === 0 || run.response.input.project_type !== 'software') {
+    return { ranked_candidates: [], warnings: [] }
+  }
+  const keys = [
+    'dev_speed',
+    'deployment_simplicity',
+    'scalability',
+    'cost_efficiency',
+    'maintainability',
+    'team_familiarity',
+  ] as const
+  const total = keys.reduce((sum, key) => sum + Math.max(0, weights[key]), 0) || 1
+  const ranked = candidates
+    .map((candidate) => {
+      const score01 = keys.reduce((sum, key) => {
+        const criterion = candidate.criterion_scores[key] ?? 0.5
+        return sum + criterion * (Math.max(0, weights[key]) / total)
+      }, 0)
+      return {
+        ...candidate,
+        score: Number((score01 * 100).toFixed(1)),
+      }
+    })
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+
+  return { ranked_candidates: ranked, warnings: [] }
+}
+
+export const guestStore: BriefReadyApi = {
+  async listProjects() {
+    const snapshot = loadSnapshot()
+    return [...snapshot.projects].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  },
+
+  async createProject(name) {
+    const trimmed = name.trim()
+    if (!trimmed) throw new Error('Project name is required')
+    const snapshot = loadSnapshot()
+    const timestamp = now()
+    const project: Project = {
+      id: newId(),
+      name: trimmed,
+      description: '',
+      shared_context: '',
+      created_at: timestamp,
+      updated_at: timestamp,
+    }
+    snapshot.projects.push(project)
+    snapshot.chats[project.id] = []
+    saveSnapshot(snapshot)
+    return project
+  },
+
+  async getProjectContext(projectId) {
+    const snapshot = loadSnapshot()
+    requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
+    return {
+      project_id: projectId,
+      shared_context: snapshot.shared_context[projectId] ?? '',
+    }
+  },
+
+  async saveProjectContext(projectId, sharedContext) {
+    const snapshot = loadSnapshot()
+    const project = requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
+    if (sharedContext.length > 20000) {
+      throw new Error('Project context must be at most 20,000 characters')
+    }
+    snapshot.shared_context[projectId] = sharedContext
+    project.shared_context = sharedContext
+    project.updated_at = now()
+    snapshot.knowledge[projectId] = computeKnowledge(snapshot, projectId)
+    saveSnapshot(snapshot)
+    return { project_id: projectId, shared_context: sharedContext }
+  },
+
+  async getProjectKnowledge(projectId) {
+    const snapshot = loadSnapshot()
+    requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
+    return computeKnowledge(snapshot, projectId)
+  },
+
+  async listChats(projectId) {
+    const snapshot = loadSnapshot()
+    requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
+    return [...(snapshot.chats[projectId] ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  },
+
+  async createChat(projectId, title) {
+    const trimmed = title.trim()
+    if (!trimmed) throw new Error('Chat title is required')
+    const snapshot = loadSnapshot()
+    requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
+    const timestamp = now()
+    const chat: Chat = {
+      id: newId(),
+      project_id: projectId,
+      title: trimmed,
+      created_at: timestamp,
+      updated_at: timestamp,
+    }
+    snapshot.chats[projectId] = [...(snapshot.chats[projectId] ?? []), chat]
+    snapshot.analyses[chat.id] = []
+    saveSnapshot(snapshot)
+    return chat
+  },
+
+  async listAnalyses(projectId, chatId) {
+    const snapshot = loadSnapshot()
+    const chats = snapshot.chats[projectId] ?? []
+    requireItem(chats.find((item) => item.id === chatId), 'Chat')
+    const runs = snapshot.analyses[chatId] ?? []
+    return [...runs]
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((run): AnalysisRunSummary => ({
+        id: run.id,
+        chat_id: chatId,
+        source_message_id: run.source_message_id,
+        created_at: run.created_at,
+        input_preview: run.response.input.text.slice(0, 160),
+      }))
+  },
+
+  async createAnalysis(projectId, chatId, input) {
+    if (!input.text.trim()) throw new Error('Client request is required')
+    const snapshotBefore = loadSnapshot()
+    const chatsBefore = snapshotBefore.chats[projectId] ?? []
+    requireItem(chatsBefore.find((item) => item.id === chatId), 'Chat')
+
+    const runId = newId()
+    let analysisResponse = await runStatelessAnalysis(input, runId)
+
+    // Reload snapshot after async analysis in case another local tab wrote meanwhile.
+    const snapshot = loadSnapshot()
+    const chats = snapshot.chats[projectId] ?? []
+    const chat = requireItem(chats.find((item) => item.id === chatId), 'Chat')
+    const priorKnowledge = computeKnowledge(snapshot, projectId)
+    if (priorKnowledge.confirmed_requirements.length > 0) {
+      analysisResponse = mergeCarriedKnowledge(analysisResponse, priorKnowledge)
+    }
+
+    const timestamp = now()
+    const run: GuestAnalysisRun = {
+      id: runId,
+      chat_id: chatId,
+      source_message_id: newId(),
+      created_at: timestamp,
+      response: analysisResponse,
+    }
+    snapshot.analyses[chatId] = [...(snapshot.analyses[chatId] ?? []), run]
+    snapshot.briefs[runId] = [
+      {
+        id: newId(),
+        analysis_run_id: runId,
+        version: 1,
+        content: analysisResponse.brief_markdown,
+        created_at: timestamp,
+      },
+    ]
+    chat.updated_at = timestamp
+    snapshot.knowledge[projectId] = computeKnowledge(snapshot, projectId)
+    saveSnapshot(snapshot, runId)
+    return run
+  },
+
+  async getAnalysis(projectId, chatId, runId) {
+    const snapshot = loadSnapshot()
+    const chats = snapshot.chats[projectId] ?? []
+    requireItem(chats.find((item) => item.id === chatId), 'Chat')
+    const runs = snapshot.analyses[chatId] ?? []
+    return requireItem(runs.find((item) => item.id === runId), 'Analysis')
+  },
+
+  async listBriefVersions(projectId, chatId, runId) {
+    await this.getAnalysis(projectId, chatId, runId)
+    const snapshot = loadSnapshot()
+    return [...(snapshot.briefs[runId] ?? [])].sort((a, b) => b.version - a.version)
+  },
+
+  async saveBriefVersion(projectId, chatId, runId, content, baseVersion) {
+    await this.getAnalysis(projectId, chatId, runId)
+    if (!content.trim()) throw new Error('Brief cannot be blank')
+    const snapshot = loadSnapshot()
+    const existing = snapshot.briefs[runId] ?? []
+    const latest = existing.length > 0 ? Math.max(...existing.map((item) => item.version)) : 0
+    if (baseVersion !== latest) {
+      throw new Error('Brief has a newer version; reload before saving')
+    }
+    const version: BriefVersion = {
+      id: newId(),
+      analysis_run_id: runId,
+      version: latest + 1,
+      content,
+      created_at: now(),
+    }
+    snapshot.briefs[runId] = [...existing, version]
+    snapshot.knowledge[projectId] = computeKnowledge(snapshot, projectId)
+    saveSnapshot(snapshot, runId)
+    return version
+  },
+
+  async rerankClarifications(projectId, chatId, runId, weights) {
+    const run = await this.getAnalysis(projectId, chatId, runId)
+    return rankQuestionsLocally(run.response.questions, run.response.requirements, weights)
+  },
+
+  async buildClarificationMessage(questions) {
+    if (questions.length === 0) {
+      return 'No clarification questions. The brief covers everything that was asked.'
+    }
+    const lines = [
+      'Hi,',
+      '',
+      'To finalise the brief we need a few clarifications. Where possible, please reply in the suggested format next to each question.',
+      '',
+    ]
+    questions.forEach((question, index) => {
+      lines.push(`${index + 1}. ${question.question}${question.blocking ? ' (blocks implementation)' : ''}`)
+      if (question.reason) lines.push(`   Why we ask: ${question.reason}`)
+      if (question.suggested_format) lines.push(`   Suggested format: ${question.suggested_format}`)
+    })
+    return [...lines, '', 'Thanks.'].join('\n') + '\n'
+  },
+
+  async getActionBrief(projectId, chatId, runId) {
+    const run = await this.getAnalysis(projectId, chatId, runId)
+    return buildActionBriefLocally(
+      run.response.tasks,
+      run.response.requirements,
+      run.response.questions,
+    )
+  },
+
+  async rerankTechnology(projectId, chatId, runId, weights) {
+    const run = (await this.getAnalysis(projectId, chatId, runId)) as GuestAnalysisRun
+    return rerankTechnologyLocally(run, weights)
+  },
+
+  async gmailStatus() {
+    return { connected: false, email: null, scopes: [] }
+  },
+  async gmailConnect(): Promise<string> {
+    throw new Error('Sign in to your BriefReady account to connect Gmail.')
+  },
+  async gmailDisconnect() {
+    return { connected: false, email: null, scopes: [] }
+  },
+  async gmailMessages() {
+    return { messages: [], next_page_token: null, result_size_estimate: 0 }
+  },
+  async gmailMessage(): Promise<never> {
+    throw new Error('Sign in to your BriefReady account to use Gmail.')
+  },
+  async gmailThread(): Promise<never> {
+    throw new Error('Sign in to your BriefReady account to use Gmail.')
+  },
+  async gmailImport(): Promise<never> {
+    throw new Error('Sign in to your BriefReady account to import from Gmail.')
+  },
+  async gmailReplyPreview(): Promise<never> {
+    throw new Error('Sign in to your BriefReady account to preview Gmail replies.')
+  },
+  async gmailCreateDraft(): Promise<never> {
+    throw new Error('Sign in to your BriefReady account to save Gmail drafts.')
+  },
+  async gmailUpdateDraft(): Promise<never> {
+    throw new Error('Sign in to your BriefReady account to save Gmail drafts.')
+  },
+}

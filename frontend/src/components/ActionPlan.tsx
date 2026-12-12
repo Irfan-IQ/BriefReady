@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, GitBranch, List, HelpCircle } from 'lucide-react'
-import { api } from '../lib/api'
+import { useApi } from '../lib/hooks'
 import type { ActionTask, ActionTaskCategory, ClarificationQuestion } from '../types/api'
 import type { ActionBriefResult } from '../types/engines'
 
@@ -26,6 +26,7 @@ const categoryColors: Record<ActionTaskCategory, string> = {
 }
 
 export function ActionPlan({ projectId, chatId, runId, tasks, questions }: Props) {
+  const api = useApi()
   const navigate = useNavigate()
   const { projectId: urlProject, chatId: urlChat, runId: urlRun } = useParams()
   const [plan, setPlan] = useState<ActionBriefResult | null>(null)
@@ -41,7 +42,7 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions }: Props
       .then((result) => { if (active) { setPlan(result); setLoading(false) } })
       .catch((reason: Error) => { if (active) { setError(reason.message); setLoading(false) } })
     return () => { active = false }
-  }, [projectId, chatId, runId, tasks.length])
+  }, [api, projectId, chatId, runId, tasks.length])
 
   const questionMap = useMemo(() => new Map(questions.map((item) => [item.id, item])), [questions])
   const taskMap = useMemo(() => new Map((plan?.tasks ?? tasks).map((task) => [task.id, task])), [plan, tasks])

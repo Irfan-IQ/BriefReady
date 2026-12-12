@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plus, FolderKanban, Mail, Sparkles } from 'lucide-react'
-import { api, isMockMode } from '../lib/api'
-import { useProjects } from '../lib/hooks'
+import { isMockMode } from '../lib/api'
+import { useApi, useProjects } from '../lib/hooks'
 
 export function Dashboard() {
+  const api = useApi()
   const { data: projects, error, loading, reload } = useProjects()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)

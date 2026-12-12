@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Check, Copy, Mail, Pencil, Sparkles } from 'lucide-react'
-import { api } from '../lib/api'
+import { useApi } from '../lib/hooks'
 import { clarificationPresets, type ClarificationPreset } from '../lib/clarificationPresets'
 import type { ClarificationQuestion } from '../types/api'
 import type { ClarificationRankingResult, RankedClarification } from '../types/engines'
@@ -34,6 +34,7 @@ const ambiguityLabel: Record<ClarificationQuestion['ambiguity'], string> = {
 }
 
 export function QuestionsPanel({ projectId, chatId, runId, questions }: Props) {
+  const api = useApi()
   const [preset, setPreset] = useState<ClarificationPreset>('balanced')
   const [ranking, setRanking] = useState<ClarificationRankingResult | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(questions.map((item) => item.id)))
@@ -67,7 +68,7 @@ export function QuestionsPanel({ projectId, chatId, runId, questions }: Props) {
       .then((result) => { if (sequence.current === current) { setRanking(result); setBusy('') } })
       .catch((reason: Error) => { if (sequence.current === current) { setError(`Ranking unavailable: ${reason.message}`); setBusy('') } })
     return () => { sequence.current += 1 }
-  }, [projectId, chatId, runId, questions])
+  }, [api, projectId, chatId, runId, questions])
 
   async function changePreset(next: ClarificationPreset) {
     setPreset(next); setBusy('rank'); setError(''); setNotice(''); setMessage(''); setRanking(null)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Sparkles, Trophy } from 'lucide-react'
-import { api } from '../lib/api'
+import { useApi } from '../lib/hooks'
 import { technologyPresets, type TechnologyPreset } from '../lib/technologyPresets'
 import type { TechnologyStackCandidate } from '../types/api'
 import type { TechnologyRecommendationResult } from '../types/engines'
@@ -28,6 +28,7 @@ const criterionLabels: Record<string, string> = {
 }
 
 export function StackPanel({ projectId, chatId, runId, candidates }: Props) {
+  const api = useApi()
   const [preset, setPreset] = useState<TechnologyPreset>('balanced')
   const [result, setResult] = useState<TechnologyRecommendationResult | null>(null)
   const [loading, setLoading] = useState(candidates.length > 0)
@@ -41,7 +42,7 @@ export function StackPanel({ projectId, chatId, runId, candidates }: Props) {
       .then((ranking) => { if (sequence.current === current) { setResult(ranking); setLoading(false) } })
       .catch((reason: Error) => { if (sequence.current === current) { setError(reason.message); setLoading(false) } })
     return () => { sequence.current += 1 }
-  }, [projectId, chatId, runId, candidates.length])
+  }, [api, projectId, chatId, runId, candidates.length])
 
   async function changePreset(next: TechnologyPreset) {
     setPreset(next); setResult(null); setError(''); setLoading(true)

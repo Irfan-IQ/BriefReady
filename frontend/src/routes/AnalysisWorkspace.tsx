@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
 import { BookOpen, ChevronDown, AlertTriangle } from 'lucide-react'
-import { api } from '../lib/api'
-import { useProject, useRun, useRuns } from '../lib/hooks'
+import { useApi, useProject, useRun, useRuns } from '../lib/hooks'
 import type { BriefVersion } from '../types/api'
 import { RequirementReview } from '../components/RequirementReview'
 import { BriefEditor } from '../components/BriefEditor'
@@ -15,6 +14,7 @@ import { ChangesTab } from '../components/ChangesTab'
 type TabKey = 'review' | 'brief' | 'questions' | 'plan' | 'stack' | 'changes'
 
 export function AnalysisWorkspace() {
+  const api = useApi()
   const { projectId, chatId, runId, tab } = useParams()
   const navigate = useNavigate()
   const activeTab = (tab ?? 'review') as TabKey

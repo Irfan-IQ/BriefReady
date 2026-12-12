@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { api } from '../lib/api'
+import { useApi } from '../lib/hooks'
 import type { ProjectKnowledge } from '../types/api'
 
 interface Props { projectId: string; refreshKey: string }
 
 export function ProjectContextPanel({ projectId, refreshKey }: Props) {
+  const api = useApi()
   const [knowledge, setKnowledge] = useState<ProjectKnowledge | null>(null)
   const [context, setContext] = useState('')
   const [busy, setBusy] = useState(false)
@@ -17,7 +18,7 @@ export function ProjectContextPanel({ projectId, refreshKey }: Props) {
       if (active) { setKnowledge(value); setContext(value.shared_context) }
     }).catch((reason: Error) => { if (active) setError(reason.message) })
     return () => { active = false }
-  }, [projectId, refreshKey])
+  }, [api, projectId, refreshKey])
 
   async function save() {
     setBusy(true); setError(''); setNotice('')

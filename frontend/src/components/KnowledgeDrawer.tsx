@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { X, CheckCircle2, AlertCircle, HelpCircle, Save } from 'lucide-react'
-import { api } from '../lib/api'
+import { useApi } from '../lib/hooks'
 import type { ProjectKnowledge } from '../types/api'
 
 interface Props {
@@ -10,6 +10,7 @@ interface Props {
 }
 
 export function KnowledgeDrawer({ projectId, open, onClose }: Props) {
+  const api = useApi()
   const [knowledge, setKnowledge] = useState<ProjectKnowledge | null>(null)
   const [context, setContext] = useState('')
   const [error, setError] = useState('')
@@ -23,7 +24,7 @@ export function KnowledgeDrawer({ projectId, open, onClose }: Props) {
       .then((value) => { if (active) { setKnowledge(value); setContext(value.shared_context); setError(''); setNotice('') } })
       .catch((reason: Error) => { if (active) setError(reason.message) })
     return () => { active = false }
-  }, [projectId, open])
+  }, [api, projectId, open])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {

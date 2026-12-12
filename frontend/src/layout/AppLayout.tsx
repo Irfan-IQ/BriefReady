@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
 import { FolderKanban, MessageSquare, Mail, Plus, Menu, X } from 'lucide-react'
-import { api, isMockMode } from '../lib/api'
-import { useChats, useProjects } from '../lib/hooks'
+import { isMockMode } from '../lib/api'
+import { useApi, useChats, useProjects } from '../lib/hooks'
 
 export function AppLayout() {
+  const api = useApi()
   const { projectId, chatId } = useParams()
   const location = useLocation()
   const { data: projects, reload: reloadProjects } = useProjects()

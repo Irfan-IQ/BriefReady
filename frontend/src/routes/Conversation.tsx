@@ -2,14 +2,15 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FileText, Mail, FileUp, Mic, Sparkles } from 'lucide-react'
 import sample from '../../../shared/fixtures/analysis-full-pipeline.json'
-import { api, isMockMode } from '../lib/api'
-import { useProject, useRuns } from '../lib/hooks'
+import { isMockMode } from '../lib/api'
+import { useApi, useProject, useRuns } from '../lib/hooks'
 import { GmailPanel } from '../components/GmailPanel'
 import type { ClientInput } from '../types/api'
 
 type Source = 'paste' | 'gmail' | 'pdf' | 'voice'
 
 export function Conversation() {
+  const api = useApi()
   const { projectId, chatId } = useParams()
   const { data: project } = useProject(projectId)
   const { data: runs, reload: reloadRuns, loading } = useRuns(projectId, chatId)

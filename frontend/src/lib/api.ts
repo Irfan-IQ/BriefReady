@@ -1,4 +1,5 @@
 import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, ClarificationQuestion, Project, ProjectContext, ProjectKnowledge } from '../types/api'
+import type { AuthApi } from '../types/auth'
 import type { GmailConnectionStatus, GmailEmailDetail, GmailEmailPage, GmailImportRequest, GmailImportResponse, GmailReplyPreview, GmailDraftResponse, GmailThreadDetail } from '../types/gmail'
 import type { ActionBriefResult, ClarificationRankingResult, ClarificationWeights, TechnologyRecommendationResult, TechnologyWeights } from '../types/engines'
 import { mockApi } from './mockApi'
@@ -32,12 +33,28 @@ export interface BriefReadyApi {
   gmailUpdateDraft(draftId: string, preview: GmailReplyPreview): Promise<GmailDraftResponse>
 }
 
+export class ApiHttpError extends Error {
+  readonly status: number
+  readonly code?: string
+
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.name = 'ApiHttpError'
+    this.status = status
+    this.code = code
+  }
+}
+
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function rawRequest<T>(
+  routePath: string,
+  init?: RequestInit,
+  onUnauthorized?: () => void,
+): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    response = await fetch(`${baseUrl}${routePath}`, {
       ...init,
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...init?.headers },
@@ -46,42 +63,73 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error('Cannot reach the BriefReady API. Check that the backend is running.')
   }
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: { message?: string } } | null
-    throw new Error(body?.error?.message || `Request failed (${response.status})`)
+    if (response.status === 401 && onUnauthorized) {
+      onUnauthorized()
+    }
+    const body = (await response.json().catch(() => null)) as {
+      error?: { code?: string; message?: string }
+    } | null
+    throw new ApiHttpError(
+      body?.error?.message || `Request failed (${response.status})`,
+      response.status,
+      body?.error?.code,
+    )
+  }
+  if (response.status === 204) {
+    return undefined as T
   }
   return response.json() as Promise<T>
 }
 
-const path = (projectId: string, chatId: string) => `/api/v1/projects/${projectId}/chats/${chatId}`
+const chatPath = (projectId: string, chatId: string) => `/api/v1/projects/${projectId}/chats/${chatId}`
 
-const httpApi: BriefReadyApi = {
-  listProjects: () => request('/api/v1/projects'),
-  createProject: (name) => request('/api/v1/projects', { method: 'POST', body: JSON.stringify({ name }) }),
-  getProjectContext: (projectId) => request(`/api/v1/projects/${projectId}/context`),
-  saveProjectContext: (projectId, shared_context) => request(`/api/v1/projects/${projectId}/context`, { method: 'PUT', body: JSON.stringify({ shared_context }) }),
-  getProjectKnowledge: (projectId) => request(`/api/v1/projects/${projectId}/knowledge`),
-  listChats: (projectId) => request(`/api/v1/projects/${projectId}/chats`),
-  createChat: (projectId, title) => request(`/api/v1/projects/${projectId}/chats`, { method: 'POST', body: JSON.stringify({ title }) }),
-  listAnalyses: (projectId, chatId) => request(`${path(projectId, chatId)}/analyses`),
-  createAnalysis: (projectId, chatId, input) => request(`${path(projectId, chatId)}/analyses`, { method: 'POST', body: JSON.stringify(input) }),
-  getAnalysis: (projectId, chatId, runId) => request(`${path(projectId, chatId)}/analyses/${runId}`),
-  listBriefVersions: (projectId, chatId, runId) => request(`${path(projectId, chatId)}/analyses/${runId}/brief-versions`),
-  saveBriefVersion: (projectId, chatId, runId, content, baseVersion) => request(`${path(projectId, chatId)}/analyses/${runId}/brief-versions`, { method: 'POST', body: JSON.stringify({ content, base_version: baseVersion }) }),
-  rerankClarifications: (projectId, chatId, runId, weights) => request(`${path(projectId, chatId)}/analyses/${runId}/clarifications/rank`, { method: 'POST', body: JSON.stringify({ weights }) }),
-  buildClarificationMessage: async (questions) => (await request<{ message: string }>('/api/v1/clarifications/message', { method: 'POST', body: JSON.stringify({ questions }) })).message,
-  getActionBrief: (projectId, chatId, runId) => request(`${path(projectId, chatId)}/analyses/${runId}/action-brief`),
-  rerankTechnology: (projectId, chatId, runId, weights) => request(`${path(projectId, chatId)}/analyses/${runId}/technology/rank`, { method: 'POST', body: JSON.stringify({ weights }) }),
-  gmailStatus: () => request('/api/v1/gmail/status'),
-  gmailConnect: async () => (await request<{ authorization_url: string }>('/api/v1/gmail/connect', { method: 'POST' })).authorization_url,
-  gmailDisconnect: () => request('/api/v1/gmail/disconnect', { method: 'DELETE' }),
-  gmailMessages: (query, pageToken) => request(`/api/v1/gmail/messages?${new URLSearchParams({ q: query, ...(pageToken ? { page_token: pageToken } : {}) })}`),
-  gmailMessage: (id) => request(`/api/v1/gmail/messages/${encodeURIComponent(id)}`),
-  gmailThread: (id) => request(`/api/v1/gmail/threads/${encodeURIComponent(id)}`),
-  gmailImport: (input) => request('/api/v1/gmail/imports', { method: 'POST', body: JSON.stringify(input) }),
-  gmailReplyPreview: (project_id, chat_id, analysis_id) => request('/api/v1/gmail/replies/preview', { method: 'POST', body: JSON.stringify({ project_id, chat_id, analysis_id }) }),
-  gmailCreateDraft: (preview, idempotency_key) => request('/api/v1/gmail/drafts', { method: 'POST', body: JSON.stringify({ ...preview, idempotency_key }) }),
-  gmailUpdateDraft: (draftId, preview) => request(`/api/v1/gmail/drafts/${encodeURIComponent(draftId)}`, { method: 'PUT', body: JSON.stringify(preview) }),
+export function createHttpApi(onUnauthorized?: () => void): BriefReadyApi {
+  const request = <T>(routePath: string, init?: RequestInit) =>
+    rawRequest<T>(routePath, init, onUnauthorized)
+
+  return {
+    listProjects: () => request('/api/v1/projects'),
+    createProject: (name) => request('/api/v1/projects', { method: 'POST', body: JSON.stringify({ name }) }),
+    getProjectContext: (projectId) => request(`/api/v1/projects/${projectId}/context`),
+    saveProjectContext: (projectId, shared_context) => request(`/api/v1/projects/${projectId}/context`, { method: 'PUT', body: JSON.stringify({ shared_context }) }),
+    getProjectKnowledge: (projectId) => request(`/api/v1/projects/${projectId}/knowledge`),
+    listChats: (projectId) => request(`/api/v1/projects/${projectId}/chats`),
+    createChat: (projectId, title) => request(`/api/v1/projects/${projectId}/chats`, { method: 'POST', body: JSON.stringify({ title }) }),
+    listAnalyses: (projectId, chatId) => request(`${chatPath(projectId, chatId)}/analyses`),
+    createAnalysis: (projectId, chatId, input) => request(`${chatPath(projectId, chatId)}/analyses`, { method: 'POST', body: JSON.stringify(input) }),
+    getAnalysis: (projectId, chatId, runId) => request(`${chatPath(projectId, chatId)}/analyses/${runId}`),
+    listBriefVersions: (projectId, chatId, runId) => request(`${chatPath(projectId, chatId)}/analyses/${runId}/brief-versions`),
+    saveBriefVersion: (projectId, chatId, runId, content, baseVersion) => request(`${chatPath(projectId, chatId)}/analyses/${runId}/brief-versions`, { method: 'POST', body: JSON.stringify({ content, base_version: baseVersion }) }),
+    rerankClarifications: (projectId, chatId, runId, weights) => request(`${chatPath(projectId, chatId)}/analyses/${runId}/clarifications/rank`, { method: 'POST', body: JSON.stringify({ weights }) }),
+    buildClarificationMessage: async (questions) => (await request<{ message: string }>('/api/v1/clarifications/message', { method: 'POST', body: JSON.stringify({ questions }) })).message,
+    getActionBrief: (projectId, chatId, runId) => request(`${chatPath(projectId, chatId)}/analyses/${runId}/action-brief`),
+    rerankTechnology: (projectId, chatId, runId, weights) => request(`${chatPath(projectId, chatId)}/analyses/${runId}/technology/rank`, { method: 'POST', body: JSON.stringify({ weights }) }),
+    gmailStatus: () => request('/api/v1/gmail/status'),
+    gmailConnect: async () => (await request<{ authorization_url: string }>('/api/v1/gmail/connect', { method: 'POST' })).authorization_url,
+    gmailDisconnect: () => request('/api/v1/gmail/disconnect', { method: 'DELETE' }),
+    gmailMessages: (query, pageToken) => request(`/api/v1/gmail/messages?${new URLSearchParams({ q: query, ...(pageToken ? { page_token: pageToken } : {}) })}`),
+    gmailMessage: (id) => request(`/api/v1/gmail/messages/${encodeURIComponent(id)}`),
+    gmailThread: (id) => request(`/api/v1/gmail/threads/${encodeURIComponent(id)}`),
+    gmailImport: (input) => request('/api/v1/gmail/imports', { method: 'POST', body: JSON.stringify(input) }),
+    gmailReplyPreview: (project_id, chat_id, analysis_id) => request('/api/v1/gmail/replies/preview', { method: 'POST', body: JSON.stringify({ project_id, chat_id, analysis_id }) }),
+    gmailCreateDraft: (preview, idempotency_key) => request('/api/v1/gmail/drafts', { method: 'POST', body: JSON.stringify({ ...preview, idempotency_key }) }),
+    gmailUpdateDraft: (draftId, preview) => request(`/api/v1/gmail/drafts/${encodeURIComponent(draftId)}`, { method: 'PUT', body: JSON.stringify(preview) }),
+  }
 }
 
+export const authApi: AuthApi = {
+  me: () => rawRequest('/auth/me'),
+  signup: (payload) => rawRequest('/auth/signup', { method: 'POST', body: JSON.stringify(payload) }),
+  verifyEmail: (payload) => rawRequest('/auth/verify-email', { method: 'POST', body: JSON.stringify(payload) }),
+  login: (payload) => rawRequest('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+  logout: () => rawRequest('/auth/logout', { method: 'POST' }),
+  requestPasswordReset: (payload) => rawRequest('/auth/password-reset/request', { method: 'POST', body: JSON.stringify(payload) }),
+  confirmPasswordReset: (payload) => rawRequest('/auth/password-reset/confirm', { method: 'POST', body: JSON.stringify(payload) }),
+  resendVerification: (payload) => rawRequest('/auth/resend-verification', { method: 'POST', body: JSON.stringify(payload) }),
+  googleStartUrl: () => `${baseUrl}/auth/google/start`,
+  migrateGuest: (snapshot) => rawRequest('/auth/migrate-guest', { method: 'POST', body: JSON.stringify(snapshot) }),
+}
+
+export const httpApi: BriefReadyApi = createHttpApi()
 export const isMockMode = import.meta.env.VITE_USE_MOCK_API !== 'false'
 export const api: BriefReadyApi = isMockMode ? mockApi : httpApi
