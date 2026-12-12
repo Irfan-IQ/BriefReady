@@ -95,8 +95,17 @@ export interface Project {
   id: string
   name: string
   description: string
+  shared_context?: string
   created_at: string
   updated_at: string
+}
+
+export interface ProjectContext { project_id: string; shared_context: string }
+export interface ProjectKnowledge extends ProjectContext {
+  confirmed_requirements: ExtractedRequirement[]
+  unresolved_requirements: ExtractedRequirement[]
+  open_questions: ClarificationQuestion[]
+  latest_brief_markdown: string
 }
 
 export interface Chat {

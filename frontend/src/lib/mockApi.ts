@@ -2,7 +2,7 @@ import fixture from '../../../shared/fixtures/analysis-full-pipeline.json'
 import sampleRankings from '../../../shared/fixtures/clarifications-sample-presets.json'
 import sampleActionBrief from '../../../shared/fixtures/action-brief-sample.json'
 import sampleTechnologyRankings from '../../../shared/fixtures/technology-sample-presets.json'
-import type { AnalysisResponse, AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, Project } from '../types/api'
+import type { AnalysisResponse, AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, Project, ProjectKnowledge } from '../types/api'
 import type { ActionBriefResult, ClarificationRankingResult, TechnologyRecommendationResult } from '../types/engines'
 import { clarificationPresets } from './clarificationPresets'
 import { technologyPresets } from './technologyPresets'
@@ -13,6 +13,7 @@ interface MockStore {
   chats: Chat[]
   runs: AnalysisRun[]
   versions: BriefVersion[]
+  contexts?: Record<string, string>
 }
 
 const key = 'briefready.mock.v1'
@@ -58,6 +59,45 @@ export const mockApi: BriefReadyApi = {
     store.projects.push(project)
     save(store)
     return project
+  },
+  async getProjectContext(projectId) {
+    const store = load()
+    requireItem(store.projects.find((item) => item.id === projectId), 'Project')
+    return { project_id: projectId, shared_context: store.contexts?.[projectId] ?? '' }
+  },
+  async saveProjectContext(projectId, sharedContext) {
+    const store = load()
+    requireItem(store.projects.find((item) => item.id === projectId), 'Project')
+    if (sharedContext.length > 20000) throw new Error('Project context must be at most 20,000 characters')
+    store.contexts ??= {}
+    store.contexts[projectId] = sharedContext
+    save(store)
+    return { project_id: projectId, shared_context: sharedContext }
+  },
+  async getProjectKnowledge(projectId) {
+    const store = load()
+    requireItem(store.projects.find((item) => item.id === projectId), 'Project')
+    const responses = store.runs.filter((run) => store.chats.some((chat) => chat.id === run.chat_id && chat.project_id === projectId)).map((run) => run.response)
+    const latestRun = store.runs.filter((run) => store.chats.some((chat) => chat.id === run.chat_id && chat.project_id === projectId)).at(-1)
+    const latestVersion = store.versions.filter((version) => version.analysis_run_id === latestRun?.id).sort((a, b) => b.version - a.version)[0]
+    const confirmed = new Map<string, ProjectKnowledge['confirmed_requirements'][number]>()
+    const unresolved = new Map<string, ProjectKnowledge['unresolved_requirements'][number]>()
+    const questions = new Map<string, ProjectKnowledge['open_questions'][number]>()
+    responses.forEach((response) => {
+      response.requirements.forEach((requirement) => {
+        const key = requirement.statement.toLowerCase().trim().replace(/\.$/, '')
+        if (requirement.status === 'confirmed') { confirmed.set(key, requirement); unresolved.delete(key) }
+        else if (!confirmed.has(key)) unresolved.set(key, requirement)
+      })
+      response.questions.forEach((question) => questions.set(question.question.toLowerCase().trim(), question))
+    })
+    return {
+      project_id: projectId, shared_context: store.contexts?.[projectId] ?? '',
+      confirmed_requirements: [...confirmed.values()],
+      unresolved_requirements: [...unresolved.values()],
+      open_questions: [...questions.values()],
+      latest_brief_markdown: latestVersion?.content ?? '',
+    } satisfies ProjectKnowledge
   },
   async listChats(projectId) { return load().chats.filter((item) => item.project_id === projectId).reverse() },
   async createChat(projectId, title) {
@@ -141,4 +181,14 @@ export const mockApi: BriefReadyApi = {
     if (!preset) throw new Error('Offline sample mode supports the three shown stack presets only.')
     return sampleTechnologyRankings[preset] as TechnologyRecommendationResult
   },
+  async gmailStatus() { return { connected: false, email: null, scopes: [] } },
+  async gmailConnect(): Promise<string> { throw new Error('Gmail requires the backend API. Turn off offline sample mode to connect.') },
+  async gmailDisconnect() { return { connected: false, email: null, scopes: [] } },
+  async gmailMessages() { return { messages: [], next_page_token: null, result_size_estimate: 0 } },
+  async gmailMessage(): Promise<never> { throw new Error('Gmail requires the backend API.') },
+  async gmailThread(): Promise<never> { throw new Error('Gmail requires the backend API.') },
+  async gmailImport(): Promise<never> { throw new Error('Gmail requires the backend API.') },
+  async gmailReplyPreview(): Promise<never> { throw new Error('Gmail requires the backend API.') },
+  async gmailCreateDraft(): Promise<never> { throw new Error('Gmail requires the backend API.') },
+  async gmailUpdateDraft(): Promise<never> { throw new Error('Gmail requires the backend API.') },
 }

@@ -1,10 +1,14 @@
-import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, ClarificationQuestion, Project } from '../types/api'
+import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, ClarificationQuestion, Project, ProjectContext, ProjectKnowledge } from '../types/api'
+import type { GmailConnectionStatus, GmailEmailDetail, GmailEmailPage, GmailImportRequest, GmailImportResponse, GmailReplyPreview, GmailDraftResponse, GmailThreadDetail } from '../types/gmail'
 import type { ActionBriefResult, ClarificationRankingResult, ClarificationWeights, TechnologyRecommendationResult, TechnologyWeights } from '../types/engines'
 import { mockApi } from './mockApi'
 
 export interface BriefReadyApi {
   listProjects(): Promise<Project[]>
   createProject(name: string): Promise<Project>
+  getProjectContext(projectId: string): Promise<ProjectContext>
+  saveProjectContext(projectId: string, sharedContext: string): Promise<ProjectContext>
+  getProjectKnowledge(projectId: string): Promise<ProjectKnowledge>
   listChats(projectId: string): Promise<Chat[]>
   createChat(projectId: string, title: string): Promise<Chat>
   listAnalyses(projectId: string, chatId: string): Promise<AnalysisRunSummary[]>
@@ -16,6 +20,16 @@ export interface BriefReadyApi {
   buildClarificationMessage(questions: ClarificationQuestion[]): Promise<string>
   getActionBrief(projectId: string, chatId: string, runId: string): Promise<ActionBriefResult>
   rerankTechnology(projectId: string, chatId: string, runId: string, weights: TechnologyWeights): Promise<TechnologyRecommendationResult>
+  gmailStatus(): Promise<GmailConnectionStatus>
+  gmailConnect(): Promise<string>
+  gmailDisconnect(): Promise<GmailConnectionStatus>
+  gmailMessages(query: string, pageToken?: string): Promise<GmailEmailPage>
+  gmailMessage(id: string): Promise<GmailEmailDetail>
+  gmailThread(id: string): Promise<GmailThreadDetail>
+  gmailImport(input: GmailImportRequest): Promise<GmailImportResponse>
+  gmailReplyPreview(projectId: string, chatId: string, analysisId: string): Promise<GmailReplyPreview>
+  gmailCreateDraft(preview: GmailReplyPreview, idempotencyKey: string): Promise<GmailDraftResponse>
+  gmailUpdateDraft(draftId: string, preview: GmailReplyPreview): Promise<GmailDraftResponse>
 }
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
@@ -43,6 +57,9 @@ const path = (projectId: string, chatId: string) => `/api/v1/projects/${projectI
 const httpApi: BriefReadyApi = {
   listProjects: () => request('/api/v1/projects'),
   createProject: (name) => request('/api/v1/projects', { method: 'POST', body: JSON.stringify({ name }) }),
+  getProjectContext: (projectId) => request(`/api/v1/projects/${projectId}/context`),
+  saveProjectContext: (projectId, shared_context) => request(`/api/v1/projects/${projectId}/context`, { method: 'PUT', body: JSON.stringify({ shared_context }) }),
+  getProjectKnowledge: (projectId) => request(`/api/v1/projects/${projectId}/knowledge`),
   listChats: (projectId) => request(`/api/v1/projects/${projectId}/chats`),
   createChat: (projectId, title) => request(`/api/v1/projects/${projectId}/chats`, { method: 'POST', body: JSON.stringify({ title }) }),
   listAnalyses: (projectId, chatId) => request(`${path(projectId, chatId)}/analyses`),
@@ -54,6 +71,16 @@ const httpApi: BriefReadyApi = {
   buildClarificationMessage: async (questions) => (await request<{ message: string }>('/api/v1/clarifications/message', { method: 'POST', body: JSON.stringify({ questions }) })).message,
   getActionBrief: (projectId, chatId, runId) => request(`${path(projectId, chatId)}/analyses/${runId}/action-brief`),
   rerankTechnology: (projectId, chatId, runId, weights) => request(`${path(projectId, chatId)}/analyses/${runId}/technology/rank`, { method: 'POST', body: JSON.stringify({ weights }) }),
+  gmailStatus: () => request('/api/v1/gmail/status'),
+  gmailConnect: async () => (await request<{ authorization_url: string }>('/api/v1/gmail/connect', { method: 'POST' })).authorization_url,
+  gmailDisconnect: () => request('/api/v1/gmail/disconnect', { method: 'DELETE' }),
+  gmailMessages: (query, pageToken) => request(`/api/v1/gmail/messages?${new URLSearchParams({ q: query, ...(pageToken ? { page_token: pageToken } : {}) })}`),
+  gmailMessage: (id) => request(`/api/v1/gmail/messages/${encodeURIComponent(id)}`),
+  gmailThread: (id) => request(`/api/v1/gmail/threads/${encodeURIComponent(id)}`),
+  gmailImport: (input) => request('/api/v1/gmail/imports', { method: 'POST', body: JSON.stringify(input) }),
+  gmailReplyPreview: (project_id, chat_id, analysis_id) => request('/api/v1/gmail/replies/preview', { method: 'POST', body: JSON.stringify({ project_id, chat_id, analysis_id }) }),
+  gmailCreateDraft: (preview, idempotency_key) => request('/api/v1/gmail/drafts', { method: 'POST', body: JSON.stringify({ ...preview, idempotency_key }) }),
+  gmailUpdateDraft: (draftId, preview) => request(`/api/v1/gmail/drafts/${encodeURIComponent(draftId)}`, { method: 'PUT', body: JSON.stringify(preview) }),
 }
 
 export const isMockMode = import.meta.env.VITE_USE_MOCK_API !== 'false'

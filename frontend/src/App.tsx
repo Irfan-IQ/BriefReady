@@ -5,6 +5,8 @@ import { ActionPlan } from './components/ActionPlan'
 import { QuestionsPanel } from './components/QuestionsPanel'
 import { RequirementReview } from './components/RequirementReview'
 import { StackPanel } from './components/StackPanel'
+import { ProjectContextPanel } from './components/ProjectContextPanel'
+import { GmailPanel } from './components/GmailPanel'
 import { api, isMockMode } from './lib/api'
 import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, Project } from './types/api'
 
@@ -27,6 +29,7 @@ function App() {
   const [loadingRun, setLoadingRun] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [knowledgeRefresh, setKnowledgeRefresh] = useState(0)
 
   function selectProject(id: string) {
     if (id === projectId) return
@@ -127,6 +130,7 @@ function App() {
       const created = await api.createAnalysis(projectId, chatId, { text: requestText, source_id: 'client_request', project_type: projectType })
       setRuns(await api.listAnalyses(projectId, chatId))
       selectRun(created.id)
+      setKnowledgeRefresh((value) => value + 1)
       setNotice('Analysis saved with brief version 1.')
     } catch (reason) { setError((reason as Error).message) }
     finally { setBusy('') }
@@ -139,6 +143,7 @@ function App() {
       const created = await api.saveBriefVersion(projectId, chatId, runId, draft, versions[0].version)
       setVersions(await api.listBriefVersions(projectId, chatId, runId))
       setSelectedVersion(created.version)
+      setKnowledgeRefresh((value) => value + 1)
       setNotice(`Saved brief version ${created.version}.`)
     } catch (reason) {
       setError((reason as Error).message)
@@ -150,6 +155,15 @@ function App() {
     setError('')
     try { await navigator.clipboard.writeText(draft); setNotice('Brief copied to clipboard.') }
     catch { setError('Clipboard unavailable. Select and copy the brief text manually.') }
+  }
+
+  async function handleGmailImport(importedRunId: string, importedChatId: string) {
+    if (!projectId) return
+    setRuns(await api.listAnalyses(projectId, importedChatId))
+    if (runId === importedRunId) setRun(await api.getAnalysis(projectId, importedChatId, importedRunId))
+    else selectRun(importedRunId)
+    setNotice('Gmail analysis is ready for review.')
+    setKnowledgeRefresh((value) => value + 1)
   }
 
   const selectedProject = projects.find((item) => item.id === projectId)
@@ -204,6 +218,10 @@ function App() {
           {!projectId && <div className="empty-card"><span className="empty-icon">▦</span><h3>Start with a project</h3><p>Create a project in the sidebar to organise client requests and briefs.</p></div>}
           {projectId && !chatId && <div className="empty-card"><span className="empty-icon">◫</span><h3>Start a conversation</h3><p>Add a conversation for {selectedProject?.name} to analyse a client request.</p></div>}
 
+          {projectId && <div className="project-tools">
+            <ProjectContextPanel key={projectId} projectId={projectId} refreshKey={`${projectId}-${knowledgeRefresh}`} />
+            <GmailPanel key={`gmail-${projectId}-${chatId}-${runId}`} projectId={projectId} chatId={chatId} runId={runId} projectType={projectType} onImported={handleGmailImport} />
+          </div>}
           {chatId && <div className="workspace-content">
             <section className="intake-section" aria-labelledby="intake-heading">
               <div className="section-heading"><div><span className="section-kicker">THE STARTING POINT</span><h3 id="intake-heading">Client request</h3></div><span className="section-meta">Original wording preserved</span></div>
