@@ -932,3 +932,59 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .change-event strong { color: var(--color-ink); font-size: 13px; font-weight: 500; display: block; }
 .change-event time { color: var(--color-muted); font-size: 11px; display: block; margin-top: 2px; }
 .change-event em { font-style: normal; color: var(--color-primary); font-size: 11px; font-weight: 600; margin-left: 6px; }
+
+/* ======================== auth & guest mode ======================== */
+.auth-shell { min-height: 100vh; display: grid; place-items: center; padding: 28px 16px; background: var(--color-surface); }
+.auth-card { width: 100%; max-width: 440px; padding: 28px; border-radius: var(--radius-card); box-shadow: var(--shadow-card); display: grid; gap: 16px; }
+.auth-wordmark { justify-self: start; text-decoration: none; }
+.auth-title { margin: 0; font: 700 22px/1.25 var(--font-display); color: var(--color-ink); letter-spacing: -.02em; }
+.auth-form { display: grid; gap: 14px; }
+.field { display: grid; gap: 5px; }
+.field label { font-size: 13px; font-weight: 600; color: var(--color-ink); }
+.field-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.field-optional { font-weight: 400; color: var(--color-muted); font-size: 12px; }
+.field input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-raised); color: var(--color-text); font-size: 14px; }
+.field input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
+.field input[aria-invalid="true"] { border-color: var(--color-missing); }
+.field-error { color: var(--color-missing); font-size: 12px; line-height: 1.4; }
+.password-hint { font-size: 12px; line-height: 1.4; color: var(--color-muted); }
+.password-hint.tone-weak { color: var(--color-unclear); }
+.password-hint.tone-strong { color: var(--color-confirmed); }
+.auth-submit { width: 100%; min-height: 38px; justify-content: center; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
+.auth-google { width: 100%; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; }
+.auth-divider { display: flex; align-items: center; gap: 10px; color: var(--color-muted); font-size: 12px; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--color-border); }
+.auth-footer { margin: 2px 0 0; text-align: center; font-size: 13px; color: var(--color-muted); }
+.auth-footer a, .auth-link-subtle { color: var(--color-primary); font-weight: 600; text-decoration: none; font-size: 12px; }
+.auth-footer a:hover, .auth-link-subtle:hover { text-decoration: underline; }
+.auth-inline-action { margin-top: 6px; padding: 0; border: 0; background: transparent; color: var(--color-primary); font-size: 12px; font-weight: 600; text-decoration: underline; }
+.auth-status-block { display: grid; gap: 12px; }
+.auth-status-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.auth-cta-link { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.settings-summary { display: grid; gap: 12px; }
+.settings-summary strong { font-size: 13px; color: var(--color-ink); }
+.settings-summary p { margin: 2px 0 0; }
+
+/* Sidebar profile & guest footer */
+.sidebar-profile { position: relative; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--color-border); }
+.profile-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--color-ink); font-size: 13px; font-weight: 600; text-align: left; }
+.profile-trigger:hover { background: var(--color-surface-soft); }
+.profile-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.profile-chevron { flex: none; color: var(--color-muted); transition: transform .15s; }
+.profile-chevron.open { transform: rotate(90deg); }
+.profile-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 10px; box-shadow: var(--shadow-float); padding: 4px; display: grid; gap: 2px; z-index: 20; }
+.profile-menu-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--color-text); font-size: 13px; font-weight: 500; text-decoration: none; text-align: left; }
+.profile-menu-item:hover { background: var(--color-surface-soft); color: var(--color-primary); }
+.guest-footer { margin-top: auto; padding: 10px; border-top: 1px solid var(--color-border); display: grid; gap: 8px; }
+.guest-footer-copy { margin: 0; color: var(--color-muted); font-size: 11.5px; line-height: 1.4; }
+.guest-split-buttons { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill); overflow: hidden; background: var(--color-surface-raised); }
+.guest-split-btn { display: inline-flex; align-items: center; justify-content: center; padding: 5px 10px; font-size: 12px; font-weight: 600; color: var(--color-ink); text-decoration: none; }
+.guest-split-btn:hover { background: var(--color-surface-soft); }
+.guest-split-btn.primary { background: var(--color-primary); color: #fff; border-left: 1px solid var(--color-primary); }
+.guest-split-btn.primary:hover { background: var(--color-primary-hover); }
+
+/* Dashboard dismissible blue guest banner */
+.guest-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; margin: 0 0 14px; border-radius: var(--radius-sm); background: #eaf3ff; border: 1px solid #b9d4f8; color: #16487d; font-size: 13px; line-height: 1.45; }
+.guest-banner a { color: #0f3d6e; font-weight: 600; text-decoration: underline; }
+.guest-banner-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #16487d; }
+.guest-banner-close:hover { background: rgba(22, 72, 125, 0.1); }

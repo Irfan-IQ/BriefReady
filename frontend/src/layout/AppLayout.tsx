@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
-import { FolderKanban, MessageSquare, Mail, Plus, Menu, X } from 'lucide-react'
+import { FolderKanban, MessageSquare, Mail, Plus, Menu, X, ChevronRight, Settings, LogOut } from 'lucide-react'
 import { isMockMode } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import { useApi, useChats, useProjects } from '../lib/hooks'
 
 export function AppLayout() {
   const api = useApi()
+  const { state: authState, logout } = useAuth()
   const { projectId, chatId } = useParams()
   const location = useLocation()
   const { data: projects, reload: reloadProjects } = useProjects()
@@ -14,12 +16,33 @@ export function AppLayout() {
   const [chatTitle, setChatTitle] = useState('')
   const [busy, setBusy] = useState('')
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [lastPath, setLastPath] = useState(location.pathname)
+  const profileRef = useRef<HTMLDivElement | null>(null)
 
   if (location.pathname !== lastPath) {
     setLastPath(location.pathname)
     if (mobileOpen) setMobileOpen(false)
+    if (profileMenuOpen) setProfileMenuOpen(false)
   }
+
+  useEffect(() => {
+    if (!profileMenuOpen) return
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setProfileMenuOpen(false)
+    }
+    function onPointer(event: MouseEvent) {
+      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
+        setProfileMenuOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('mousedown', onPointer)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousedown', onPointer)
+    }
+  }, [profileMenuOpen])
 
   const sortedProjects = useMemo(() => projects ?? [], [projects])
   const sortedChats = useMemo(() => chats ?? [], [chats])
@@ -105,10 +128,50 @@ export function AppLayout() {
           )}
         </nav>
 
-        <div className="sidebar-footer">
-          <Mail size={12} aria-hidden />
-          <span>{isMockMode ? 'Offline sample mode' : 'Connected to API'}</span>
-        </div>
+        {isMockMode ? (
+          <div className="sidebar-footer">
+            <Mail size={12} aria-hidden />
+            <span>Offline sample mode</span>
+          </div>
+        ) : authState.kind === 'user' ? (
+          <div className="sidebar-profile" ref={profileRef}>
+            {profileMenuOpen && (
+              <div className="profile-menu" role="menu" aria-label="Account menu">
+                <Link to="/app/settings" role="menuitem" className="profile-menu-item">
+                  <Settings size={13} aria-hidden />
+                  <span>Settings</span>
+                </Link>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="profile-menu-item"
+                  onClick={() => { setProfileMenuOpen(false); void logout() }}
+                >
+                  <LogOut size={13} aria-hidden />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              className="profile-trigger"
+              aria-haspopup="menu"
+              aria-expanded={profileMenuOpen}
+              onClick={() => setProfileMenuOpen((open) => !open)}
+            >
+              <span className="profile-label">{authState.user.display_name || authState.user.email}</span>
+              <ChevronRight size={14} className={`profile-chevron ${profileMenuOpen ? 'open' : ''}`} aria-hidden />
+            </button>
+          </div>
+        ) : (
+          <div className="guest-footer">
+            <p className="guest-footer-copy">Guest session · Data stays in this browser</p>
+            <div className="guest-split-buttons">
+              <Link to="/login" className="guest-split-btn">Log in</Link>
+              <Link to="/signup" className="guest-split-btn primary">Sign up</Link>
+            </div>
+          </div>
+        )}
       </aside>
 
       <main className="main-content">

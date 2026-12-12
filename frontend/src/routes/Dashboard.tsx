@@ -1,14 +1,34 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, FolderKanban, Mail, Sparkles } from 'lucide-react'
+import { Plus, FolderKanban, Mail, Sparkles, X } from 'lucide-react'
 import { isMockMode } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import { useApi, useProjects } from '../lib/hooks'
+
+const GUEST_BANNER_DISMISSED_KEY = 'briefready:ui:guest_banner_dismissed'
 
 export function Dashboard() {
   const api = useApi()
+  const { state: authState } = useAuth()
   const { data: projects, error, loading, reload } = useProjects()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [guestBannerDismissed, setGuestBannerDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(GUEST_BANNER_DISMISSED_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+
+  function dismissGuestBanner() {
+    setGuestBannerDismissed(true)
+    try {
+      localStorage.setItem(GUEST_BANNER_DISMISSED_KEY, '1')
+    } catch {
+      // Ignore storage quota / privacy errors on banner flag.
+    }
+  }
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -38,6 +58,23 @@ export function Dashboard() {
           <button type="submit" className="primary-button" disabled={busy || !name.trim()}><Plus size={14} /> Create</button>
         </form>
       </section>
+
+      {!isMockMode && authState.kind === 'guest' && !guestBannerDismissed && (
+        <div role="status" className="guest-banner">
+          <span>
+            You&apos;re using BriefReady as a guest. Projects live in this browser until you{' '}
+            <Link to="/signup">create an account</Link>.
+          </span>
+          <button
+            type="button"
+            className="guest-banner-close"
+            aria-label="Dismiss guest notice"
+            onClick={dismissGuestBanner}
+          >
+            <X size={14} aria-hidden />
+          </button>
+        </div>
+      )}
 
       {error && <div role="alert" className="message-banner error-banner">{error}</div>}
 
