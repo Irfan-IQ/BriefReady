@@ -1,20 +1,24 @@
 import { useMemo, useState } from 'react'
-import { Link, NavLink, useParams } from 'react-router-dom'
+import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { BookOpen, ChevronDown, AlertTriangle } from 'lucide-react'
 import { api } from '../lib/api'
-import { useProject, useRun } from '../lib/hooks'
+import { useProject, useRun, useRuns } from '../lib/hooks'
 import type { BriefVersion } from '../types/api'
 import { RequirementReview } from '../components/RequirementReview'
 import { BriefEditor } from '../components/BriefEditor'
 import { QuestionsPanel } from '../components/QuestionsPanel'
 import { ActionPlan } from '../components/ActionPlan'
 import { StackPanel } from '../components/StackPanel'
+import { KnowledgeDrawer } from '../components/KnowledgeDrawer'
 
 type TabKey = 'review' | 'brief' | 'questions' | 'plan' | 'stack' | 'changes'
 
 export function AnalysisWorkspace() {
   const { projectId, chatId, runId, tab } = useParams()
+  const navigate = useNavigate()
   const activeTab = (tab ?? 'review') as TabKey
   const { data: project } = useProject(projectId)
+  const { data: runSummaries } = useRuns(projectId, chatId)
   const { run, versions } = useRun(projectId, chatId, runId)
   const firstVersion = versions.data?.[0]
   const resetKey = run.data ? `${run.data.id}:${firstVersion?.version ?? 0}` : ''
@@ -22,6 +26,9 @@ export function AnalysisWorkspace() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [conflict, setConflict] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [degradedDismissed, setDegradedDismissed] = useState(false)
 
   if (run.data && resetKey !== draftState.key) {
     setDraftState({ key: resetKey, draft: firstVersion?.content ?? run.data.response.brief_markdown, version: firstVersion?.version ?? null })
@@ -33,20 +40,30 @@ export function AnalysisWorkspace() {
 
   async function saveBrief() {
     if (!projectId || !chatId || !runId || !versions.data?.[0]) return
-    setSaving(true); setError(''); setNotice('')
+    setSaving(true); setError(''); setNotice(''); setConflict(false)
     try {
       const created = await api.saveBriefVersion(projectId, chatId, runId, draft, versions.data[0].version)
       versions.reload()
       setDraftState((state) => ({ ...state, version: created.version }))
       setNotice(`Saved brief version ${created.version}.`)
-    } catch (reason) { setError((reason as Error).message); versions.reload() }
-    finally { setSaving(false) }
+    } catch (reason) {
+      const message = (reason as Error).message
+      if (/409|stale|conflict|newer/i.test(message)) setConflict(true)
+      else setError(message)
+      versions.reload()
+    } finally { setSaving(false) }
   }
 
   async function copyBrief() {
     setError('')
     try { await navigator.clipboard.writeText(draft); setNotice('Brief copied to clipboard.') }
     catch { setError('Clipboard unavailable. Select and copy the brief text manually.') }
+  }
+
+  function reloadBrief() {
+    versions.reload()
+    setDraftState({ key: '', draft: '', version: null })
+    setConflict(false)
   }
 
   const summary = useMemo(() => {
@@ -59,10 +76,18 @@ export function AnalysisWorkspace() {
       unclear: requirements.filter((item) => item.status === 'unclear').length,
       missing: requirements.filter((item) => item.status === 'missing').length,
       questions: response.questions.length,
-      blocking: response.questions.filter((q) => q.blocking).length,
+      blocking: response.questions.filter((item) => item.blocking).length,
       tasks: response.tasks.length,
       stack: response.stack_candidates.length,
     }
+  }, [run.data])
+
+  const analysisWarnings = useMemo(() => {
+    if (!run.data) return [] as string[]
+    const unique = new Set<string>()
+    for (const warning of run.data.response.warnings) if (warning) unique.add(warning)
+    for (const item of run.data.response.extractor_results) for (const warning of item.warnings) if (warning) unique.add(warning)
+    return Array.from(unique)
   }, [run.data])
 
   if (!projectId || !chatId || !runId) return null
@@ -76,16 +101,46 @@ export function AnalysisWorkspace() {
     { key: 'changes', label: '06 Changes' },
   ]
 
+  function goToTab(next: TabKey) {
+    navigate(`/app/p/${projectId}/c/${chatId}/r/${runId}/${next}`)
+  }
+
   function onSelectVersion(version: BriefVersion) {
     setDraftState((state) => ({ ...state, draft: version.content, version: version.version }))
   }
 
   return (
-    <div className="content-wrap">
-      <div className="breadcrumb">
-        <Link to={`/app/p/${projectId}`}>{project?.name ?? 'Project'}</Link>
-        <span>/</span>
-        <Link to={`/app/p/${projectId}/c/${chatId}`}>Conversation</Link>
+    <div className="content-wrap workspace-wrap">
+      <div className="workspace-topbar">
+        <div className="breadcrumb">
+          <Link to={`/app/p/${projectId}`}>{project?.name ?? 'Project'}</Link>
+          <span>/</span>
+          <Link to={`/app/p/${projectId}/c/${chatId}`}>Conversation</Link>
+        </div>
+        <div className="workspace-topbar-right">
+          {runSummaries && runSummaries.length > 0 && (
+            <label className="run-selector">
+              <ChevronDown size={14} aria-hidden />
+              <span className="sr-only">Analysis</span>
+              <select
+                value={runId}
+                onChange={(event) => navigate(`/app/p/${projectId}/c/${chatId}/r/${event.target.value}/${activeTab}`)}
+              >
+                {runSummaries.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {new Date(item.created_at).toLocaleDateString()} · {item.input_preview}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {run.data && (
+            <span className={`result-status ${run.data.response.analysis_status === 'degraded' ? 'degraded' : ''}`}>
+              {run.data.response.analysis_status === 'degraded' ? 'Needs review' : 'Complete'}
+            </span>
+          )}
+          <button type="button" className="secondary-button" onClick={() => setDrawerOpen(true)}><BookOpen size={13} /> Project knowledge</button>
+        </div>
       </div>
 
       {run.loading && <p role="status" className="loading-card"><span className="button-spinner" /> Loading analysis…</p>}
@@ -93,22 +148,29 @@ export function AnalysisWorkspace() {
 
       {run.data && (
         <>
-          <header className="workspace-summary">
-            <h2>Analysis</h2>
-            {summary && (
-              <ul className="summary-chips" aria-label="Analysis summary">
-                <li><strong>{summary.total}</strong> requirements</li>
-                <li><span className="status-dot status-dot-confirmed" />{summary.confirmed} Confirmed</li>
-                <li><span className="status-dot status-dot-unclear" />{summary.unclear} Unclear</li>
-                <li><span className="status-dot status-dot-missing" />{summary.missing} Missing</li>
-                <li>{summary.questions} questions ({summary.blocking} blocking)</li>
-                <li>{summary.tasks} tasks</li>
-              </ul>
-            )}
-            <span className={`result-status ${run.data.response.analysis_status === 'degraded' ? 'degraded' : ''}`}>
-              {run.data.response.analysis_status === 'degraded' ? 'Needs review' : 'Complete'}
-            </span>
-          </header>
+          {(run.data.response.analysis_status === 'degraded' || analysisWarnings.length > 0) && (
+            <details open={!degradedDismissed} className="degraded-warning">
+              <summary onClick={(event) => { event.preventDefault(); setDegradedDismissed((value) => !value) }}>
+                <AlertTriangle size={14} aria-hidden />
+                <strong>Review before using this analysis</strong>
+                <span>{run.data.response.analysis_status === 'degraded' ? 'Some pipeline steps were incomplete.' : `${analysisWarnings.length} warning${analysisWarnings.length === 1 ? '' : 's'}.`}</span>
+              </summary>
+              {analysisWarnings.length > 0 && (
+                <ul>{analysisWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+              )}
+            </details>
+          )}
+
+          {summary && (
+            <nav className="summary-chips" aria-label="Analysis summary">
+              <button type="button" onClick={() => goToTab('review')}><strong>{summary.total}</strong> requirements</button>
+              <button type="button" onClick={() => goToTab('review')}><span className="status-dot status-dot-confirmed" />{summary.confirmed} Confirmed</button>
+              <button type="button" onClick={() => goToTab('review')}><span className="status-dot status-dot-unclear" />{summary.unclear} Unclear</button>
+              <button type="button" onClick={() => goToTab('review')}><span className="status-dot status-dot-missing" />{summary.missing} Missing</button>
+              <button type="button" onClick={() => goToTab('questions')}>{summary.questions} questions{summary.blocking > 0 && <em> ({summary.blocking} blocking)</em>}</button>
+              <button type="button" onClick={() => goToTab('plan')}>{summary.tasks} tasks</button>
+            </nav>
+          )}
 
           <nav className="workspace-tabs" role="tablist" aria-label="Analysis sections">
             {tabs.filter((item) => item.show !== false).map((item) => (
@@ -136,10 +198,13 @@ export function AnalysisWorkspace() {
                 versions={versions.data ?? []}
                 selectedVersion={selectedVersion}
                 saving={saving}
+                conflict={conflict}
                 onChange={setDraft}
                 onSave={saveBrief}
                 onSelectVersion={onSelectVersion}
                 onCopy={copyBrief}
+                onReload={reloadBrief}
+                onDismissConflict={() => setConflict(false)}
               />
             )}
             {activeTab === 'questions' && (
@@ -157,6 +222,8 @@ export function AnalysisWorkspace() {
           </div>
         </>
       )}
+
+      <KnowledgeDrawer projectId={projectId} open={drawerOpen} onClose={() => setDrawerOpen(false)} />
     </div>
   )
 }
