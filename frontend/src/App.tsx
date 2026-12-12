@@ -152,6 +152,10 @@ function App() {
 
   const selectedProject = projects.find((item) => item.id === projectId)
   const selectedChat = chats.find((item) => item.id === chatId)
+  const analysisWarnings = run ? Array.from(new Set([
+    ...run.response.warnings,
+    ...run.response.extractor_results.flatMap((item) => item.warnings),
+  ].filter(Boolean))) : []
 
   return (
     <div className="app-shell">
@@ -221,9 +225,7 @@ function App() {
             {loadingRun && <div role="status" className="loading-card"><span className="button-spinner" /> Loading saved analysis…</div>}
             {run && <section className="results-section" aria-label="Analysis results">
               <div className="section-heading"><div><span className="section-kicker">ANALYSIS OUTPUT</span><h3>Review the findings</h3></div><span className={`result-status ${run.response.analysis_status === 'degraded' ? 'degraded' : ''}`}>{run.response.analysis_status === 'degraded' ? 'Needs review' : 'Analysis complete'}</span></div>
-              {run.response.analysis_status === 'degraded' && <p role="status" className="message-banner warning-banner">Analysis is incomplete. Review the warnings before using this brief.</p>}
-              {run.response.warnings.map((warning, index) => <p key={`analysis-${index}`} className="message-banner warning-banner">{warning}</p>)}
-              {run.response.extractor_results.flatMap((item) => item.warnings).map((warning, index) => <p key={index} className="message-banner warning-banner">{warning}</p>)}
+              {(run.response.analysis_status === 'degraded' || analysisWarnings.length > 0) && <div role="status" className="analysis-warning-card"><div><span className="warning-icon" aria-hidden="true">!</span><div><strong>Review before using this analysis</strong><p>{run.response.analysis_status === 'degraded' ? 'Some analysis steps were incomplete.' : 'The analysis completed with notes to review.'}</p></div></div>{analysisWarnings.length > 0 && <ul>{analysisWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
               <RequirementReview analysis={run.response} />
               <div className="result-columns">
                 <BriefEditor content={draft} versions={versions} selectedVersion={selectedVersion} saving={busy === 'brief'} onChange={setDraft} onSave={saveBrief} onSelectVersion={(version) => { setDraft(version.content); setSelectedVersion(version.version) }} onCopy={copyBrief} />
