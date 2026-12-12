@@ -1,0 +1,78 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api } from './api'
+import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, Project, ProjectKnowledge } from '../types/api'
+
+interface AsyncState<T> { data: T | null; error: string; loading: boolean }
+
+function useAsync<T, Args extends unknown[]>(
+  loader: (...args: Args) => Promise<T>,
+  args: Args,
+  enabled = true,
+): AsyncState<T> & { reload: () => void } {
+  const key = JSON.stringify(args)
+  const [state, setState] = useState<{ key: string; data: T | null; error: string }>({ key: '', data: null, error: '' })
+  const [tick, setTick] = useState(0)
+
+  useEffect(() => {
+    if (!enabled) return
+    let active = true
+    loader(...args)
+      .then((value) => { if (active) setState({ key, data: value, error: '' }) })
+      .catch((reason: Error) => { if (active) setState({ key, data: null, error: reason.message }) })
+    return () => { active = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, enabled, tick])
+
+  const loading = enabled && state.key !== key
+  const reload = useCallback(() => setTick((value) => value + 1), [])
+  return { data: state.data, error: state.error, loading, reload }
+}
+
+export function useProjects() {
+  return useAsync<Project[], []>(() => api.listProjects(), [], true)
+}
+
+export function useProject(projectId: string | undefined) {
+  const { data: projects, ...rest } = useProjects()
+  const project = projects?.find((item) => item.id === projectId) ?? null
+  return { data: project, projects: projects ?? [], ...rest }
+}
+
+export function useProjectKnowledge(projectId: string | undefined, refreshKey = 0) {
+  return useAsync<ProjectKnowledge, [string]>(
+    (id) => api.getProjectKnowledge(id),
+    [projectId ?? ''],
+    !!projectId && !!refreshKey.toString(),
+  )
+}
+
+export function useChats(projectId: string | undefined) {
+  return useAsync<Chat[], [string]>(
+    (id) => api.listChats(id),
+    [projectId ?? ''],
+    !!projectId,
+  )
+}
+
+export function useRuns(projectId: string | undefined, chatId: string | undefined) {
+  return useAsync<AnalysisRunSummary[], [string, string]>(
+    (p, c) => api.listAnalyses(p, c),
+    [projectId ?? '', chatId ?? ''],
+    !!projectId && !!chatId,
+  )
+}
+
+export function useRun(projectId: string | undefined, chatId: string | undefined, runId: string | undefined) {
+  const enabled = !!projectId && !!chatId && !!runId
+  const run = useAsync<AnalysisRun, [string, string, string]>(
+    (p, c, r) => api.getAnalysis(p, c, r),
+    [projectId ?? '', chatId ?? '', runId ?? ''],
+    enabled,
+  )
+  const versions = useAsync<BriefVersion[], [string, string, string]>(
+    (p, c, r) => api.listBriefVersions(p, c, r),
+    [projectId ?? '', chatId ?? '', runId ?? ''],
+    enabled,
+  )
+  return { run, versions }
+}
