@@ -1,16 +1,24 @@
 import { useMemo, useState } from 'react'
-import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
-import { FolderKanban, MessageSquare, Mail, Plus } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
+import { FolderKanban, MessageSquare, Mail, Plus, Menu, X } from 'lucide-react'
 import { api, isMockMode } from '../lib/api'
 import { useChats, useProjects } from '../lib/hooks'
 
 export function AppLayout() {
   const { projectId, chatId } = useParams()
+  const location = useLocation()
   const { data: projects, reload: reloadProjects } = useProjects()
   const { data: chats, reload: reloadChats } = useChats(projectId)
   const [projectName, setProjectName] = useState('')
   const [chatTitle, setChatTitle] = useState('')
   const [busy, setBusy] = useState('')
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [lastPath, setLastPath] = useState(location.pathname)
+
+  if (location.pathname !== lastPath) {
+    setLastPath(location.pathname)
+    if (mobileOpen) setMobileOpen(false)
+  }
 
   const sortedProjects = useMemo(() => projects ?? [], [projects])
   const sortedChats = useMemo(() => chats ?? [], [chats])
@@ -32,7 +40,17 @@ export function AppLayout() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${mobileOpen ? 'sidebar-open' : ''}`}>
+      <button
+        type="button"
+        className="mobile-menu-button"
+        aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
+        aria-expanded={mobileOpen}
+        onClick={() => setMobileOpen((value) => !value)}
+      >{mobileOpen ? <X size={16} /> : <Menu size={16} />}</button>
+
+      <div className={`sidebar-scrim ${mobileOpen ? 'open' : ''}`} onClick={() => setMobileOpen(false)} aria-hidden={!mobileOpen} />
+
       <aside className="sidebar" aria-label="Workspace navigation">
         <div className="brand-block">
           <Link to="/" className="wordmark"><span>Brief</span><strong>Ready</strong></Link>

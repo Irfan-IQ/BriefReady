@@ -10,6 +10,7 @@ import { QuestionsPanel } from '../components/QuestionsPanel'
 import { ActionPlan } from '../components/ActionPlan'
 import { StackPanel } from '../components/StackPanel'
 import { KnowledgeDrawer } from '../components/KnowledgeDrawer'
+import { ChangesTab } from '../components/ChangesTab'
 
 type TabKey = 'review' | 'brief' | 'questions' | 'plan' | 'stack' | 'changes'
 
@@ -173,12 +174,21 @@ export function AnalysisWorkspace() {
           )}
 
           <nav className="workspace-tabs" role="tablist" aria-label="Analysis sections">
-            {tabs.filter((item) => item.show !== false).map((item) => (
+            {tabs.filter((item) => item.show !== false).map((item, index, array) => (
               <NavLink
                 key={item.key}
                 to={`/app/p/${projectId}/c/${chatId}/r/${runId}/${item.key}`}
                 role="tab"
                 aria-selected={activeTab === item.key}
+                tabIndex={activeTab === item.key ? 0 : -1}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                    event.preventDefault()
+                    const direction = event.key === 'ArrowRight' ? 1 : -1
+                    const next = array[(index + direction + array.length) % array.length]
+                    goToTab(next.key)
+                  }
+                }}
                 className={({ isActive }) => `workspace-tab ${isActive ? 'active' : ''}`}
               >
                 {item.label}
@@ -217,7 +227,14 @@ export function AnalysisWorkspace() {
               <StackPanel projectId={projectId} chatId={chatId} runId={runId} candidates={run.data.response.stack_candidates} />
             )}
             {activeTab === 'changes' && (
-              <div className="empty-card"><h3>Change tracking</h3><p>Version compare and run compare are coming in phase 6.</p></div>
+              <ChangesTab
+                projectId={projectId}
+                chatId={chatId}
+                runId={runId}
+                currentRun={run.data}
+                runSummaries={runSummaries ?? []}
+                versions={versions.data ?? []}
+              />
             )}
           </div>
         </>
