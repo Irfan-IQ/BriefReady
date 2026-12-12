@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { Check, Copy, Mail, Pencil, Sparkles } from 'lucide-react'
 import { api } from '../lib/api'
 import { clarificationPresets, type ClarificationPreset } from '../lib/clarificationPresets'
 import type { ClarificationQuestion } from '../types/api'
@@ -11,45 +13,71 @@ interface Props {
   questions: ClarificationQuestion[]
 }
 
+const criterionLabels: Record<string, string> = {
+  business_impact: 'Business impact',
+  dependency_blocking: 'Dependency',
+  urgency: 'Urgency',
+  scope_ambiguity: 'Scope ambiguity',
+  rework_risk: 'Rework risk',
+}
+
+const presetLabels: Record<ClarificationPreset, string> = {
+  balanced: 'Balanced',
+  impact: 'Business impact',
+  urgency: 'Urgency',
+}
+
+const ambiguityLabel: Record<ClarificationQuestion['ambiguity'], string> = {
+  missing: 'Not specified',
+  unclear: 'Unclear detail',
+  conflict: 'Conflicting detail',
+}
+
 export function QuestionsPanel({ projectId, chatId, runId, questions }: Props) {
   const [preset, setPreset] = useState<ClarificationPreset>('balanced')
   const [ranking, setRanking] = useState<ClarificationRankingResult | null>(null)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(questions.map((question) => question.id)))
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(questions.map((item) => item.id)))
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState<'rank' | 'message' | ''>(questions.length ? 'rank' : '')
+  const [messageEditable, setMessageEditable] = useState(false)
+  const [busy, setBusy] = useState<'rank' | 'message' | 'copy' | ''>(questions.length ? 'rank' : '')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const requestSequence = useRef(0)
+  const sequence = useRef(0)
+  const location = useLocation()
+  const focusId = (location.state as { focusQuestionId?: string } | null)?.focusQuestionId ?? null
+  const [lastFocusId, setLastFocusId] = useState<string | null>(null)
+  const rowRefs = useRef<Record<string, HTMLLIElement | null>>({})
+
+  if (focusId && focusId !== lastFocusId) {
+    setLastFocusId(focusId)
+    setExpandedId(focusId)
+  }
+
+  useEffect(() => {
+    if (!lastFocusId) return
+    const node = rowRefs.current[lastFocusId]
+    if (node) node.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [lastFocusId])
 
   useEffect(() => {
     if (questions.length === 0) return
-    const sequence = ++requestSequence.current
+    const current = ++sequence.current
     api.rerankClarifications(projectId, chatId, runId, clarificationPresets.balanced)
-      .then((result) => { if (requestSequence.current === sequence) setRanking(result) })
-      .catch((reason: Error) => { if (requestSequence.current === sequence) setError(`Ranking unavailable: ${reason.message}`) })
-      .finally(() => { if (requestSequence.current === sequence) setBusy('') })
-    return () => { requestSequence.current += 1 }
+      .then((result) => { if (sequence.current === current) { setRanking(result); setBusy('') } })
+      .catch((reason: Error) => { if (sequence.current === current) { setError(`Ranking unavailable: ${reason.message}`); setBusy('') } })
+    return () => { sequence.current += 1 }
   }, [projectId, chatId, runId, questions])
 
   async function changePreset(next: ClarificationPreset) {
     setPreset(next); setBusy('rank'); setError(''); setNotice(''); setMessage(''); setRanking(null)
-    const sequence = ++requestSequence.current
+    const current = ++sequence.current
     try {
       const result = await api.rerankClarifications(projectId, chatId, runId, clarificationPresets[next])
-      if (requestSequence.current === sequence) setRanking(result)
+      if (sequence.current === current) setRanking(result)
     } catch (reason) {
-      if (requestSequence.current === sequence) setError(`Ranking unavailable: ${(reason as Error).message}`)
-    } finally { if (requestSequence.current === sequence) setBusy('') }
-  }
-
-  function toggleQuestion(id: string) {
-    setSelectedIds((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-    setMessage(''); setNotice('')
+      if (sequence.current === current) setError(`Ranking unavailable: ${(reason as Error).message}`)
+    } finally { if (sequence.current === current) setBusy('') }
   }
 
   const rankedById = new Map(ranking?.ranked.map((item) => [item.question_id, item]) ?? [])
@@ -59,59 +87,176 @@ export function QuestionsPanel({ projectId, chatId, runId, questions }: Props) {
     return (aRank ?? a.priority) - (bRank ?? b.priority) || Number(b.blocking) - Number(a.blocking)
   })
 
-  async function createMessage() {
-    const selected = ordered.filter((question) => selectedIds.has(question.id))
+  function toggle(id: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+    setMessage(''); setNotice('')
+  }
+
+  function selectAllBlocking() {
+    const blocking = ordered.filter((item) => item.blocking).map((item) => item.id)
+    setSelectedIds(new Set(blocking))
+    setMessage(''); setNotice('')
+  }
+
+  async function buildMessage() {
+    const selected = ordered.filter((item) => selectedIds.has(item.id))
     if (selected.length === 0) return
     setBusy('message'); setError(''); setNotice('')
-    try { setMessage(await api.buildClarificationMessage(selected)) }
+    try { setMessage(await api.buildClarificationMessage(selected)); setMessageEditable(false) }
     catch (reason) { setError(`Could not prepare the message: ${(reason as Error).message}`) }
     finally { setBusy('') }
   }
 
   async function copyMessage() {
+    setBusy('copy'); setError('')
     try { await navigator.clipboard.writeText(message); setNotice('Clarification message copied.') }
     catch { setError('Clipboard unavailable. Select and copy the message manually.') }
+    finally { setBusy('') }
   }
 
-  return (
-    <section className="questions-panel" aria-label="Clarification questions">
-      {questions.length === 0 ? <div className="questions-empty"><strong>No clarification questions</strong><p>This analysis found no open decisions to ask the client about.</p></div> : <>
-        <div className="ranking-controls">
-          <span className="ranking-label">Ranked by TOPSIS</span>
-          <div className="preset-buttons" role="group" aria-label="Ranking focus">{(['balanced', 'impact', 'urgency'] as ClarificationPreset[]).map((name) => <button key={name} type="button" onClick={() => void changePreset(name)} aria-pressed={preset === name} disabled={busy !== ''}>{name === 'balanced' ? 'Balanced' : name === 'impact' ? 'Impact' : 'Urgency'}</button>)}</div>
+  if (questions.length === 0) {
+    return (
+      <section className="questions-panel" aria-label="Clarifying questions">
+        <div className="questions-success">
+          <Check size={28} aria-hidden />
+          <h4>Nothing to ask. You can start.</h4>
+          <p>Every requirement in this analysis is Confirmed. Jump into the Brief tab to review it.</p>
         </div>
-        {busy === 'rank' && <p role="status" className="ranking-state"><span className="button-spinner" /> Updating ranking…</p>}
-        {error && <p role="alert" className="message-banner error-banner">{error}</p>}
-        {ranking?.warnings.map((warning, index) => <p key={index} className="ranking-note">{warning}</p>)}
+      </section>
+    )
+  }
 
-        <ol className="question-list">{ordered.map((question, index) => {
-          const ranked: RankedClarification | undefined = rankedById.get(question.id)
-          return <li key={question.id} className="question-row">
-            <label className="question-row-main">
-              <input type="checkbox" checked={selectedIds.has(question.id)} onChange={() => toggleQuestion(question.id)} disabled={busy === 'message'} />
-              <span className="question-rank-num">{ranked?.rank ?? index + 1}.</span>
-              <div className="question-row-body">
-                <div className="question-row-top">
-                  <span className="question-text">{question.question}</span>
-                  {ranked && <span className="score-pill" title="TOPSIS score">{ranked.score.toFixed(2)}</span>}
-                </div>
+  const blockingCount = ordered.filter((item) => item.blocking).length
+
+  return (
+    <section className="questions-panel" aria-label="Clarifying questions">
+      <div className="ranking-controls">
+        <div className="ranking-focus">
+          <Sparkles size={13} aria-hidden className="ranking-icon" />
+          <span className="ranking-label">Focus</span>
+          <div className="segmented" role="radiogroup" aria-label="Ranking focus">
+            {(Object.keys(clarificationPresets) as ClarificationPreset[]).map((name) => (
+              <button
+                key={name}
+                type="button"
+                role="radio"
+                aria-checked={preset === name}
+                disabled={busy === 'rank'}
+                className={preset === name ? 'active' : ''}
+                onClick={() => void changePreset(name)}
+              >{presetLabels[name]}</button>
+            ))}
+          </div>
+        </div>
+        <button type="button" className="ghost-button" onClick={selectAllBlocking} disabled={blockingCount === 0}>
+          Select all blocking ({blockingCount})
+        </button>
+      </div>
+
+      {busy === 'rank' && <p role="status" className="ranking-state"><span className="button-spinner" /> Updating ranking…</p>}
+      {error && <p role="alert" className="message-banner error-banner">{error}</p>}
+      {ranking?.warnings.map((warning, index) => <p key={index} className="ranking-note">{warning}</p>)}
+
+      <ol className="question-rank-list">{ordered.map((question, index) => {
+        const ranked: RankedClarification | undefined = rankedById.get(question.id)
+        const rank = ranked?.rank ?? index + 1
+        const priority = ranked?.priority_category ?? (question.priority === 1 ? 'high' : question.priority === 2 ? 'medium' : 'low')
+        const selected = selectedIds.has(question.id)
+        const expanded = expandedId === question.id
+        return (
+          <li
+            key={question.id}
+            ref={(node) => { rowRefs.current[question.id] = node }}
+            className={`question-item priority-${priority} ${expanded ? 'expanded' : ''}`}
+            style={{ order: rank }}
+          >
+            <div className="question-row">
+              <label className="question-check">
+                <input type="checkbox" checked={selected} onChange={() => toggle(question.id)} aria-label={`Select: ${question.question}`} />
+              </label>
+              <span className="question-rank">{String(rank).padStart(2, '0')}</span>
+              <button
+                type="button"
+                className="question-main"
+                onClick={() => setExpandedId(expanded ? null : question.id)}
+                aria-expanded={expanded}
+              >
+                <span className="question-text">{question.question}</span>
+                <span className="question-meta">
+                  <span className={`priority-pill priority-${priority}`}>{priority === 'high' ? 'High' : priority === 'medium' ? 'Medium' : 'Lower'}</span>
+                  {question.blocking && <span className="blocking-badge">Blocks implementation</span>}
+                  {ranked && <span className="score-pill">{ranked.score.toFixed(2)}</span>}
+                </span>
+              </button>
+            </div>
+            {expanded && (
+              <div className="question-detail">
                 <p className="question-reason">{question.reason}</p>
                 <div className="question-tags">
-                  <span>{question.ambiguity === 'missing' ? 'Not specified' : question.ambiguity === 'conflict' ? 'Conflicting' : 'Unclear'}</span>
-                  {question.blocking && <span className="blocking-tag">Blocks implementation</span>}
+                  <span>{ambiguityLabel[question.ambiguity]}</span>
                 </div>
-                {question.suggested_format && <p className="suggested-format">Suggested reply: {question.suggested_format}</p>}
+                {ranked && (
+                  <div className="criterion-bars" aria-label="Criterion scores">
+                    {Object.entries(ranked.criterion_scores).map(([key, value]) => (
+                      <div key={key} className="criterion-bar">
+                        <span>{criterionLabels[key] ?? key}</span>
+                        <div className="criterion-track"><div className="criterion-fill" style={{ width: `${Math.round(value * 100)}%` }} /></div>
+                        <small>{Math.round(value * 100)}</small>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {ranked?.explanation && <p className="ranking-explanation">{ranked.explanation}</p>}
+                {question.suggested_format && (
+                  <p className="suggested-format"><strong>Suggested reply:</strong> {question.suggested_format}</p>
+                )}
               </div>
-            </label>
+            )}
           </li>
-        })}</ol>
+        )
+      })}</ol>
 
-        <div className="message-composer">
-          <span>{selectedIds.size} selected</span>
-          <button type="button" className="primary-button" onClick={() => void createMessage()} disabled={selectedIds.size === 0 || busy !== ''}>{busy === 'message' ? 'Preparing…' : 'Create message'}</button>
+      <div className="questions-action-bar">
+        <div className="questions-action-count">
+          <strong>{selectedIds.size}</strong> selected
         </div>
-        {message && <div className="message-preview"><div><strong>Copy-ready message</strong><button type="button" className="secondary-button" onClick={() => void copyMessage()}>Copy</button></div><textarea aria-label="Clarification message" value={message} readOnly />{notice && <p role="status">{notice}</p>}</div>}
-      </>}
+        <div className="questions-action-right">
+          <button type="button" className="primary-button" onClick={() => void buildMessage()} disabled={selectedIds.size === 0 || busy !== ''}>
+            {busy === 'message' ? 'Preparing…' : 'Preview client message'}
+          </button>
+        </div>
+      </div>
+
+      {message && (
+        <div className="message-preview" role="region" aria-label="Clarification message">
+          <div className="message-preview-head">
+            <strong>Copy-ready message</strong>
+            <div className="message-preview-actions">
+              <button type="button" className="secondary-button" onClick={() => setMessageEditable((value) => !value)}>
+                <Pencil size={13} /> {messageEditable ? 'Done editing' : 'Edit'}
+              </button>
+              <button type="button" className="secondary-button" onClick={() => void copyMessage()}>
+                <Copy size={13} /> Copy
+              </button>
+              <button type="button" className="secondary-button" disabled title="Create Gmail draft — connect Gmail inside the chat intake">
+                <Mail size={13} /> Create Gmail draft
+              </button>
+            </div>
+          </div>
+          <textarea
+            aria-label="Clarification message"
+            value={message}
+            readOnly={!messageEditable}
+            onChange={(event) => setMessage(event.target.value)}
+          />
+          <p className="message-preview-note">Drafts are created in Gmail. You review and send — BriefReady never sends email.</p>
+          {notice && <p className="message-preview-ok">{notice}</p>}
+        </div>
+      )}
     </section>
   )
 }
