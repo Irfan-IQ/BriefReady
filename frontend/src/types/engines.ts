@@ -4,7 +4,8 @@ export interface ClarificationWeights {
   business_impact: number
   dependency_blocking: number
   urgency: number
-  scope_risk: number
+  scope_ambiguity: number
+  rework_risk: number
 }
 
 export interface ClarificationRankingInput {
@@ -15,13 +16,16 @@ export interface ClarificationRankingInput {
 
 export interface RankedClarification {
   question_id: string
+  question: string
   rank: number
   score: number
   criterion_scores: Record<string, number>
+  weights: Record<string, number>
+  priority_category: 'high' | 'medium' | 'low'
   explanation: string
 }
 
-export interface ClarificationRankingResult { ranked: RankedClarification[] }
+export interface ClarificationRankingResult { ranked: RankedClarification[]; warnings: string[] }
 
 export interface ActionBriefInput {
   requirements: ExtractedRequirement[]

@@ -4,7 +4,7 @@ This plan uses the existing React frontend, the backend contracts in `FRONTEND_H
 
 1. **Workspace foundation — complete.** Branded responsive shell, project and conversation navigation, request intake, saved run selection, and loading, empty, success, and error states. Mock mode uses the current full-pipeline fixture.
 2. **Evidence and brief review — complete.** Requirement review highlights validated source spans, separates confirmed/unclear/missing findings, groups analysis warnings, and provides a preview, editor, and immutable brief version history.
-3. **Clarification prioritisation.** Show questions in priority order with TOPSIS scores and reasons, allow selection and reranking, and create a copy-ready client message.
+3. **Clarification prioritisation — complete.** Show saved questions in TOPSIS order with relative scores and reasons, offer three ranking focuses, support question selection, and create a copy-ready client message.
 4. **Delivery intelligence.** Add action-plan dependencies and blocked tasks, plus software stack comparison and reranking. Keep non-software empty states intentional.
 5. **Shared context and Gmail.** Add project knowledge/context, optional Gmail connect and selected import, reply preview and draft creation, then complete responsive and accessibility review.
 

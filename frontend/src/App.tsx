@@ -229,7 +229,7 @@ function App() {
               <RequirementReview analysis={run.response} />
               <div className="result-columns">
                 <BriefEditor content={draft} versions={versions} selectedVersion={selectedVersion} saving={busy === 'brief'} onChange={setDraft} onSave={saveBrief} onSelectVersion={(version) => { setDraft(version.content); setSelectedVersion(version.version) }} onCopy={copyBrief} />
-                <QuestionsPanel questions={run.response.questions} />
+                <QuestionsPanel key={run.id} projectId={projectId!} chatId={run.chat_id} runId={run.id} questions={run.response.questions} />
               </div>
             </section>}
           </div>}

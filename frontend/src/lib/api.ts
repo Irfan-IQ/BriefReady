@@ -1,4 +1,5 @@
-import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, Project } from '../types/api'
+import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, ClarificationQuestion, Project } from '../types/api'
+import type { ClarificationRankingResult, ClarificationWeights } from '../types/engines'
 import { mockApi } from './mockApi'
 
 export interface BriefReadyApi {
@@ -11,6 +12,8 @@ export interface BriefReadyApi {
   getAnalysis(projectId: string, chatId: string, runId: string): Promise<AnalysisRun>
   listBriefVersions(projectId: string, chatId: string, runId: string): Promise<BriefVersion[]>
   saveBriefVersion(projectId: string, chatId: string, runId: string, content: string, baseVersion: number): Promise<BriefVersion>
+  rerankClarifications(projectId: string, chatId: string, runId: string, weights: ClarificationWeights): Promise<ClarificationRankingResult>
+  buildClarificationMessage(questions: ClarificationQuestion[]): Promise<string>
 }
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
@@ -20,6 +23,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(`${baseUrl}${path}`, {
       ...init,
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...init?.headers },
     })
   } catch {
@@ -44,6 +48,8 @@ const httpApi: BriefReadyApi = {
   getAnalysis: (projectId, chatId, runId) => request(`${path(projectId, chatId)}/analyses/${runId}`),
   listBriefVersions: (projectId, chatId, runId) => request(`${path(projectId, chatId)}/analyses/${runId}/brief-versions`),
   saveBriefVersion: (projectId, chatId, runId, content, baseVersion) => request(`${path(projectId, chatId)}/analyses/${runId}/brief-versions`, { method: 'POST', body: JSON.stringify({ content, base_version: baseVersion }) }),
+  rerankClarifications: (projectId, chatId, runId, weights) => request(`${path(projectId, chatId)}/analyses/${runId}/clarifications/rank`, { method: 'POST', body: JSON.stringify({ weights }) }),
+  buildClarificationMessage: async (questions) => (await request<{ message: string }>('/api/v1/clarifications/message', { method: 'POST', body: JSON.stringify({ questions }) })).message,
 }
 
 export const isMockMode = import.meta.env.VITE_USE_MOCK_API !== 'false'

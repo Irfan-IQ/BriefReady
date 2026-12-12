@@ -1,5 +1,8 @@
 import fixture from '../../../shared/fixtures/analysis-full-pipeline.json'
+import sampleRankings from '../../../shared/fixtures/clarifications-sample-presets.json'
 import type { AnalysisResponse, AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, Project } from '../types/api'
+import type { ClarificationRankingResult } from '../types/engines'
+import { clarificationPresets } from './clarificationPresets'
 import type { BriefReadyApi } from './api'
 
 interface MockStore {
@@ -101,5 +104,24 @@ export const mockApi: BriefReadyApi = {
     store.versions.push(version)
     save(store)
     return version
+  },
+  async rerankClarifications(projectId, chatId, runId, weights) {
+    const run = await this.getAnalysis(projectId, chatId, runId)
+    if (run.response.input.text !== fixture.input.text) return { ranked: [], warnings: ['No sample ranking exists for this request.'] }
+    const preset = (Object.keys(clarificationPresets) as (keyof typeof clarificationPresets)[]).find((name) =>
+      Object.entries(clarificationPresets[name]).every(([criterion, value]) => weights[criterion as keyof typeof weights] === value),
+    )
+    if (!preset) throw new Error('Offline sample mode supports the three shown ranking presets only.')
+    return sampleRankings[preset] as ClarificationRankingResult
+  },
+  async buildClarificationMessage(questions) {
+    if (questions.length === 0) return 'No clarification questions. The brief covers everything that was asked.'
+    const lines = ['Hi,', '', 'To finalise the brief we need a few clarifications. Where possible, please reply in the suggested format next to each question.', '']
+    questions.forEach((question, index) => {
+      lines.push(`${index + 1}. ${question.question}${question.blocking ? ' (blocks implementation)' : ''}`)
+      if (question.reason) lines.push(`   Why we ask: ${question.reason}`)
+      if (question.suggested_format) lines.push(`   Suggested format: ${question.suggested_format}`)
+    })
+    return [...lines, '', 'Thanks.'].join('\n') + '\n'
   },
 }

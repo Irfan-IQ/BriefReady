@@ -9,9 +9,19 @@ globalThis.localStorage = {
 }
 
 const fixture = JSON.parse(readFileSync('../shared/fixtures/analysis-full-pipeline.json', 'utf8').replace(/^\uFEFF/, ''))
+const sampleRankings = JSON.parse(readFileSync('../shared/fixtures/clarifications-sample-presets.json', 'utf8'))
+const presetSource = readFileSync('src/lib/clarificationPresets.ts', 'utf8')
+const presetModule = ts.transpileModule(presetSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+const { clarificationPresets } = await import(`data:text/javascript;base64,${Buffer.from(presetModule).toString('base64')}`)
 const source = readFileSync('src/lib/mockApi.ts', 'utf8').replace(
   "import fixture from '../../../shared/fixtures/analysis-full-pipeline.json'",
   `const fixture = ${JSON.stringify(fixture)}`,
+).replace(
+  "import sampleRankings from '../../../shared/fixtures/clarifications-sample-presets.json'",
+  `const sampleRankings = ${JSON.stringify(sampleRankings)}`,
+).replace(
+  "import { clarificationPresets } from './clarificationPresets'",
+  `const clarificationPresets = ${JSON.stringify(clarificationPresets)}`,
 )
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
@@ -37,4 +47,10 @@ assert.equal(updated.version, 2)
 assert.deepEqual((await mockApi.listBriefVersions(project.id, chat.id, run.id)).map((item) => item.version), [2, 1])
 await assert.rejects(() => mockApi.saveBriefVersion(project.id, chat.id, run.id, 'Stale overwrite', 1), /newer version/)
 assert.equal((await mockApi.listBriefVersions(project.id, chat.id, run.id)).length, 2)
-console.log('Mock frontend workflow passed: project → chat → analysis → brief versions')
+const ranked = await mockApi.rerankClarifications(project.id, chat.id, run.id, clarificationPresets.balanced)
+assert.deepEqual(new Set(ranked.ranked.map((item) => item.question_id)), new Set(run.response.questions.map((item) => item.id)))
+const selected = ranked.ranked.slice(0, 2).map((item) => run.response.questions.find((question) => question.id === item.question_id))
+const message = await mockApi.buildClarificationMessage(selected)
+assert.ok(message.indexOf(selected[0].question) < message.indexOf(selected[1].question))
+assert.match(message, /Suggested format:/)
+console.log('Mock frontend workflow passed: project → chat → analysis → brief versions → clarification ranking and message')
