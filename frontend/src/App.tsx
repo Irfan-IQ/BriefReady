@@ -216,28 +216,23 @@ function App() {
             <GmailPanel key={`gmail-${projectId}-${chatId}-${runId}`} projectId={projectId} chatId={chatId} runId={runId} projectType={projectType} onImported={handleGmailImport} />
           </div>}
           {chatId && <div className="workspace-content">
-            <section className="intake-section" aria-labelledby="intake-heading">
-              <div className="section-heading"><div><span className="section-kicker">THE STARTING POINT</span><h3 id="intake-heading">Client request</h3></div><span className="section-meta">Original wording preserved</span></div>
-              <form onSubmit={submitAnalysis} className="intake-card">
-                <label htmlFor="client-request">Paste the client’s request</label>
-                <p className="field-help">Add the message as received. BriefReady traces findings back to this text.</p>
-                <textarea id="client-request" value={requestText} onChange={(event) => setRequestText(event.target.value)} placeholder="Paste a client email, meeting note, or project request here..." />
-                <div className="intake-actions">
-                  <label className="project-type-field">Project type <select value={projectType} onChange={(event) => setProjectType(event.target.value as ClientInput['project_type'])}><option value="software">Software</option><option value="other">Other</option><option value="unknown">Unknown</option></select></label>
-                  <button type="submit" className="primary-button" disabled={!!busy || !requestText.trim()}>{busy === 'analysis' ? <><span className="button-spinner" /> Analysing request…</> : 'Analyse and save'}</button>
-                </div>
-                {isMockMode && <p className="sample-note">Sample mode: the prefilled request has a full example analysis. New text stays free of invented findings.</p>}
-              </form>
-            </section>
+            <form onSubmit={submitAnalysis} className="intake-card">
+              <textarea id="client-request" value={requestText} onChange={(event) => setRequestText(event.target.value)} placeholder="Paste a client email, meeting note, or project request…" />
+              <div className="intake-actions">
+                <label className="project-type-field"><select value={projectType} onChange={(event) => setProjectType(event.target.value as ClientInput['project_type'])}><option value="software">Software</option><option value="other">Other</option><option value="unknown">Unknown</option></select></label>
+                <button type="submit" className="primary-button" disabled={!!busy || !requestText.trim()}>{busy === 'analysis' ? <><span className="button-spinner" /> Analysing…</> : 'Analyse'}</button>
+              </div>
+              {isMockMode && <p className="sample-note">Sample mode — the prefilled request shows a full example analysis.</p>}
+            </form>
 
             <section className="history-section" aria-labelledby="history-heading">
-              <div className="section-heading"><div><span className="section-kicker">YOUR WORK</span><h3 id="history-heading">Saved analyses</h3></div><span className="section-meta">{runs.length} {runs.length === 1 ? 'analysis' : 'analyses'}</span></div>
-              {runs.length === 0 ? <div className="history-empty">Your first analysis will appear here.</div> : <div className="run-list">{runs.map((item) => <button key={item.id} type="button" onClick={() => selectRun(item.id)} aria-pressed={runId === item.id} className={`run-card ${runId === item.id ? 'selected' : ''}`}><span className="run-card-icon">◈</span><span className="run-card-copy"><strong>{item.input_preview}</strong><small>{runId === item.id ? 'Currently viewing' : 'Open analysis'}</small></span><span className="run-card-chevron">›</span></button>)}</div>}
+              <div className="section-heading"><h3 id="history-heading">Analyses</h3><span className="section-meta">{runs.length} {runs.length === 1 ? 'run' : 'runs'}</span></div>
+              {runs.length === 0 ? <div className="history-empty">No analyses yet.</div> : <div className="run-list">{runs.map((item) => <button key={item.id} type="button" onClick={() => selectRun(item.id)} aria-pressed={runId === item.id} className={`run-card ${runId === item.id ? 'selected' : ''}`}><span className="run-card-copy"><strong>{item.input_preview}</strong><small>{runId === item.id ? 'Open' : 'View'}</small></span><span className="run-card-chevron">›</span></button>)}</div>}
             </section>
 
-            {loadingRun && <div role="status" className="loading-card"><span className="button-spinner" /> Loading saved analysis…</div>}
+            {loadingRun && <div role="status" className="loading-card"><span className="button-spinner" /> Loading analysis…</div>}
             {run && <section className="results-section" aria-label="Analysis results">
-              <div className="section-heading"><div><span className="section-kicker">ANALYSIS OUTPUT</span><h3>Review the findings</h3></div><span className={`result-status ${run.response.analysis_status === 'degraded' ? 'degraded' : ''}`}>{run.response.analysis_status === 'degraded' ? 'Needs review' : 'Analysis complete'}</span></div>
+              <div className="section-heading"><h3>Findings</h3><span className={`result-status ${run.response.analysis_status === 'degraded' ? 'degraded' : ''}`}>{run.response.analysis_status === 'degraded' ? 'Needs review' : 'Complete'}</span></div>
               {(run.response.analysis_status === 'degraded' || analysisWarnings.length > 0) && <div role="status" className="analysis-warning-card"><div><span className="warning-icon" aria-hidden="true">!</span><div><strong>Review before using this analysis</strong><p>{run.response.analysis_status === 'degraded' ? 'Some analysis steps were incomplete.' : 'The analysis completed with notes to review.'}</p></div></div>{analysisWarnings.length > 0 && <ul>{analysisWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
               <RequirementReview analysis={run.response} />
               <div className="result-columns">
