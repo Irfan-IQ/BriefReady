@@ -3,7 +3,14 @@
 from fastapi import HTTPException
 
 from app.analysis.gemini_provider import GeminiProvider, LiveGeminiProvider, MockGeminiProvider
+from app.auth import current_user_optional, current_user_required
 from app.config import get_settings
+
+__all__ = [
+    "current_user_optional",
+    "current_user_required",
+    "get_analysis_provider",
+]
 
 
 def get_analysis_provider() -> GeminiProvider:

@@ -21,6 +21,7 @@ from app.engines.contracts import (
     TechnologyRecommendationInput, TechnologyRecommendationResult,
 )
 from app.engines.technology import rank_candidates
+from app.routes.auth import router as auth_router
 from app.routes.platform import router as platform_router
 from app.integrations.gmail.router import router as gmail_router
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
@@ -36,6 +37,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
+app.include_router(auth_router)
 app.include_router(platform_router)
 app.include_router(gmail_router)
 
@@ -56,7 +58,16 @@ async def validation_error(_: Request, exc: RequestValidationError) -> JSONRespo
 
 @app.exception_handler(HTTPException)
 async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
-    codes = {404: "not_found", 409: "conflict", 422: "validation_error", 503: "service_unavailable"}
+    codes = {
+        400: "bad_request",
+        401: "unauthorized",
+        403: "forbidden",
+        404: "not_found",
+        409: "conflict",
+        422: "validation_error",
+        429: "rate_limited",
+        503: "service_unavailable",
+    }
     detail = exc.detail
     if isinstance(detail, dict) and {"code", "message"}.issubset(detail):
         return JSONResponse(status_code=exc.status_code, content={"error": detail})
