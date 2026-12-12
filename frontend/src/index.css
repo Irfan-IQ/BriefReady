@@ -988,3 +988,5 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .guest-banner a { color: #0f3d6e; font-weight: 600; text-decoration: underline; }
 .guest-banner-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #16487d; }
 .guest-banner-close:hover { background: rgba(22, 72, 125, 0.1); }
+.migration-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 24px; background: var(--color-unclear-bg); border-bottom: 1px solid #edd6a3; color: var(--color-unclear); font-size: 13px; line-height: 1.45; }
+.migration-banner .guest-banner-close { color: var(--color-unclear); }

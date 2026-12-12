@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiHttpError } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
 
 export function LoginPage() {
   const { login, loginWithGoogle, resendVerification } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const returnTo = (location.state as { from?: string } | null)?.from || '/app'
   const [searchParams] = useSearchParams()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -35,7 +37,7 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       await login(email.trim(), password)
-      navigate('/app')
+      navigate(returnTo.startsWith('/app') ? returnTo : '/app', { replace: true })
     } catch (err) {
       if (err instanceof ApiHttpError && err.status === 403) {
         setNeedsVerify(true)

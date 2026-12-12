@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useEffect } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Dashboard } from './routes/Dashboard'
 import { ProjectOverview } from './routes/ProjectOverview'
 import { Conversation } from './routes/Conversation'
@@ -11,6 +11,8 @@ import { ForgotPasswordPage } from './routes/auth/ForgotPasswordPage'
 import { ResetPasswordPage } from './routes/auth/ResetPasswordPage'
 import { SettingsPage } from './routes/auth/SettingsPage'
 import { AppLayout } from './layout/AppLayout'
+import { useGuestMigration } from './lib/auth'
+import { remapPathnameWithMigration } from './lib/guestStore'
 
 const HomePage = lazy(() => import('./routes/HomePage'))
 
@@ -18,9 +20,26 @@ function RouteFallback() {
   return <div className="route-fallback"><span className="button-spinner" /> Loading…</div>
 }
 
+function GuestMigrationRouteSync() {
+  const { lastMigrationMap } = useGuestMigration()
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    if (!lastMigrationMap) return
+    const nextPath = remapPathnameWithMigration(location.pathname, lastMigrationMap)
+    if (nextPath !== location.pathname) {
+      navigate(`${nextPath}${location.search}`, { replace: true })
+    }
+  }, [lastMigrationMap, location.pathname, location.search, navigate])
+
+  return null
+}
+
 function App() {
   return (
     <Suspense fallback={<RouteFallback />}>
+      <GuestMigrationRouteSync />
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />

@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
 import { FolderKanban, MessageSquare, Mail, Plus, Menu, X, ChevronRight, Settings, LogOut } from 'lucide-react'
 import { isMockMode } from '../lib/api'
-import { useAuth } from '../lib/auth'
+import { useAuth, useGuestMigration } from '../lib/auth'
 import { useApi, useChats, useProjects } from '../lib/hooks'
 
 export function AppLayout() {
   const api = useApi()
   const { state: authState, logout } = useAuth()
+  const { migrationError, dismissMigrationError } = useGuestMigration()
   const { projectId, chatId } = useParams()
   const location = useLocation()
   const { data: projects, reload: reloadProjects } = useProjects()
@@ -167,8 +168,8 @@ export function AppLayout() {
           <div className="guest-footer">
             <p className="guest-footer-copy">Guest session · Data stays in this browser</p>
             <div className="guest-split-buttons">
-              <Link to="/login" className="guest-split-btn">Log in</Link>
-              <Link to="/signup" className="guest-split-btn primary">Sign up</Link>
+              <Link to="/login" state={{ from: location.pathname }} className="guest-split-btn">Log in</Link>
+              <Link to="/signup" state={{ from: location.pathname }} className="guest-split-btn primary">Sign up</Link>
             </div>
           </div>
         )}
@@ -179,6 +180,19 @@ export function AppLayout() {
           <div role="status" className="sample-banner">
             <strong>Sample mode.</strong>
             <span>Data lives in this browser only. The prefilled bakery request has a full example analysis; new text is analysed locally with no fabricated findings.</span>
+          </div>
+        )}
+        {!isMockMode && migrationError && (
+          <div role="status" className="migration-banner">
+            <span>{migrationError}</span>
+            <button
+              type="button"
+              className="guest-banner-close"
+              aria-label="Dismiss migration notice"
+              onClick={dismissMigrationError}
+            >
+              <X size={14} aria-hidden />
+            </button>
           </div>
         )}
         <Outlet />

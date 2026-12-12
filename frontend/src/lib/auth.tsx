@@ -1,8 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { UserOut } from '../types/auth'
+import type { GuestMigrateResponse, UserOut } from '../types/auth'
 import { ApiHttpError, authApi, createHttpApi, isMockMode, type BriefReadyApi } from './api'
-import { guestStore } from './guestStore'
+import { clearGuestSnapshot, guestStore, readGuestSnapshot } from './guestStore'
 import { mockApi } from './mockApi'
 
 export type AuthState =
@@ -24,15 +24,37 @@ export interface AuthContext {
   verifyEmail: (token: string) => Promise<void>
 }
 
+export interface GuestMigrationState {
+  migrationError: string
+  lastMigrationMap: GuestMigrateResponse | null
+  dataRevision: number
+  dismissMigrationError: () => void
+}
+
+const MIGRATION_FAILURE_BANNER =
+  "We couldn't move your local work to your account yet. We'll retry next sign-in."
+
 const AuthReactContext = createContext<AuthContext | null>(null)
 const ApiAdapterReactContext = createContext<BriefReadyApi | null>(null)
+const GuestMigrationReactContext = createContext<GuestMigrationState>({
+  migrationError: '',
+  lastMigrationMap: null,
+  dataRevision: 0,
+  dismissMigrationError: () => {},
+})
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(() =>
     isMockMode ? { kind: 'guest' } : { kind: 'loading' },
   )
+  const [migrationError, setMigrationError] = useState('')
+  const [lastMigrationMap, setLastMigrationMap] = useState<GuestMigrateResponse | null>(null)
+  const [dataRevision, setDataRevision] = useState(0)
+
   const stateRef = useRef<AuthState>(state)
   const waitersRef = useRef<((settled: SettledAuthState) => void)[]>([])
+  const inFlightMigrationRef = useRef<Promise<GuestMigrateResponse | null> | null>(null)
+  const attemptedForUserSessionRef = useRef<string | null>(null)
 
   const applyState = useCallback((next: SettledAuthState) => {
     stateRef.current = next
@@ -45,6 +67,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const migratePendingGuestSnapshot = useCallback(async (userId: string): Promise<GuestMigrateResponse | null> => {
+    if (isMockMode) return null
+    if (inFlightMigrationRef.current) {
+      return inFlightMigrationRef.current
+    }
+    const snapshot = readGuestSnapshot()
+    if (!snapshot) {
+      attemptedForUserSessionRef.current = userId
+      return null
+    }
+    attemptedForUserSessionRef.current = userId
+    const promise = authApi
+      .migrateGuest(snapshot)
+      .then((idMap) => {
+        clearGuestSnapshot()
+        setMigrationError('')
+        setLastMigrationMap(idMap)
+        setDataRevision((rev) => rev + 1)
+        return idMap
+      })
+      .catch(() => {
+        // Keep the guest snapshot intact in localStorage so the next user session entry retries.
+        setMigrationError(MIGRATION_FAILURE_BANNER)
+        return null
+      })
+      .finally(() => {
+        inFlightMigrationRef.current = null
+      })
+    inFlightMigrationRef.current = promise
+    return promise
+  }, [])
+
   useEffect(() => {
     stateRef.current = state
     if (state.kind !== 'loading' && waitersRef.current.length > 0) {
@@ -53,7 +107,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resolve(state)
       }
     }
-  }, [state])
+    if (state.kind !== 'user') {
+      attemptedForUserSessionRef.current = null
+      return
+    }
+    if (attemptedForUserSessionRef.current !== state.user.id) {
+      void migratePendingGuestSnapshot(state.user.id)
+    }
+  }, [state, migratePendingGuestSnapshot])
 
   useEffect(() => {
     if (isMockMode) return
@@ -68,7 +129,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (err instanceof ApiHttpError && err.status === 401) {
           applyState({ kind: 'guest' })
         } else {
-          // Cold visit without configured auth or unreachable backend still degrades cleanly to guest mode.
           applyState({ kind: 'guest' })
         }
       })
@@ -150,22 +210,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       const res = await authApi.login({ email, password })
       applyState({ kind: 'user', user: res.user })
+      await migratePendingGuestSnapshot(res.user.id)
     },
-    [applyState],
+    [applyState, migratePendingGuestSnapshot],
   )
 
   const verifyEmail = useCallback(
     async (token: string) => {
       const res = await authApi.verifyEmail({ token })
       applyState({ kind: 'user', user: res.user })
+      await migratePendingGuestSnapshot(res.user.id)
     },
-    [applyState],
+    [applyState, migratePendingGuestSnapshot],
   )
 
   const logout = useCallback(async () => {
     try {
       await authApi.logout()
     } finally {
+      setMigrationError('')
       applyState({ kind: 'guest' })
     }
   }, [applyState])
@@ -184,6 +247,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithGoogle = useCallback(() => {
     window.location.assign(authApi.googleStartUrl())
+  }, [])
+
+  const dismissMigrationError = useCallback(() => {
+    setMigrationError('')
   }, [])
 
   const value = useMemo<AuthContext>(
@@ -211,10 +278,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ],
   )
 
+  const migrationValue = useMemo<GuestMigrationState>(
+    () => ({
+      migrationError,
+      lastMigrationMap,
+      dataRevision,
+      dismissMigrationError,
+    }),
+    [migrationError, lastMigrationMap, dataRevision, dismissMigrationError],
+  )
+
   return (
     <AuthReactContext.Provider value={value}>
       <ApiAdapterReactContext.Provider value={dynamicApi}>
-        {children}
+        <GuestMigrationReactContext.Provider value={migrationValue}>
+          {children}
+        </GuestMigrationReactContext.Provider>
       </ApiAdapterReactContext.Provider>
     </AuthReactContext.Provider>
   )
@@ -234,4 +313,8 @@ export function useApi(): BriefReadyApi {
     throw new Error('useApi must be used within an AuthProvider')
   }
   return adapter
+}
+
+export function useGuestMigration(): GuestMigrationState {
+  return useContext(GuestMigrationReactContext)
 }

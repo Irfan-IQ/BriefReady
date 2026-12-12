@@ -11,7 +11,7 @@ import type {
   Project,
   ProjectKnowledge,
 } from '../types/api'
-import type { GuestAnalysisRun, GuestSnapshot } from '../types/auth'
+import type { GuestAnalysisRun, GuestMigrateResponse, GuestSnapshot } from '../types/auth'
 import type {
   ActionBriefResult,
   BlockedTask,
@@ -71,16 +71,28 @@ function loadSnapshot(): GuestSnapshot {
 
 export function readGuestSnapshot(): GuestSnapshot | null {
   const snapshot = loadSnapshot()
-  const hasData =
-    snapshot.projects.length > 0 ||
-    Object.keys(snapshot.shared_context).length > 0 ||
-    Object.keys(snapshot.chats).length > 0
-  if (!hasData || !snapshot.migration_token) return null
+  if (snapshot.projects.length === 0 || !snapshot.migration_token) return null
   return snapshot
 }
 
 export function clearGuestSnapshot(): void {
   localStorage.removeItem(GUEST_STORAGE_KEY)
+}
+
+export function remapPathnameWithMigration(pathname: string, idMap: GuestMigrateResponse): string {
+  const match = /^\/app\/p\/([^/]+)(?:\/c\/([^/]+)(?:\/r\/([^/]+)(\/.*)?)?)?$/.exec(pathname)
+  if (!match) return pathname
+  const [, projId, chatId, runId, rest = ''] = match
+  const nextProj = idMap.projects[projId] ?? projId
+  const nextChat = chatId ? (idMap.chats[chatId] ?? chatId) : undefined
+  const nextRun = runId ? (idMap.analyses[runId] ?? runId) : undefined
+  if (nextProj === projId && nextChat === chatId && nextRun === runId) {
+    return pathname
+  }
+  let remapped = `/app/p/${nextProj}`
+  if (nextChat) remapped += `/c/${nextChat}`
+  if (nextRun) remapped += `/r/${nextRun}${rest}`
+  return remapped
 }
 
 function compactIfNeeded(snapshot: GuestSnapshot, protectedRunId?: string): string {

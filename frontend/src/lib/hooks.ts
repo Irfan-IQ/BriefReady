@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useApi, useAuth } from './auth'
+import { useApi, useAuth, useGuestMigration } from './auth'
 import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, Project, ProjectKnowledge } from '../types/api'
 
 export { useApi }
@@ -12,7 +12,8 @@ function useAsync<T, Args extends unknown[]>(
   enabled = true,
 ): AsyncState<T> & { reload: () => void } {
   const { state: authState } = useAuth()
-  const authKey = authState.kind === 'user' ? `user:${authState.user.id}` : authState.kind
+  const { dataRevision } = useGuestMigration()
+  const authKey = authState.kind === 'user' ? `user:${authState.user.id}:${dataRevision}` : authState.kind
   const ready = enabled && authState.kind !== 'loading'
   const key = `${authKey}:${JSON.stringify(args)}`
   const [state, setState] = useState<{ key: string; data: T | null; error: string }>({ key: '', data: null, error: '' })
