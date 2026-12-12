@@ -1,15 +1,33 @@
 from collections.abc import Iterator
+from datetime import timedelta
+import secrets
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from app.config import get_settings
 from app.db import Base, get_db
 from app.dependencies import get_analysis_provider
 from app.analysis.gemini_provider import MockGeminiProvider
 from app.main import app
-from app import models as _models  # noqa: F401 - register tables
+from app.models import Project, Session as AuthSession, User, utc_now
+
+
+def _authenticate(client: TestClient, engine: Engine, email: str = "tester@example.com") -> str:
+    now = utc_now()
+    session_id = secrets.token_urlsafe(32)
+    with Session(engine) as db:
+        user = User(email=email, display_name="Tester", email_verified_at=now)
+        db.add(user)
+        db.flush()
+        user_id = user.id
+        db.add(AuthSession(id=session_id, user_id=user_id, created_at=now, expires_at=now + timedelta(days=30), last_seen_at=now))
+        db.commit()
+    client.cookies.set(get_settings().session_cookie_name, session_id)
+    return user_id
 
 
 def test_complete_mock_project_analysis_and_brief_history() -> None:
@@ -23,6 +41,8 @@ def test_complete_mock_project_analysis_and_brief_history() -> None:
     app.dependency_overrides[get_db] = test_db
     try:
         with TestClient(app) as client:
+            assert client.get("/api/v1/projects").status_code == 401
+            _authenticate(client, engine)
             project_response = client.post("/api/v1/projects", json={"name": "Bakery website", "description": "Client project"})
             assert project_response.status_code == 201
             project_id = project_response.json()["id"]
@@ -88,6 +108,14 @@ def test_validation_and_missing_project_use_consistent_errors() -> None:
     app.dependency_overrides[get_db] = test_db
     try:
         with TestClient(app) as client:
+            _authenticate(client, engine)
+            with Session(engine) as db:
+                orphan = Project(user_id=None, name="Legacy orphan", description="")
+                db.add(orphan)
+                db.commit()
+                orphan_id = orphan.id
+            assert client.get("/api/v1/projects").json() == []
+            assert client.get(f"/api/v1/projects/{orphan_id}").status_code == 404
             invalid = client.post("/api/v1/projects", json={"name": "   "})
             assert invalid.status_code == 422
             assert invalid.json()["error"]["code"] == "validation_error"
@@ -110,6 +138,7 @@ def test_project_context_and_knowledge_endpoints() -> None:
     app.dependency_overrides[get_db] = test_db
     try:
         with TestClient(app) as client:
+            _authenticate(client, engine)
             project_id = client.post("/api/v1/projects", json={"name": "Workspace"}).json()["id"]
             assert client.get(f"/api/v1/projects/{project_id}/context").json()["shared_context"] == ""
             updated = client.put(
@@ -166,6 +195,7 @@ def test_standalone_and_persisted_routes_share_provider_dependency() -> None:
     app.dependency_overrides[get_analysis_provider] = lambda: provider
     try:
         with TestClient(app) as client:
+            _authenticate(client, engine)
             project_id = client.post("/api/v1/projects", json={"name": "Shared provider"}).json()["id"]
             chat_id = client.post(f"/api/v1/projects/{project_id}/chats", json={"title": "Request"}).json()["id"]
             payload = {"text": "Build a modern website quickly.", "project_type": "software"}

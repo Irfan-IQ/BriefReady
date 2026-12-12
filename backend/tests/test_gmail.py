@@ -2,7 +2,9 @@
 
 import base64
 from collections.abc import Iterator
+from datetime import timedelta
 from email import message_from_bytes
+import secrets
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -20,8 +22,20 @@ from app.integrations.gmail import client as gmail_client
 from app.integrations.gmail import oauth
 from app.integrations.gmail.normalizer import analysis_text, html_to_text, normalize_message, normalize_thread
 from app.main import app
-from app.models import GmailConnection, GmailImport, Message
+from app.models import GmailConnection, GmailImport, Message, Session as AuthSession, User, utc_now
 from app import models as _models  # noqa: F401
+
+
+def _auth_cookie(client: TestClient, engine, cookie_name: str, email: str) -> None:
+    now = utc_now()
+    sid = secrets.token_urlsafe(32)
+    with Session(engine) as db:
+        user = User(email=email, email_verified_at=now)
+        db.add(user)
+        db.flush()
+        db.add(AuthSession(id=sid, user_id=user.id, created_at=now, expires_at=now + timedelta(days=30), last_seen_at=now))
+        db.commit()
+    client.cookies.set(cookie_name, sid)
 
 
 def gmail_payload(message_id="m1", text="Please build a website with 4 pages and a $2,000 budget."):
@@ -79,6 +93,7 @@ def gmail_env(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **kw: real_client(transport=httpx.MockTransport(handle), **kw))
     try:
         with TestClient(app) as api:
+            _auth_cookie(api, engine, settings.session_cookie_name, "team@example.com")
             yield api, engine, settings, calls
     finally:
         app.dependency_overrides.clear()
@@ -121,6 +136,7 @@ def test_existing_platform_routes_work_before_optional_migration():
     app.dependency_overrides[get_db] = legacy_db
     try:
         with TestClient(app) as api:
+            _auth_cookie(api, engine, get_settings().session_cookie_name, "legacy@example.com")
             created = api.post("/api/v1/projects", json={"name": "Legacy project"})
             assert created.status_code == 201
             assert api.get("/api/v1/projects").json()[0]["id"] == created.json()["id"]
@@ -176,6 +192,7 @@ def test_search_detail_thread_import_reply_and_drafts(gmail_env):
         assert record.source_metadata["source_type"] == "gmail"
         assert record.source_metadata["messages"][0]["original_content"].startswith("Please build")
     with TestClient(app) as other:
+        _auth_cookie(other, engine, get_settings().session_cookie_name, "other@example.com")
         assert all(item["id"] != project["id"] for item in other.get("/api/v1/projects").json())
         assert other.get(f"/api/v1/projects/{project['id']}").status_code == 404
         assert other.get(f"/api/v1/projects/{project['id']}/chats/{chat['id']}/messages").status_code == 404

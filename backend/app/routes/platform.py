@@ -8,7 +8,7 @@ from app.analysis.context import build_knowledge, merge_with_knowledge
 from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
 from app.db import get_db
-from app.dependencies import get_analysis_provider
+from app.dependencies import current_user_required, get_analysis_provider
 from app.engines.action_brief import generate_action_brief
 from app.engines.clarifications import rank_clarifications, rerank_clarifications
 from app.engines.contracts import (
@@ -17,7 +17,7 @@ from app.engines.contracts import (
     TechnologyRecommendationResult, TechnologyWeights,
 )
 from app.engines.technology import rank_candidates, rerank_candidates
-from app.models import AnalysisRun, BriefVersion, Chat, GmailImport, Message, Project, utc_now
+from app.models import AnalysisRun, BriefVersion, Chat, GmailImport, Message, Project, User, utc_now
 from app.integrations.gmail.oauth import COOKIE, digest
 from app.platform_schemas import (
     AnalysisRunRead, AnalysisRunSummary, BriefVersionCreate, BriefVersionRead,
@@ -55,27 +55,35 @@ def _guard_gmail_project(request: Request, db: Session = Depends(get_db)) -> Non
         raise HTTPException(status_code=404, detail="Project not found")
 
 
-router = APIRouter(prefix="/api/v1", tags=["platform"], dependencies=[Depends(_guard_gmail_project)])
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["platform"],
+    dependencies=[Depends(current_user_required), Depends(_guard_gmail_project)],
+)
 logger = logging.getLogger("briefready.platform")
 
+_UNSCOPED = object()
 
-def require_project(db: Session, project_id: str) -> Project:
+
+def require_project(db: Session, project_id: str, user_id: str | object = _UNSCOPED) -> Project:
     project = db.get(Project, project_id)
     if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if user_id is not _UNSCOPED and (project.user_id is None or project.user_id != user_id):
         raise HTTPException(status_code=404, detail="Project not found")
     return project
 
 
-def require_chat(db: Session, project_id: str, chat_id: str) -> Chat:
-    require_project(db, project_id)
+def require_chat(db: Session, project_id: str, chat_id: str, user_id: str | object = _UNSCOPED) -> Chat:
+    require_project(db, project_id, user_id)
     chat = db.get(Chat, chat_id)
     if chat is None or chat.project_id != project_id:
         raise HTTPException(status_code=404, detail="Chat not found")
     return chat
 
 
-def require_run(db: Session, project_id: str, chat_id: str, run_id: str) -> AnalysisRun:
-    require_chat(db, project_id, chat_id)
+def require_run(db: Session, project_id: str, chat_id: str, run_id: str, user_id: str | object = _UNSCOPED) -> AnalysisRun:
+    require_chat(db, project_id, chat_id, user_id)
     run = db.get(AnalysisRun, run_id)
     if run is None or run.chat_id != chat_id:
         raise HTTPException(status_code=404, detail="Analysis run not found")
@@ -83,8 +91,12 @@ def require_run(db: Session, project_id: str, chat_id: str, run_id: str) -> Anal
 
 
 @router.post("/projects", response_model=ProjectRead, status_code=201)
-def create_project(payload: ProjectCreate, db: Session = Depends(get_db)) -> Project:
-    project = Project(name=payload.name, description=payload.description)
+def create_project(
+    payload: ProjectCreate,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> Project:
+    project = Project(user_id=current_user.id, name=payload.name, description=payload.description)
     db.add(project)
     db.commit()
     db.refresh(project)
@@ -93,19 +105,32 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)) -> Pro
 
 
 @router.get("/projects", response_model=list[ProjectRead])
-def list_projects(request: Request, db: Session = Depends(get_db)) -> list[Project]:
-    return [project for project in db.scalars(select(Project).order_by(Project.created_at.desc()))
-            if _gmail_project_allowed(db, project.id, request)]
+def list_projects(
+    request: Request,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> list[Project]:
+    stmt = select(Project).where(Project.user_id == current_user.id).order_by(Project.created_at.desc())
+    return [project for project in db.scalars(stmt) if _gmail_project_allowed(db, project.id, request)]
 
 
 @router.get("/projects/{project_id}", response_model=ProjectRead)
-def get_project(project_id: str, db: Session = Depends(get_db)) -> Project:
-    return require_project(db, project_id)
+def get_project(
+    project_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> Project:
+    return require_project(db, project_id, current_user.id)
 
 
 @router.patch("/projects/{project_id}", response_model=ProjectRead)
-def update_project(project_id: str, payload: ProjectUpdate, db: Session = Depends(get_db)) -> Project:
-    project = require_project(db, project_id)
+def update_project(
+    project_id: str,
+    payload: ProjectUpdate,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> Project:
+    project = require_project(db, project_id, current_user.id)
     for key, value in payload.model_dump(exclude_unset=True).items():
         if value is None:
             raise HTTPException(status_code=422, detail=f"{key} cannot be null")
@@ -117,20 +142,33 @@ def update_project(project_id: str, payload: ProjectUpdate, db: Session = Depend
 
 
 @router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_project(project_id: str, db: Session = Depends(get_db)) -> None:
-    db.delete(require_project(db, project_id))
+def delete_project(
+    project_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> None:
+    db.delete(require_project(db, project_id, current_user.id))
     db.commit()
 
 
 @router.get("/projects/{project_id}/context", response_model=ProjectContextRead)
-def get_project_context(project_id: str, db: Session = Depends(get_db)) -> ProjectContextRead:
-    project = require_project(db, project_id)
+def get_project_context(
+    project_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> ProjectContextRead:
+    project = require_project(db, project_id, current_user.id)
     return ProjectContextRead(project_id=project.id, shared_context=project.shared_context)
 
 
 @router.put("/projects/{project_id}/context", response_model=ProjectContextRead)
-def update_project_context(project_id: str, payload: ProjectContextUpdate, db: Session = Depends(get_db)) -> ProjectContextRead:
-    project = require_project(db, project_id)
+def update_project_context(
+    project_id: str,
+    payload: ProjectContextUpdate,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> ProjectContextRead:
+    project = require_project(db, project_id, current_user.id)
     project.shared_context = payload.shared_context
     project.updated_at = utc_now()
     db.commit()
@@ -164,8 +202,12 @@ def _latest_brief_markdown(db: Session, project_id: str) -> str:
 
 
 @router.get("/projects/{project_id}/knowledge", response_model=ProjectKnowledgeRead)
-def get_project_knowledge(project_id: str, db: Session = Depends(get_db)) -> ProjectKnowledgeRead:
-    project = require_project(db, project_id)
+def get_project_knowledge(
+    project_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> ProjectKnowledgeRead:
+    project = require_project(db, project_id, current_user.id)
     previous = _collect_project_responses(db, project_id)
     brief = _latest_brief_markdown(db, project_id)
     knowledge = build_knowledge(previous, project.shared_context, brief)
@@ -180,8 +222,13 @@ def get_project_knowledge(project_id: str, db: Session = Depends(get_db)) -> Pro
 
 
 @router.post("/projects/{project_id}/chats", response_model=ChatRead, status_code=201)
-def create_chat(project_id: str, payload: ChatCreate, db: Session = Depends(get_db)) -> Chat:
-    require_project(db, project_id)
+def create_chat(
+    project_id: str,
+    payload: ChatCreate,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> Chat:
+    require_project(db, project_id, current_user.id)
     chat = Chat(project_id=project_id, title=payload.title)
     db.add(chat)
     db.commit()
@@ -191,19 +238,34 @@ def create_chat(project_id: str, payload: ChatCreate, db: Session = Depends(get_
 
 
 @router.get("/projects/{project_id}/chats", response_model=list[ChatRead])
-def list_chats(project_id: str, db: Session = Depends(get_db)) -> list[Chat]:
-    require_project(db, project_id)
+def list_chats(
+    project_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> list[Chat]:
+    require_project(db, project_id, current_user.id)
     return list(db.scalars(select(Chat).where(Chat.project_id == project_id).order_by(Chat.created_at.desc())))
 
 
 @router.get("/projects/{project_id}/chats/{chat_id}", response_model=ChatRead)
-def get_chat(project_id: str, chat_id: str, db: Session = Depends(get_db)) -> Chat:
-    return require_chat(db, project_id, chat_id)
+def get_chat(
+    project_id: str,
+    chat_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> Chat:
+    return require_chat(db, project_id, chat_id, current_user.id)
 
 
 @router.patch("/projects/{project_id}/chats/{chat_id}", response_model=ChatRead)
-def update_chat(project_id: str, chat_id: str, payload: ChatUpdate, db: Session = Depends(get_db)) -> Chat:
-    chat = require_chat(db, project_id, chat_id)
+def update_chat(
+    project_id: str,
+    chat_id: str,
+    payload: ChatUpdate,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> Chat:
+    chat = require_chat(db, project_id, chat_id, current_user.id)
     chat.title = payload.title
     chat.updated_at = utc_now()
     db.commit()
@@ -212,21 +274,38 @@ def update_chat(project_id: str, chat_id: str, payload: ChatUpdate, db: Session 
 
 
 @router.delete("/projects/{project_id}/chats/{chat_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_chat(project_id: str, chat_id: str, db: Session = Depends(get_db)) -> None:
-    db.delete(require_chat(db, project_id, chat_id))
+def delete_chat(
+    project_id: str,
+    chat_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> None:
+    db.delete(require_chat(db, project_id, chat_id, current_user.id))
     db.commit()
 
 
 @router.get("/projects/{project_id}/chats/{chat_id}/messages", response_model=list[MessageRead])
-def list_messages(project_id: str, chat_id: str, db: Session = Depends(get_db)) -> list[Message]:
-    require_chat(db, project_id, chat_id)
+def list_messages(
+    project_id: str,
+    chat_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> list[Message]:
+    require_chat(db, project_id, chat_id, current_user.id)
     return list(db.scalars(select(Message).where(Message.chat_id == chat_id).order_by(Message.created_at, Message.id)))
 
 
 @router.post("/projects/{project_id}/chats/{chat_id}/analyses", response_model=AnalysisRunRead, status_code=201)
-async def create_analysis(project_id: str, chat_id: str, payload: ClientInput, db: Session = Depends(get_db), provider: GeminiProvider = Depends(get_analysis_provider)) -> AnalysisRunRead:
-    chat = require_chat(db, project_id, chat_id)
-    project = require_project(db, project_id)
+async def create_analysis(
+    project_id: str,
+    chat_id: str,
+    payload: ClientInput,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+    provider: GeminiProvider = Depends(get_analysis_provider),
+) -> AnalysisRunRead:
+    chat = require_chat(db, project_id, chat_id, current_user.id)
+    project = require_project(db, project_id, current_user.id)
     if not payload.text.strip():
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
     response = await analyze(payload, provider)
@@ -252,21 +331,38 @@ async def create_analysis(project_id: str, chat_id: str, payload: ClientInput, d
 
 
 @router.get("/projects/{project_id}/chats/{chat_id}/analyses", response_model=list[AnalysisRunSummary])
-def list_analyses(project_id: str, chat_id: str, db: Session = Depends(get_db)) -> list[AnalysisRunSummary]:
-    require_chat(db, project_id, chat_id)
+def list_analyses(
+    project_id: str,
+    chat_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> list[AnalysisRunSummary]:
+    require_chat(db, project_id, chat_id, current_user.id)
     runs = db.scalars(select(AnalysisRun).where(AnalysisRun.chat_id == chat_id).order_by(AnalysisRun.created_at.desc()))
     return [AnalysisRunSummary(id=run.id, chat_id=run.chat_id, source_message_id=run.source_message_id, created_at=run.created_at, input_preview=run.input_json["text"][:160]) for run in runs]
 
 
 @router.get("/projects/{project_id}/chats/{chat_id}/analyses/{run_id}", response_model=AnalysisRunRead)
-def get_analysis(project_id: str, chat_id: str, run_id: str, db: Session = Depends(get_db)) -> AnalysisRunRead:
-    run = require_run(db, project_id, chat_id, run_id)
+def get_analysis(
+    project_id: str,
+    chat_id: str,
+    run_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> AnalysisRunRead:
+    run = require_run(db, project_id, chat_id, run_id, current_user.id)
     return AnalysisRunRead(id=run.id, chat_id=run.chat_id, source_message_id=run.source_message_id, created_at=run.created_at, response=run.response_json)
 
 
 @router.get("/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/brief-versions", response_model=list[BriefVersionRead])
-def list_brief_versions(project_id: str, chat_id: str, run_id: str, db: Session = Depends(get_db)) -> list[BriefVersion]:
-    require_run(db, project_id, chat_id, run_id)
+def list_brief_versions(
+    project_id: str,
+    chat_id: str,
+    run_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> list[BriefVersion]:
+    require_run(db, project_id, chat_id, run_id, current_user.id)
     return list(db.scalars(select(BriefVersion).where(BriefVersion.analysis_run_id == run_id).order_by(BriefVersion.version.desc())))
 
 
@@ -275,10 +371,14 @@ def list_brief_versions(project_id: str, chat_id: str, run_id: str, db: Session 
     response_model=ClarificationRankingResult,
 )
 def rank_run_clarifications(
-    project_id: str, chat_id: str, run_id: str,
-    payload: ClarificationRankingRequest, db: Session = Depends(get_db),
+    project_id: str,
+    chat_id: str,
+    run_id: str,
+    payload: ClarificationRankingRequest,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
 ) -> ClarificationRankingResult:
-    run = require_run(db, project_id, chat_id, run_id)
+    run = require_run(db, project_id, chat_id, run_id, current_user.id)
     response = AnalysisResponse.model_validate(run.response_json)
     questions = payload.questions if payload.questions is not None else response.questions
     weights = payload.weights or ClarificationWeights()
@@ -289,8 +389,14 @@ def rank_run_clarifications(
     "/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/action-brief",
     response_model=ActionBriefResult,
 )
-def get_run_action_brief(project_id: str, chat_id: str, run_id: str, db: Session = Depends(get_db)) -> ActionBriefResult:
-    run = require_run(db, project_id, chat_id, run_id)
+def get_run_action_brief(
+    project_id: str,
+    chat_id: str,
+    run_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> ActionBriefResult:
+    run = require_run(db, project_id, chat_id, run_id, current_user.id)
     response = AnalysisResponse.model_validate(run.response_json)
     clarification_ids = [question.id for question in response.questions if question.blocking]
     # Reuse saved tasks when the analysis run already produced them, so GET does
@@ -307,12 +413,16 @@ def get_run_action_brief(project_id: str, chat_id: str, run_id: str, db: Session
     response_model=TechnologyRecommendationResult,
 )
 def rank_run_technology(
-    project_id: str, chat_id: str, run_id: str,
-    payload: TechnologyRankRequest, db: Session = Depends(get_db),
+    project_id: str,
+    chat_id: str,
+    run_id: str,
+    payload: TechnologyRankRequest,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
 ) -> TechnologyRecommendationResult:
     from app.engines.contracts import TechnologyRecommendationInput
 
-    run = require_run(db, project_id, chat_id, run_id)
+    run = require_run(db, project_id, chat_id, run_id, current_user.id)
     response = AnalysisResponse.model_validate(run.response_json)
     weights = payload.weights or TechnologyWeights()
     team_familiarity = payload.team_familiarity or {}
@@ -325,8 +435,15 @@ def rank_run_technology(
 
 
 @router.post("/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/brief-versions", response_model=BriefVersionRead, status_code=201)
-def save_brief_version(project_id: str, chat_id: str, run_id: str, payload: BriefVersionCreate, db: Session = Depends(get_db)) -> BriefVersion:
-    require_run(db, project_id, chat_id, run_id)
+def save_brief_version(
+    project_id: str,
+    chat_id: str,
+    run_id: str,
+    payload: BriefVersionCreate,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> BriefVersion:
+    require_run(db, project_id, chat_id, run_id, current_user.id)
     # Serialize concurrent saves for this run on PostgreSQL before checking the version.
     db.execute(select(AnalysisRun.id).where(AnalysisRun.id == run_id).with_for_update()).scalar_one()
     latest = db.scalar(select(func.max(BriefVersion.version)).where(BriefVersion.analysis_run_id == run_id))
