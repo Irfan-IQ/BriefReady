@@ -1,9 +1,9 @@
 import type { AnalysisResponse, RequirementStatus, SourceEvidence } from '../types/api'
 
-const statuses: { key: RequirementStatus; title: string; description: string }[] = [
-  { key: 'confirmed', title: 'Confirmed', description: 'Supported by the client request' },
-  { key: 'unclear', title: 'Needs clarification', description: 'Mentioned, but the decision is unclear' },
-  { key: 'missing', title: 'Not specified', description: 'No source statement to confirm yet' },
+const statuses: { key: RequirementStatus; title: string }[] = [
+  { key: 'confirmed', title: 'Confirmed' },
+  { key: 'unclear', title: 'Needs clarification' },
+  { key: 'missing', title: 'Not specified' },
 ]
 
 function sourceSegments(text: string, evidence: SourceEvidence[], sourceId: string) {
@@ -36,41 +36,32 @@ export function RequirementReview({ analysis }: { analysis: AnalysisResponse }) 
 
   return (
     <section aria-label="Requirement review" className="requirement-review">
-      <div className="review-intro">
-        <div>
-          <span className="section-kicker">SOURCE TO FINDING</span>
-          <h4>Requirements, with the evidence beside them.</h4>
-        </div>
-        <p>Highlighted passages are cited by the findings. Unstated decisions have no source quote.</p>
-      </div>
+      <details className="source-fold">
+        <summary>Original request · with cited phrases highlighted</summary>
+        <div className="source-text">{segments.map((segment, index) => segment.highlighted ? <mark key={index}>{segment.text}</mark> : <span key={index}>{segment.text}</span>)}</div>
+      </details>
 
-      <div className="review-grid">
-        <article className="source-panel">
-          <div className="panel-heading"><span className="panel-icon" aria-hidden="true">“</span><div><h5>Original client request</h5><p>Preserved exactly as submitted</p></div></div>
-          <div className="source-text">{segments.map((segment, index) => segment.highlighted ? <mark key={index}>{segment.text}</mark> : <span key={index}>{segment.text}</span>)}</div>
-          <p className="source-note">Purple highlights mark phrases cited in the analysis.</p>
-        </article>
-
-        <div className="findings-column">
-          {analysis.requirements.length === 0 && <div className="findings-empty"><h5>No requirements extracted</h5><p>Review the analysis warnings and try a more detailed request.</p></div>}
-          {statuses.map(({ key, title, description }) => {
-            const items = analysis.requirements.filter((item) => item.status === key)
-            return (
-              <section key={key} className={`finding-group ${key}`} aria-label={`${title} requirements`}>
-                <div className="finding-group-heading"><span className="status-symbol" aria-hidden="true">{key === 'confirmed' ? '✓' : key === 'unclear' ? '?' : '·'}</span><div><h5>{title} <span>{items.length}</span></h5><p>{description}</p></div></div>
-                {items.length === 0 ? <p className="finding-empty">No {key === 'missing' ? 'unstated decisions' : key === 'unclear' ? 'unclear findings' : 'confirmed findings'} in this analysis.</p> : (
-                  <ul className="finding-list">{items.map((item) => (
-                    <li key={item.id} className="finding-card">
-                      <div className="finding-topline"><span>{item.category}</span><span>{Math.round(item.confidence * 100)}% confidence</span></div>
-                      <p className="finding-statement">{item.statement}</p>
-                      {item.evidence.length > 0 ? <div className="evidence-list"><span className="evidence-label">FROM THE REQUEST</span>{item.evidence.map((evidence, index) => <blockquote key={`${item.id}-${index}`}>“{evidence.quote}”</blockquote>)}</div> : <p className="no-evidence">No source phrase — this decision was not stated.</p>}
-                    </li>
-                  ))}</ul>
-                )}
-              </section>
-            )
-          })}
-        </div>
+      <div className="findings-column">
+        {analysis.requirements.length === 0 && <div className="findings-empty"><h5>No requirements extracted</h5><p>Review the analysis warnings and try a more detailed request.</p></div>}
+        {statuses.map(({ key, title }) => {
+          const items = analysis.requirements.filter((item) => item.status === key)
+          if (items.length === 0) return null
+          return (
+            <section key={key} className={`finding-group ${key}`} aria-label={`${title} requirements`}>
+              <div className="finding-group-row"><span className={`status-dot status-dot-${key}`} aria-hidden="true" /><span className="finding-group-title">{title}</span><span className="finding-group-count">{items.length}</span></div>
+              <ul className="finding-list">{items.map((item) => (
+                <li key={item.id} className="finding-row">
+                  <span className={`status-dot status-dot-${key}`} aria-hidden="true" />
+                  <div className="finding-row-body">
+                    <p className="finding-statement">{item.statement}</p>
+                    <div className="finding-meta"><span>{item.category}</span><span>·</span><span>{Math.round(item.confidence * 100)}% confidence</span></div>
+                    {item.evidence.length > 0 ? <div className="evidence-list">{item.evidence.map((evidence, index) => <blockquote key={`${item.id}-${index}`}>“{evidence.quote}”</blockquote>)}</div> : <p className="no-evidence">Not stated in the request</p>}
+                  </div>
+                </li>
+              ))}</ul>
+            </section>
+          )
+        })}
       </div>
     </section>
   )
