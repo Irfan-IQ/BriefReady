@@ -8,9 +8,9 @@ globalThis.localStorage = {
   setItem: (key, value) => storage.set(key, value),
 }
 
-const fixture = JSON.parse(readFileSync('../shared/fixtures/analysis-website.json', 'utf8').replace(/^\uFEFF/, ''))
+const fixture = JSON.parse(readFileSync('../shared/fixtures/analysis-full-pipeline.json', 'utf8').replace(/^\uFEFF/, ''))
 const source = readFileSync('src/lib/mockApi.ts', 'utf8').replace(
-  "import fixture from '../../../shared/fixtures/analysis-website.json'",
+  "import fixture from '../../../shared/fixtures/analysis-full-pipeline.json'",
   `const fixture = ${JSON.stringify(fixture)}`,
 )
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
@@ -22,7 +22,7 @@ assert.equal((await mockApi.listProjects())[0].id, project.id)
 const chat = await mockApi.createChat(project.id, 'Request')
 assert.equal((await mockApi.listChats(project.id))[0].id, chat.id)
 const input = {
-  text: 'We need a modern website for our bakery. It should have a menu, online ordering, and a contact page. Please launch by March 15. We can provide photos, but need you to write the copy.',
+  text: fixture.input.text,
   source_id: 'client_request',
   project_type: 'software',
 }

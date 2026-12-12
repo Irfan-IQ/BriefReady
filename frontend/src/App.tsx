@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import sample from '../../shared/fixtures/analysis-website.json'
+import sample from '../../shared/fixtures/analysis-full-pipeline.json'
 import { BriefEditor } from './components/BriefEditor'
 import { QuestionsPanel } from './components/QuestionsPanel'
 import { RequirementReview } from './components/RequirementReview'
@@ -19,7 +19,7 @@ function App() {
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null)
   const [projectName, setProjectName] = useState('')
   const [chatTitle, setChatTitle] = useState('')
-  const [requestText, setRequestText] = useState(sample.input.text)
+  const [requestText, setRequestText] = useState(isMockMode ? sample.input.text : '')
   const [projectType, setProjectType] = useState<ClientInput['project_type']>('software')
   const [busy, setBusy] = useState('')
   const [loadingRun, setLoadingRun] = useState(false)
@@ -154,65 +154,84 @@ function App() {
   const selectedChat = chats.find((item) => item.id === chatId)
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
-      <aside className="border-b border-slate-200 bg-white p-5 lg:min-h-screen lg:w-72 lg:border-b-0 lg:border-r">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold">BriefReady</h1>
-          <p className="mt-1 text-sm text-slate-500">Evidence-backed project briefs</p>
-          <span className="mt-2 inline-block rounded bg-slate-100 px-2 py-1 text-xs">{isMockMode ? 'Offline sample mode' : 'Connected API'}</span>
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand-block">
+          <h1 className="wordmark"><span>Brief</span><strong>Ready.</strong></h1>
+          <p>From request to ready brief.</p>
         </div>
-        <nav aria-label="Workspace navigation" className="space-y-7">
-          <section>
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Projects</h2>
-            <ul className="space-y-1">{projects.map((item) => <li key={item.id}><button type="button" onClick={() => selectProject(item.id)} className={`w-full rounded px-3 py-2 text-left text-sm ${projectId === item.id ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}>{item.name}</button></li>)}</ul>
-            <form onSubmit={createProject} className="mt-3 flex gap-2">
-              <input aria-label="New project name" value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="New project" maxLength={120} className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-sm" />
-              <button disabled={!!busy || !projectName.trim()} className="rounded border border-slate-300 px-2 text-sm disabled:opacity-50">Add</button>
+        <div className="sidebar-divider" />
+        <nav aria-label="Workspace navigation" className="workspace-nav">
+          <section className="nav-section">
+            <div className="nav-heading"><h2>Projects</h2><span>{projects.length}</span></div>
+            {projects.length === 0 && <p className="nav-empty">Your projects will appear here.</p>}
+            <ul className="nav-list">{projects.map((item) => <li key={item.id}><button type="button" onClick={() => selectProject(item.id)} aria-current={projectId === item.id ? 'page' : undefined} className={`nav-item ${projectId === item.id ? 'active' : ''}`}><span className="nav-item-icon" aria-hidden="true">▦</span><span>{item.name}</span></button></li>)}</ul>
+            <form onSubmit={createProject} className="nav-create-form">
+              <input aria-label="New project name" value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="New project name" maxLength={120} />
+              <button type="submit" disabled={!!busy || !projectName.trim()} aria-label="Create project">+</button>
             </form>
           </section>
-          {projectId && <section>
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Chats</h2>
-            <ul className="space-y-1">{chats.map((item) => <li key={item.id}><button type="button" onClick={() => selectChat(item.id)} className={`w-full rounded px-3 py-2 text-left text-sm ${chatId === item.id ? 'bg-slate-200 font-medium' : 'hover:bg-slate-100'}`}>{item.title}</button></li>)}</ul>
-            <form onSubmit={createChat} className="mt-3 flex gap-2">
-              <input aria-label="New chat title" value={chatTitle} onChange={(event) => setChatTitle(event.target.value)} placeholder="New chat" maxLength={120} className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-sm" />
-              <button disabled={!!busy || !chatTitle.trim()} className="rounded border border-slate-300 px-2 text-sm disabled:opacity-50">Add</button>
+          {projectId && <section className="nav-section">
+            <div className="nav-heading"><h2>Conversations</h2><span>{chats.length}</span></div>
+            {chats.length === 0 && <p className="nav-empty">Add a conversation to begin.</p>}
+            <ul className="nav-list">{chats.map((item) => <li key={item.id}><button type="button" onClick={() => selectChat(item.id)} aria-current={chatId === item.id ? 'page' : undefined} className={`nav-item ${chatId === item.id ? 'active' : ''}`}><span className="nav-item-icon" aria-hidden="true">◫</span><span>{item.title}</span></button></li>)}</ul>
+            <form onSubmit={createChat} className="nav-create-form">
+              <input aria-label="New conversation title" value={chatTitle} onChange={(event) => setChatTitle(event.target.value)} placeholder="New conversation" maxLength={120} />
+              <button type="submit" disabled={!!busy || !chatTitle.trim()} aria-label="Create conversation">+</button>
             </form>
           </section>}
         </nav>
+        <div className="sidebar-footer"><span className="connection-dot" /><span>{isMockMode ? 'Offline sample mode' : 'Connected to API'}</span></div>
       </aside>
 
-      <main className="min-w-0 flex-1 p-5 lg:p-8">
-        <header className="mb-6">
-          <p className="text-sm text-slate-500">{selectedProject?.name ?? 'No project'} / {selectedChat?.title ?? 'No chat'}</p>
-          <h2 className="mt-1 text-2xl font-semibold">Analysis workspace</h2>
-        </header>
-        {error && <div role="alert" className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
-        {notice && <div role="status" className="mb-4 rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
-        {!projectId && <p className="rounded border border-slate-200 bg-white p-6">Create a project to get started.</p>}
-        {projectId && !chatId && <p className="rounded border border-slate-200 bg-white p-6">Create a chat for this project.</p>}
-        {chatId && <div className="space-y-6">
-          <form onSubmit={submitAnalysis} className="rounded-lg border border-slate-200 bg-white p-4">
-            <label htmlFor="client-request" className="font-semibold">Paste a client request</label>
-            <textarea id="client-request" value={requestText} onChange={(event) => setRequestText(event.target.value)} className="mt-2 h-36 w-full rounded border border-slate-300 p-3 text-sm" />
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <label className="text-sm">Project type <select value={projectType} onChange={(event) => setProjectType(event.target.value as ClientInput['project_type'])} className="ml-2 rounded border border-slate-300 px-2 py-1"><option value="software">Software</option><option value="other">Other</option><option value="unknown">Unknown</option></select></label>
-              <button disabled={!!busy || !requestText.trim()} className="rounded bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50">{busy === 'analysis' ? 'Analyzing…' : 'Analyze and save'}</button>
-            </div>
-            {isMockMode && <p className="mt-2 text-xs text-slate-500">The prefilled bakery request has a complete sample response. Other text is saved without invented findings.</p>}
-          </form>
-          {runs.length > 0 && <section className="rounded-lg border border-slate-200 bg-white p-4"><h2 className="font-semibold">Saved analyses</h2><ul className="mt-2 flex flex-wrap gap-2">{runs.map((item) => <li key={item.id}><button type="button" onClick={() => selectRun(item.id)} className={`max-w-64 truncate rounded border px-3 py-2 text-sm ${runId === item.id ? 'border-slate-900 bg-slate-100' : 'border-slate-300'}`}>{item.input_preview}</button></li>)}</ul></section>}
-          {loadingRun && <p role="status" className="text-sm">Loading saved analysis…</p>}
-          {run && <>
-            {run.response.analysis_status === 'degraded' && <p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm font-medium">Analysis is incomplete. Review the warnings before using this brief.</p>}
-            {run.response.warnings.map((warning, index) => <p key={`analysis-${index}`} className="rounded border border-amber-200 bg-amber-50 p-3 text-sm">{warning}</p>)}
-            {run.response.extractor_results.flatMap((item) => item.warnings).map((warning, index) => <p key={index} className="rounded border border-amber-200 bg-amber-50 p-3 text-sm">{warning}</p>)}
-            <RequirementReview analysis={run.response} />
-            <div className="grid gap-4 xl:grid-cols-2">
-              <BriefEditor content={draft} versions={versions} selectedVersion={selectedVersion} saving={busy === 'brief'} onChange={setDraft} onSave={saveBrief} onSelectVersion={(version) => { setDraft(version.content); setSelectedVersion(version.version) }} onCopy={copyBrief} />
-              <QuestionsPanel questions={run.response.questions} />
-            </div>
-          </>}
-        </div>}
+      <main className="main-content">
+        <div className="content-wrap">
+          <header className="page-header">
+            <div className="breadcrumb">Workspace <span>/</span> {selectedProject?.name ?? 'New project'} {selectedChat && <><span>/</span> {selectedChat.title}</>}</div>
+            <div className="eyebrow"><span className="eyebrow-mark" /> BRIEFREADY WORKSPACE</div>
+            <h2>Turn client requests into <em>clear direction.</em></h2>
+            <p>Review what is confirmed, surface the decisions that matter, and shape a brief you can trust.</p>
+          </header>
+
+          {error && <div role="alert" className="message-banner error-banner">{error}</div>}
+          {notice && <div role="status" className="message-banner success-banner">{notice}</div>}
+          {!projectId && <div className="empty-card"><span className="empty-icon">▦</span><h3>Start with a project</h3><p>Create a project in the sidebar to organise client requests and briefs.</p></div>}
+          {projectId && !chatId && <div className="empty-card"><span className="empty-icon">◫</span><h3>Start a conversation</h3><p>Add a conversation for {selectedProject?.name} to analyse a client request.</p></div>}
+
+          {chatId && <div className="workspace-content">
+            <section className="intake-section" aria-labelledby="intake-heading">
+              <div className="section-heading"><div><span className="section-kicker">THE STARTING POINT</span><h3 id="intake-heading">Client request</h3></div><span className="section-meta">Original wording preserved</span></div>
+              <form onSubmit={submitAnalysis} className="intake-card">
+                <label htmlFor="client-request">Paste the client’s request</label>
+                <p className="field-help">Add the message as received. BriefReady traces findings back to this text.</p>
+                <textarea id="client-request" value={requestText} onChange={(event) => setRequestText(event.target.value)} placeholder="Paste a client email, meeting note, or project request here..." />
+                <div className="intake-actions">
+                  <label className="project-type-field">Project type <select value={projectType} onChange={(event) => setProjectType(event.target.value as ClientInput['project_type'])}><option value="software">Software</option><option value="other">Other</option><option value="unknown">Unknown</option></select></label>
+                  <button type="submit" className="primary-button" disabled={!!busy || !requestText.trim()}>{busy === 'analysis' ? <><span className="button-spinner" /> Analysing request…</> : 'Analyse and save'}</button>
+                </div>
+                {isMockMode && <p className="sample-note">Sample mode: the prefilled request has a full example analysis. New text stays free of invented findings.</p>}
+              </form>
+            </section>
+
+            <section className="history-section" aria-labelledby="history-heading">
+              <div className="section-heading"><div><span className="section-kicker">YOUR WORK</span><h3 id="history-heading">Saved analyses</h3></div><span className="section-meta">{runs.length} {runs.length === 1 ? 'analysis' : 'analyses'}</span></div>
+              {runs.length === 0 ? <div className="history-empty">Your first analysis will appear here.</div> : <div className="run-list">{runs.map((item) => <button key={item.id} type="button" onClick={() => selectRun(item.id)} aria-pressed={runId === item.id} className={`run-card ${runId === item.id ? 'selected' : ''}`}><span className="run-card-icon">◈</span><span className="run-card-copy"><strong>{item.input_preview}</strong><small>{runId === item.id ? 'Currently viewing' : 'Open analysis'}</small></span><span className="run-card-chevron">›</span></button>)}</div>}
+            </section>
+
+            {loadingRun && <div role="status" className="loading-card"><span className="button-spinner" /> Loading saved analysis…</div>}
+            {run && <section className="results-section" aria-label="Analysis results">
+              <div className="section-heading"><div><span className="section-kicker">ANALYSIS OUTPUT</span><h3>Review the findings</h3></div><span className={`result-status ${run.response.analysis_status === 'degraded' ? 'degraded' : ''}`}>{run.response.analysis_status === 'degraded' ? 'Needs review' : 'Analysis complete'}</span></div>
+              {run.response.analysis_status === 'degraded' && <p role="status" className="message-banner warning-banner">Analysis is incomplete. Review the warnings before using this brief.</p>}
+              {run.response.warnings.map((warning, index) => <p key={`analysis-${index}`} className="message-banner warning-banner">{warning}</p>)}
+              {run.response.extractor_results.flatMap((item) => item.warnings).map((warning, index) => <p key={index} className="message-banner warning-banner">{warning}</p>)}
+              <RequirementReview analysis={run.response} />
+              <div className="result-columns">
+                <BriefEditor content={draft} versions={versions} selectedVersion={selectedVersion} saving={busy === 'brief'} onChange={setDraft} onSave={saveBrief} onSelectVersion={(version) => { setDraft(version.content); setSelectedVersion(version.version) }} onCopy={copyBrief} />
+                <QuestionsPanel questions={run.response.questions} />
+              </div>
+            </section>}
+          </div>}
+        </div>
       </main>
     </div>
   )

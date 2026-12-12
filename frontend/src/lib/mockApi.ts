@@ -1,4 +1,4 @@
-import fixture from '../../../shared/fixtures/analysis-website.json'
+import fixture from '../../../shared/fixtures/analysis-full-pipeline.json'
 import type { AnalysisResponse, AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, Project } from '../types/api'
 import type { BriefReadyApi } from './api'
 
@@ -37,7 +37,7 @@ function mockResponse(input: ClientInput, runId: string): AnalysisResponse {
   }
   return {
     analysis_id: runId, analysis_status: 'degraded', warnings: ['No fixture analysis exists for this request.'], input, requirements: [],
-    extractor_results: [{ extractor: 'gemini', requirements: [], warnings: ['Offline sample mode only analyzes the prefilled bakery request.'] }],
+    extractor_results: [{ extractor: 'gemini', requirements: [], warnings: ['Offline sample mode only analyzes the prefilled sample request.'] }],
     questions: [], tasks: [], stack_candidates: [],
     brief_markdown: '# Draft brief\n\nNo analysis is available for this text in offline sample mode. Connect the backend to analyze it.\n',
   }
