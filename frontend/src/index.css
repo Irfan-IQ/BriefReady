@@ -108,7 +108,24 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .loading-card { padding: 14px; color: var(--muted); font-size: 13px; }
 .result-status { color: var(--success); background: #e8f4eb; border: 1px solid #cce6d3; border-radius: 100px; padding: 3px 10px; font-size: 11px; font-weight: 500; }
 .result-status.degraded { color: var(--warning); background: #fff4da; border-color: #ecd29c; }
-.result-columns { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
+.result-columns { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+
+/* Chat turn */
+.turn { display: grid; gap: 14px; margin-top: 8px; }
+.user-bubble { justify-self: end; max-width: 85%; background: var(--accent-soft); color: var(--text); padding: 10px 14px; border-radius: 16px 16px 4px 16px; font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-block { display: grid; gap: 10px; }
+.assistant-status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+
+/* Collapsible panels inside an assistant turn */
+.panel-fold { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.panel-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; cursor: pointer; list-style: none; font: 600 14px Manrope, sans-serif; color: var(--text); user-select: none; }
+.panel-fold > summary::-webkit-details-marker { display: none; }
+.panel-fold > summary::after { content: '›'; color: var(--muted); font-size: 18px; transition: transform .15s; }
+.panel-fold[open] > summary::after { transform: rotate(90deg); }
+.panel-fold > summary:hover { background: var(--surface-soft); }
+.panel-fold[open] > summary { border-bottom: 1px solid var(--border); }
+.panel-fold-body { padding: 14px; }
+.panel-fold-body > *:first-child { margin-top: 0; }
 .empty-card { text-align: center; padding: 40px 24px; }
 .empty-icon { display: none; }
 .empty-card h3 { font: 600 16px Manrope, sans-serif; color: var(--text); margin: 0 0 6px; }
@@ -154,7 +171,11 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .findings-empty p { color: #81758d; font-size: 13px; margin: 6px 0 0; }
 
 /* Brief and immutable history */
-.brief-panel { min-width: 0; padding: 23px; }
+.brief-panel { min-width: 0; padding: 0; background: transparent; border: 0; box-shadow: none; border-radius: 0; }
+.panel-fold-body > .brief-panel,
+.panel-fold-body > .questions-panel,
+.panel-fold-body > .delivery-panel,
+.panel-fold-body > .phase-panel { padding: 0; background: transparent; border: 0; box-shadow: none; border-radius: 0; }
 .brief-panel-header { display: flex; justify-content: space-between; gap: 15px; }
 .brief-panel-header h4 { color: #100c40; font: 800 20px/1.4 Manrope, sans-serif; letter-spacing: -.035em; margin: 4px 0; }
 .brief-panel-header p { color: #7c7089; font-size: 12px; line-height: 1.5; margin: 0; }

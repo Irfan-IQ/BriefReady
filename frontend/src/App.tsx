@@ -231,17 +231,19 @@ function App() {
             </section>
 
             {loadingRun && <div role="status" className="loading-card"><span className="button-spinner" /> Loading analysis…</div>}
-            {run && <section className="results-section" aria-label="Analysis results">
-              <div className="section-heading"><h3>Findings</h3><span className={`result-status ${run.response.analysis_status === 'degraded' ? 'degraded' : ''}`}>{run.response.analysis_status === 'degraded' ? 'Needs review' : 'Complete'}</span></div>
-              {(run.response.analysis_status === 'degraded' || analysisWarnings.length > 0) && <div role="status" className="analysis-warning-card"><div><span className="warning-icon" aria-hidden="true">!</span><div><strong>Review before using this analysis</strong><p>{run.response.analysis_status === 'degraded' ? 'Some analysis steps were incomplete.' : 'The analysis completed with notes to review.'}</p></div></div>{analysisWarnings.length > 0 && <ul>{analysisWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
-              <RequirementReview analysis={run.response} />
-              <div className="result-columns">
-                <BriefEditor content={draft} versions={versions} selectedVersion={selectedVersion} saving={busy === 'brief'} onChange={setDraft} onSave={saveBrief} onSelectVersion={(version) => { setDraft(version.content); setSelectedVersion(version.version) }} onCopy={copyBrief} />
-                <QuestionsPanel key={run.id} projectId={projectId!} chatId={run.chat_id} runId={run.id} questions={run.response.questions} />
-              </div>
-              <div className="delivery-sections">
-                <ActionPlan key={`plan-${run.id}`} projectId={projectId!} chatId={run.chat_id} runId={run.id} tasks={run.response.tasks} questions={run.response.questions} />
-                {run.response.input.project_type === 'software' && <StackPanel key={`stack-${run.id}`} projectId={projectId!} chatId={run.chat_id} runId={run.id} candidates={run.response.stack_candidates} />}
+            {run && <section className="turn" aria-label="Analysis turn">
+              <div className="user-bubble">{run.response.input.text}</div>
+              <div className="assistant-block">
+                <div className="assistant-status">
+                  <span className={`result-status ${run.response.analysis_status === 'degraded' ? 'degraded' : ''}`}>{run.response.analysis_status === 'degraded' ? 'Needs review' : 'Complete'}</span>
+                  <span>Analysis of your request</span>
+                </div>
+                {(run.response.analysis_status === 'degraded' || analysisWarnings.length > 0) && <div role="status" className="analysis-warning-card"><div><span className="warning-icon" aria-hidden="true">!</span><div><strong>Review before using this analysis</strong><p>{run.response.analysis_status === 'degraded' ? 'Some analysis steps were incomplete.' : 'The analysis completed with notes to review.'}</p></div></div>{analysisWarnings.length > 0 && <ul>{analysisWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
+                <details open className="panel-fold"><summary>Requirement review</summary><div className="panel-fold-body"><RequirementReview analysis={run.response} /></div></details>
+                <details open className="panel-fold"><summary>Brief{selectedVersion ? ` · v${selectedVersion}` : ''}</summary><div className="panel-fold-body"><BriefEditor content={draft} versions={versions} selectedVersion={selectedVersion} saving={busy === 'brief'} onChange={setDraft} onSave={saveBrief} onSelectVersion={(version) => { setDraft(version.content); setSelectedVersion(version.version) }} onCopy={copyBrief} /></div></details>
+                <details className="panel-fold"><summary>Clarifying questions{run.response.questions?.length ? ` · ${run.response.questions.length}` : ''}</summary><div className="panel-fold-body"><QuestionsPanel key={run.id} projectId={projectId!} chatId={run.chat_id} runId={run.id} questions={run.response.questions} /></div></details>
+                <details className="panel-fold"><summary>Action plan{run.response.tasks?.length ? ` · ${run.response.tasks.length}` : ''}</summary><div className="panel-fold-body"><ActionPlan key={`plan-${run.id}`} projectId={projectId!} chatId={run.chat_id} runId={run.id} tasks={run.response.tasks} questions={run.response.questions} /></div></details>
+                {run.response.input.project_type === 'software' && <details className="panel-fold"><summary>Stack recommendation{run.response.stack_candidates?.length ? ` · ${run.response.stack_candidates.length}` : ''}</summary><div className="panel-fold-body"><StackPanel key={`stack-${run.id}`} projectId={projectId!} chatId={run.chat_id} runId={run.id} candidates={run.response.stack_candidates} /></div></details>}
               </div>
             </section>}
           </div>}
