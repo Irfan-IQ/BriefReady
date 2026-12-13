@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
-import { CalendarDays, FileText, MessageSquare, MoreHorizontal, Plus, Search, X } from 'lucide-react'
+import { CalendarDays, FileText, MessageSquare, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react'
 import { ChatComposer, type ChatComposerHandle } from '../components/ChatComposer'
 import { FloatingMenu } from '../components/FloatingMenu'
 import { useApi, useChats, useFocusComposerShortcut, useProject } from '../lib/hooks'
@@ -63,6 +63,7 @@ function ProjectOverviewInner() {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [editing, setEditing] = useState(false)
   const [renaming, setRenaming] = useState(false)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [visible, setVisible] = useState(20)
@@ -86,8 +87,11 @@ function ProjectOverviewInner() {
   }
   async function deleteProject() {
     setMenu(null)
-    if (!projectId || !window.confirm(`Delete ${project?.name ?? 'this project'} and its chats?`)) return
-    try { await api.deleteProject(projectId); refreshWorkspace(); navigate('/app/projects') } catch (reason) { setError((reason as Error).message) }
+    setDeleteConfirmOpen(true)
+  }
+  async function confirmDeleteProject() {
+    if (!projectId) return
+    try { await api.deleteProject(projectId); refreshWorkspace(); navigate('/app/projects') } catch (reason) { setError((reason as Error).message); setDeleteConfirmOpen(false) }
   }
   async function renameChat(chat: Chat) {
     setMenu(null)
@@ -150,8 +154,16 @@ function ProjectOverviewInner() {
       {detailsOpen && <div className="project-info-scrim" onClick={() => setDetailsOpen(false)} />}
       {editing && <EditProjectDialog project={project} onClose={() => setEditing(false)} onSave={async (input) => { await update(input); setEditing(false) }} />}
       {renaming && <RenameProjectDialog project={project} onClose={() => setRenaming(false)} onSave={async (name) => { await update({ name }); setRenaming(false) }} />}
+      {deleteConfirmOpen && <DeleteProjectDialog projectName={project.name} onClose={() => setDeleteConfirmOpen(false)} onConfirm={() => void confirmDeleteProject()} />}
     </>}
   </div>
+}
+
+function DeleteProjectDialog({ projectName, onClose, onConfirm }: { projectName: string; onClose: () => void; onConfirm: () => void }) {
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busy) onClose() }; document.addEventListener('keydown', escape); return () => document.removeEventListener('keydown', escape) }, [busy, onClose])
+  function confirm() { setBusy(true); onConfirm() }
+  return <div className="project-delete-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}><div className="project-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="project-delete-title" aria-describedby="project-delete-description"><div className="project-delete-icon" aria-hidden="true"><Trash2 size={22} /></div><div className="project-delete-copy"><h2 id="project-delete-title">Delete project?</h2><p id="project-delete-description">This will permanently delete <strong>{projectName}</strong>, including its chats and analyses.</p></div><div className="project-delete-actions"><button type="button" onClick={onClose} disabled={busy}>Keep project</button><button type="button" className="project-delete-confirm" onClick={confirm} disabled={busy}>{busy ? 'Deleting…' : 'Delete project'}</button></div></div></div>
 }
 
 function RenameProjectDialog({ project, onClose, onSave }: { project: Project; onClose: () => void; onSave: (name: string) => Promise<void> }) {
