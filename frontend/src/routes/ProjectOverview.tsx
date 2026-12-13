@@ -62,6 +62,7 @@ function ProjectOverviewInner() {
   const [menu, setMenu] = useState<string | null>(null)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [editing, setEditing] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [visible, setVisible] = useState(20)
@@ -81,9 +82,7 @@ function ProjectOverviewInner() {
   }
   async function renameProject() {
     setMenu(null)
-    const name = window.prompt('Rename project', project?.name)?.trim()
-    if (!name || name === project?.name) return
-    try { await update({ name }) } catch (reason) { setError((reason as Error).message) }
+    setRenaming(true)
   }
   async function deleteProject() {
     setMenu(null)
@@ -150,8 +149,18 @@ function ProjectOverviewInner() {
       </div>
       {detailsOpen && <div className="project-info-scrim" onClick={() => setDetailsOpen(false)} />}
       {editing && <EditProjectDialog project={project} onClose={() => setEditing(false)} onSave={async (input) => { await update(input); setEditing(false) }} />}
+      {renaming && <RenameProjectDialog project={project} onClose={() => setRenaming(false)} onSave={async (name) => { await update({ name }); setRenaming(false) }} />}
     </>}
   </div>
+}
+
+function RenameProjectDialog({ project, onClose, onSave }: { project: Project; onClose: () => void; onSave: (name: string) => Promise<void> }) {
+  const [name, setName] = useState(project.name)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => { const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }; document.addEventListener('keydown', escape); return () => document.removeEventListener('keydown', escape) }, [onClose])
+  async function submit(event: React.FormEvent) { event.preventDefault(); const value = name.trim(); if (!value || value === project.name) { onClose(); return }; setBusy(true); setError(''); try { await onSave(value) } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) } }
+  return <div className="project-rename-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><form className="project-rename-dialog" role="dialog" aria-modal="true" aria-labelledby="project-rename-title" onSubmit={(event) => void submit(event)}><div className="project-edit-head"><h2 id="project-rename-title">Rename project</h2><button type="button" className="project-icon-button" aria-label="Close" onClick={onClose}><X size={18} /></button></div><p className="project-rename-hint">Choose a clear name for this workspace.</p><label>Project name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required autoFocus /></label>{error && <p role="alert" className="message-banner error-banner">{error}</p>}<div className="project-edit-actions"><button type="button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Rename project'}</button></div></form></div>
 }
 
 function EditProjectDialog({ project, onClose, onSave }: { project: Project; onClose: () => void; onSave: (input: ProjectUpdate) => Promise<void> }) {
