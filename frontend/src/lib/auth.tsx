@@ -215,7 +215,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       const res = await authApi.login({ email, password })
       applyState({ kind: 'user', user: res.user })
-      await migratePendingGuestSnapshot(res.user.id)
+      // Guest data transfer can take longer than authentication. The auth
+      // context tracks its result separately, so it must not hold the form open.
+      void migratePendingGuestSnapshot(res.user.id)
     },
     [applyState, migratePendingGuestSnapshot],
   )
