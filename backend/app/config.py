@@ -17,8 +17,8 @@ class Settings(BaseSettings):
     analysis_provider: Literal["mock", "gemini"] = "gemini"
     gemini_mock_mode: bool = False
     gemini_max_retries: int = 3
-    gemini_request_timeout_seconds: float = 30
-    gemini_total_timeout_seconds: float = 90
+    gemini_request_timeout_seconds: float = 60
+    gemini_total_timeout_seconds: float = 180
     gemini_rate_limit_cooldown_seconds: float = 60
     analysis_max_revisions: int = Field(default=2, ge=0, le=3)
     analysis_revision_flag_threshold: int = Field(default=2, ge=1, le=20)

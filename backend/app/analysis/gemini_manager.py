@@ -45,7 +45,7 @@ class GeminiKeyManager:
     """
 
     def __init__(self, keys: list[tuple[str, str]], *, max_retries: int = 3,
-                 request_timeout_seconds: float = 30, total_timeout_seconds: float = 90,
+                 request_timeout_seconds: float = 60, total_timeout_seconds: float = 180,
                  rate_limit_cooldown_seconds: float = 60,
                  client_factory: Callable[[str], Any] | None = None) -> None:
         self._states = [CredentialState(identifier=name, key=key) for name, key in keys]
