@@ -10,6 +10,7 @@ import { SignupPage } from './routes/auth/SignupPage'
 import { SettingsPage } from './routes/auth/SettingsPage'
 import { AppLayout } from './layout/AppLayout'
 import { AboutPage } from './routes/AboutPage'
+import { UnderTheHoodPage } from './routes/UnderTheHoodPage'
 import { NewChatPage } from './routes/NewChatPage'
 import { LibraryPage } from './routes/LibraryPage'
 import { AnalysisLoadingProvider } from './components/AnalysisLoading'
@@ -47,6 +48,7 @@ function App() {
           <Route path="/" element={<AppLayout />}>
             <Route index element={<Dashboard />} />
             <Route path="about" element={<AboutPage />} />
+            <Route path="under-the-hood" element={<UnderTheHoodPage />} />
             <Route path="app" element={<Navigate to="/" replace />} />
             <Route path="app/new" element={<NewChatPage />} />
             <Route path="app/projects" element={<LibraryPage key="projects" kind="projects" />} />

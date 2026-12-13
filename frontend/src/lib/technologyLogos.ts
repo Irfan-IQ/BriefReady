@@ -131,7 +131,6 @@ const ALIASES: Record<string, string> = {
   css: 'css3',
   angularjs: 'angular',
   nuxtjs: 'nuxt',
-  nuxt3: 'nuxt',
   js: 'javascript',
   ts: 'typescript',
   tailwindcss: 'tailwind',
