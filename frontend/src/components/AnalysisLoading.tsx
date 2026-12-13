@@ -25,7 +25,7 @@ function LoadingScreen({ state, close }: { state: LoadingState; close: () => voi
   const [reducedMotion] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
   const [elapsed, setElapsed] = useState(0)
   const targetIsOpen = !!state.target && location.pathname === state.target
-  const canReveal = state.ready && targetIsOpen && (reducedMotion || elapsed >= 2100)
+  const canReveal = state.ready && targetIsOpen
 
   useEffect(() => {
     if (canReveal) return
@@ -35,7 +35,7 @@ function LoadingScreen({ state, close }: { state: LoadingState; close: () => voi
 
   useEffect(() => {
     if (!canReveal) return
-    const timer = window.setTimeout(close, reducedMotion ? 250 : 450)
+    const timer = window.setTimeout(close, reducedMotion ? 0 : 380)
     return () => window.clearTimeout(timer)
   }, [canReveal, close, reducedMotion])
 

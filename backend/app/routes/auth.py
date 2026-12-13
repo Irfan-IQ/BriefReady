@@ -86,7 +86,7 @@ class GuestProjectItem(BaseModel):
 
 class GuestChatItem(BaseModel):
     id: str
-    project_id: str
+    project_id: str | None
     title: str = Field(min_length=1, max_length=120)
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -279,6 +279,7 @@ def migrate_guest(
             chat = Chat(
                 id=server_chat_id,
                 project_id=server_project_id,
+                user_id=current_user.id,
                 title=guest_chat.title.strip(),
                 created_at=chat_created,
                 updated_at=chat_updated,
@@ -348,6 +349,47 @@ def migrate_guest(
                             created_at=run_created,
                         )
                     )
+
+    for guest_chat in payload.chats.get("standalone", []):
+        server_chat_id = new_id()
+        chat_created = _ensure_tz(guest_chat.created_at)
+        chat_updated = _ensure_tz(guest_chat.updated_at or guest_chat.created_at)
+        db.add(Chat(id=server_chat_id, project_id=None, user_id=current_user.id,
+                    title=guest_chat.title.strip(), created_at=chat_created, updated_at=chat_updated))
+        db.flush()
+        chat_map[guest_chat.id] = server_chat_id
+        for guest_run in payload.analyses.get(guest_chat.id, []):
+            server_run_id = new_id()
+            parsed_response = AnalysisResponse.model_validate(guest_run.response)
+            response_dict = parsed_response.model_dump(mode="json")
+            response_dict["analysis_id"] = server_run_id
+            client_input: ClientInput = parsed_response.input
+            run_created = _ensure_tz(guest_run.created_at)
+            message = Message(id=new_id(), chat_id=server_chat_id, role="client",
+                              content=client_input.text or "(migrated guest request)", created_at=run_created)
+            db.add(message)
+            db.flush()
+            db.add(AnalysisRun(id=server_run_id, chat_id=server_chat_id, source_message_id=message.id,
+                               input_json=client_input.model_dump(mode="json"), response_json=response_dict,
+                               created_at=run_created))
+            db.flush()
+            analysis_map[guest_run.id] = server_run_id
+            guest_briefs = sorted(payload.briefs.get(guest_run.id, []), key=lambda item: item.version)
+            if guest_briefs:
+                seen_versions: set[int] = set()
+                for guest_brief in guest_briefs:
+                    if guest_brief.version in seen_versions:
+                        continue
+                    seen_versions.add(guest_brief.version)
+                    server_brief_id = new_id()
+                    db.add(BriefVersion(id=server_brief_id, analysis_run_id=server_run_id,
+                                        version=guest_brief.version, content=guest_brief.content,
+                                        created_at=_ensure_tz(guest_brief.created_at)))
+                    brief_map[guest_brief.id] = server_brief_id
+            else:
+                db.add(BriefVersion(id=new_id(), analysis_run_id=server_run_id, version=1,
+                                    content=parsed_response.brief_markdown or "# Draft brief\n",
+                                    created_at=run_created))
 
     result = GuestMigrateResponse(
         migration_token=payload.migration_token,

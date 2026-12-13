@@ -20,7 +20,7 @@ export function AppLayout() {
   const { state: authState, logout } = useAuth()
   const { migrationError, dismissMigrationError } = useGuestMigration()
   const { data: projects, error: projectsError, loading, reload } = useProjects()
-  const [allChats, setAllChats] = useState<Record<string, Chat[]>>({})
+  const [allChats, setAllChats] = useState<Chat[]>([])
   const [chatRevision, setChatRevision] = useState(0)
   const [chatError, setChatError] = useState('')
   const [collapsed, setCollapsed] = useState(readCollapsed)
@@ -41,11 +41,11 @@ export function AppLayout() {
   }, [location.pathname, reload])
   useEffect(() => {
     let active = true
-    Promise.all((projects ?? []).map(async (project) => [project.id, await api.listChats(project.id)] as const))
-      .then((pairs) => { if (active) { setAllChats(Object.fromEntries(pairs)); setChatError('') } })
+    api.listAllChats()
+      .then((items) => { if (active) { setAllChats(items); setChatError('') } })
       .catch((reason: Error) => { if (active) setChatError(reason.message) })
     return () => { active = false }
-  }, [api, projects, chatRevision])
+  }, [api, chatRevision])
   useEffect(() => {
     if (!menu) return
     function close(event: MouseEvent) {
@@ -58,7 +58,7 @@ export function AppLayout() {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', escape) }
   }, [menu, newRef, notificationRef, profileRef])
 
-  const chats = useMemo(() => Object.values(allChats).flat().sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)), [allChats])
+  const chats = useMemo(() => [...allChats].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)), [allChats])
   const sortedProjects = useMemo(() => [...(projects ?? [])].sort((a, b) => Date.parse(projectActivityAt(b, chats)) - Date.parse(projectActivityAt(a, chats))), [projects, chats])
   const userName = authState.kind === 'user' ? authState.user.display_name?.trim() || authState.user.email.split('@')[0] : ''
   const initials = userName.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')
@@ -108,10 +108,10 @@ export function AppLayout() {
         {menu === 'new' && <div className="br-dropdown br-new-menu"><button type="button" onClick={openProjectCreate}><Folder size={19} /><span><b>New Project</b><small>Create a project and organise work.</small></span></button><Link to="/app/new" onClick={() => setMenu(null)}><MessageCircle size={19} /><span><b>New Chat</b><small>Analyse a new client request.</small></span></Link></div>}
       </div>
       <section className="br-sidebar-section"><button type="button" className="br-sidebar-heading" aria-expanded={projectsOpen} title="Projects" onClick={() => setProjectsOpen(!projectsOpen)}><span>Projects</span><ChevronDown size={17} className={projectsOpen ? 'open' : ''} /></button>
-        {projectsOpen && <div className="br-project-list">{sortedProjects.slice(0, 3).map((item) => <NavLink key={item.id} to={`/app/p/${item.id}`} title={item.name} className="br-project-row"><Folder size={19} /><span><strong>{item.name}</strong><small>{(allChats[item.id] ?? []).length} {(allChats[item.id] ?? []).length === 1 ? 'chat' : 'chats'} · {relativeTime(projectActivityAt(item, chats))}</small></span></NavLink>)}{!loading && sortedProjects.length === 0 && <p className="br-empty-side">No projects yet.</p>}<Link to="/app/projects" className="br-sidebar-view-all">View all projects <ArrowRight size={14} /></Link></div>}
+        {projectsOpen && <div className="br-project-list">{sortedProjects.slice(0, 3).map((item) => { const count = chats.filter((chat) => chat.project_id === item.id).length; return <NavLink key={item.id} to={`/app/p/${item.id}`} title={item.name} className="br-project-row"><Folder size={19} /><span><strong>{item.name}</strong><small>{count} {count === 1 ? 'chat' : 'chats'} · {relativeTime(projectActivityAt(item, chats))}</small></span></NavLink> })}{!loading && sortedProjects.length === 0 && <p className="br-empty-side">No projects yet.</p>}<Link to="/app/projects" className="br-sidebar-view-all">View all projects <ArrowRight size={14} /></Link></div>}
       </section>
       <section className="br-sidebar-section br-recent-section"><button type="button" className="br-sidebar-heading" aria-expanded={chatsOpen} title="Recent chats" onClick={() => setChatsOpen(!chatsOpen)}><span>Recent Chats</span><ChevronDown size={17} className={chatsOpen ? 'open' : ''} /></button>
-        {chatsOpen && <div className="br-recent-list">{chats.slice(0, visibleChats).map((item, index) => <Link key={item.id} to={`/app/p/${item.project_id}/c/${item.id}`} title={item.title} className={`br-recent-row ${index >= visibleChats - 10 && visibleChats > 10 ? 'br-revealed' : ''}`}><MessageCircle size={18} /><span>{item.title}</span></Link>)}{!loading && chats.length === 0 && <p className="br-empty-side">No chats yet.</p>}{visibleChats < chats.length && <button type="button" className="br-sidebar-view-all" onClick={() => setVisibleChats((count) => count + 10)}>Load more</button>}<Link to="/app/chats" className="br-sidebar-view-all">View all chats <ArrowRight size={14} /></Link></div>}
+        {chatsOpen && <div className="br-recent-list">{chats.slice(0, visibleChats).map((item, index) => <Link key={item.id} to={item.project_id ? `/app/p/${item.project_id}/c/${item.id}` : `/app/c/${item.id}`} title={item.title} className={`br-recent-row ${index >= visibleChats - 10 && visibleChats > 10 ? 'br-revealed' : ''}`}><MessageCircle size={18} /><span>{item.title}</span></Link>)}{!loading && chats.length === 0 && <p className="br-empty-side">No chats yet.</p>}{visibleChats < chats.length && <button type="button" className="br-sidebar-view-all" onClick={() => setVisibleChats((count) => count + 10)}>Load more</button>}<Link to="/app/chats" className="br-sidebar-view-all">View all chats <ArrowRight size={14} /></Link></div>}
       </section>
     </aside>
     <main className="main-content br-main">

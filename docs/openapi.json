@@ -5,6 +5,164 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/auth/signup": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Signup",
+        "operationId": "signup_auth_signup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthUserResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Login",
+        "operationId": "login_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthUserResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Me",
+        "operationId": "me_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthUserResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/migrate-guest": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Migrate Guest",
+        "operationId": "migrate_guest_auth_migrate_guest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestSnapshotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestMigrateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects": {
       "get": {
         "tags": [
@@ -424,6 +582,31 @@
         }
       }
     },
+    "/api/v1/chats": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "List All Chats",
+        "operationId": "list_all_chats_api_v1_chats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChatRead"
+                  },
+                  "type": "array",
+                  "title": "Response List All Chats Api V1 Chats Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/chats/{chat_id}": {
       "get": {
         "tags": [
@@ -614,6 +797,47 @@
                     "$ref": "#/components/schemas/MessageRead"
                   },
                   "title": "Response List Messages Api V1 Projects  Project Id  Chats  Chat Id  Messages Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analyses/quick": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Quick Analysis",
+        "operationId": "quick_analysis_api_v1_analyses_quick_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickAnalysisRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickAnalysisResponse"
                 }
               }
             }
@@ -1644,7 +1868,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ClientInput"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ClientInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StatelessAnalysisRequest"
+                  }
+                ],
+                "title": "Client Input"
               }
             }
           },
@@ -2153,6 +2385,18 @@
         ],
         "title": "AnalysisRunSummary"
       },
+      "AuthUserResponse": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "title": "AuthUserResponse"
+      },
       "BlockedTask": {
         "properties": {
           "task": {
@@ -2267,7 +2511,14 @@
             "title": "Id"
           },
           "project_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Project Id"
           },
           "title": {
@@ -2544,6 +2795,7 @@
             "type": "string",
             "enum": [
               "software",
+              "hardware",
               "other",
               "unknown"
             ],
@@ -3057,6 +3309,434 @@
         ],
         "title": "GraphNode"
       },
+      "GuestAnalysisItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "chat_id": {
+            "type": "string",
+            "title": "Chat Id"
+          },
+          "source_message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Message Id"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "response": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Response"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "chat_id",
+          "response"
+        ],
+        "title": "GuestAnalysisItem"
+      },
+      "GuestBriefItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "analysis_run_id": {
+            "type": "string",
+            "title": "Analysis Run Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Content"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "analysis_run_id",
+          "version",
+          "content"
+        ],
+        "title": "GuestBriefItem"
+      },
+      "GuestChatItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "title"
+        ],
+        "title": "GuestChatItem"
+      },
+      "GuestKnowledgeItem": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "shared_context": {
+            "type": "string",
+            "maxLength": 20000,
+            "title": "Shared Context",
+            "default": ""
+          },
+          "confirmed_requirements": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Confirmed Requirements"
+          },
+          "unresolved_requirements": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Unresolved Requirements"
+          },
+          "open_questions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Open Questions"
+          },
+          "latest_brief_markdown": {
+            "type": "string",
+            "title": "Latest Brief Markdown",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id"
+        ],
+        "title": "GuestKnowledgeItem"
+      },
+      "GuestMigrateResponse": {
+        "properties": {
+          "migration_token": {
+            "type": "string",
+            "title": "Migration Token"
+          },
+          "projects": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Projects"
+          },
+          "chats": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Chats"
+          },
+          "analyses": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Analyses"
+          },
+          "briefs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Briefs"
+          },
+          "knowledge": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Knowledge"
+          }
+        },
+        "type": "object",
+        "required": [
+          "migration_token",
+          "projects",
+          "chats",
+          "analyses",
+          "briefs",
+          "knowledge"
+        ],
+        "title": "GuestMigrateResponse"
+      },
+      "GuestProjectItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000,
+            "title": "Description",
+            "default": ""
+          },
+          "shared_context": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Context"
+          },
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "project_type": {
+            "type": "string",
+            "enum": [
+              "software",
+              "hardware",
+              "unknown",
+              "other"
+            ],
+            "title": "Project Type",
+            "default": "unknown"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "context_files": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Context Files"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "GuestProjectItem"
+      },
+      "GuestSnapshotRequest": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Version",
+            "default": 1
+          },
+          "migration_token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Migration Token"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/GuestProjectItem"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "chats": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/GuestChatItem"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Chats"
+          },
+          "analyses": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/GuestAnalysisItem"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Analyses"
+          },
+          "briefs": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/GuestBriefItem"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Briefs"
+          },
+          "knowledge": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GuestKnowledgeItem"
+            },
+            "type": "object",
+            "title": "Knowledge"
+          },
+          "shared_context": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Shared Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "migration_token"
+        ],
+        "title": "GuestSnapshotRequest"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3098,6 +3778,7 @@
             "type": "string",
             "enum": [
               "software",
+              "hardware",
               "other",
               "unknown"
             ],
@@ -3147,6 +3828,27 @@
         ],
         "title": "ImportResponse"
       },
+      "LoginRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest"
+      },
       "MessageRead": {
         "properties": {
           "id": {
@@ -3180,6 +3882,27 @@
           "created_at"
         ],
         "title": "MessageRead"
+      },
+      "ProjectContextFile": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "size"
+        ],
+        "title": "ProjectContextFile"
       },
       "ProjectContextRead": {
         "properties": {
@@ -3224,6 +3947,54 @@
             "maxLength": 5000,
             "title": "Description",
             "default": ""
+          },
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "project_type": {
+            "type": "string",
+            "enum": [
+              "software",
+              "hardware",
+              "unknown",
+              "other"
+            ],
+            "title": "Project Type",
+            "default": "unknown"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "shared_context": {
+            "type": "string",
+            "maxLength": 20000,
+            "title": "Shared Context",
+            "default": ""
+          },
+          "context_files": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectContextFile"
+            },
+            "type": "array",
+            "title": "Context Files"
           }
         },
         "type": "object",
@@ -3292,6 +4063,52 @@
             "title": "Shared Context",
             "default": ""
           },
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "project_type": {
+            "type": "string",
+            "enum": [
+              "software",
+              "hardware",
+              "unknown",
+              "other"
+            ],
+            "title": "Project Type",
+            "default": "unknown"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "context_files": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectContextFile"
+            },
+            "type": "array",
+            "title": "Context Files"
+          },
+          "metadata_state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata State"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -3351,10 +4168,164 @@
               }
             ],
             "title": "Shared Context"
+          },
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "project_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "software",
+                  "hardware",
+                  "unknown",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Type"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "context_files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProjectContextFile"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Files"
+          },
+          "rejected_metadata": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "client_name",
+                    "project_type",
+                    "deadline"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected Metadata"
           }
         },
         "type": "object",
         "title": "ProjectUpdate"
+      },
+      "QuickAnalysisRequest": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "chat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Id"
+          },
+          "input": {
+            "$ref": "#/components/schemas/ClientInput"
+          },
+          "request_token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "input",
+          "request_token"
+        ],
+        "title": "QuickAnalysisRequest"
+      },
+      "QuickAnalysisResponse": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "chat_id": {
+            "type": "string",
+            "title": "Chat Id"
+          },
+          "created_project": {
+            "type": "boolean",
+            "title": "Created Project"
+          },
+          "created_chat": {
+            "type": "boolean",
+            "title": "Created Chat"
+          },
+          "run": {
+            "$ref": "#/components/schemas/AnalysisRunRead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "chat_id",
+          "created_project",
+          "created_chat",
+          "run"
+        ],
+        "title": "QuickAnalysisResponse"
       },
       "RankedClarification": {
         "properties": {
@@ -3513,6 +4484,39 @@
         ],
         "title": "RequirementStatus"
       },
+      "SignupRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "SignupRequest"
+      },
       "SourceEvidence": {
         "properties": {
           "source_id": {
@@ -3545,6 +4549,24 @@
           "end"
         ],
         "title": "SourceEvidence"
+      },
+      "StatelessAnalysisRequest": {
+        "properties": {
+          "input": {
+            "$ref": "#/components/schemas/ClientInput"
+          },
+          "project_context": {
+            "type": "string",
+            "maxLength": 25000,
+            "title": "Project Context",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "input"
+        ],
+        "title": "StatelessAnalysisRequest"
       },
       "TechnologyComponent": {
         "properties": {
@@ -3839,6 +4861,35 @@
           "messages"
         ],
         "title": "ThreadDetail"
+      },
+      "UserOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email"
+        ],
+        "title": "UserOut"
       },
       "ValidationError": {
         "properties": {

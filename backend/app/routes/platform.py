@@ -1,3 +1,4 @@
+import json
 import logging
 from datetime import timedelta
 
@@ -27,7 +28,7 @@ from app.platform_schemas import (
     ProjectCreate, ProjectKnowledgeRead, ProjectRead, ProjectUpdate,
     QuickAnalysisRequest, QuickAnalysisResponse,
 )
-from app.titles import derive_chat_title, derive_project_title, refine_title_from_response
+from app.titles import derive_chat_title, refine_title_from_response
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
 from pydantic import BaseModel
 
@@ -69,6 +70,13 @@ logger = logging.getLogger("briefready.platform")
 _UNSCOPED = object()
 
 
+def _project_analysis_context(project: Project | None) -> str:
+    if project is None:
+        return ""
+    return json.dumps({"shared_context": project.shared_context, "client_name": project.client_name,
+                       "project_type": project.project_type, "deadline": project.deadline.isoformat() if project.deadline else None})
+
+
 def require_project(db: Session, project_id: str, user_id: str | object = _UNSCOPED) -> Project:
     project = db.get(Project, project_id)
     if project is None:
@@ -79,10 +87,17 @@ def require_project(db: Session, project_id: str, user_id: str | object = _UNSCO
 
 
 def require_chat(db: Session, project_id: str, chat_id: str, user_id: str | object = _UNSCOPED) -> Chat:
-    require_project(db, project_id, user_id)
+    if project_id != "standalone":
+        require_project(db, project_id, user_id)
     chat = db.get(Chat, chat_id)
-    if chat is None or chat.project_id != project_id:
+    expected_project_id = None if project_id == "standalone" else project_id
+    if chat is None or chat.project_id != expected_project_id:
         raise HTTPException(status_code=404, detail="Chat not found")
+    if user_id is not _UNSCOPED:
+        # Legacy project chats are authorized through their owner project until backfilled.
+        valid_owner = chat.user_id == user_id if expected_project_id is None else chat.user_id in (None, user_id)
+        if not valid_owner:
+            raise HTTPException(status_code=404, detail="Chat not found")
     return chat
 
 
@@ -204,6 +219,16 @@ def _collect_project_responses(db: Session, project_id: str) -> list[AnalysisRes
     return [AnalysisResponse.model_validate(run.response_json) for run in runs]
 
 
+def _chat_knowledge(db: Session, chat_id: str):
+    runs = list(db.scalars(select(AnalysisRun).where(AnalysisRun.chat_id == chat_id).order_by(AnalysisRun.created_at)))
+    latest_brief = ""
+    if runs:
+        version = db.scalars(select(BriefVersion).where(BriefVersion.analysis_run_id == runs[-1].id)
+                             .order_by(BriefVersion.version.desc())).first()
+        latest_brief = version.content if version else ""
+    return build_knowledge([AnalysisResponse.model_validate(run.response_json) for run in runs], "", latest_brief)
+
+
 def _latest_brief_markdown(db: Session, project_id: str) -> str:
     chat_ids = [chat.id for chat in db.scalars(select(Chat).where(Chat.project_id == project_id))]
     if not chat_ids:
@@ -247,7 +272,7 @@ def create_chat(
     db: Session = Depends(get_db),
 ) -> Chat:
     require_project(db, project_id, current_user.id)
-    chat = Chat(project_id=project_id, title=payload.title)
+    chat = Chat(project_id=project_id, user_id=current_user.id, title=payload.title)
     db.add(chat)
     db.commit()
     db.refresh(chat)
@@ -263,6 +288,14 @@ def list_chats(
 ) -> list[Chat]:
     require_project(db, project_id, current_user.id)
     return list(db.scalars(select(Chat).where(Chat.project_id == project_id).order_by(Chat.created_at.desc())))
+
+
+@router.get("/chats", response_model=list[ChatRead])
+def list_all_chats(
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> list[Chat]:
+    return list(db.scalars(select(Chat).where(Chat.user_id == current_user.id).order_by(Chat.updated_at.desc())))
 
 
 @router.get("/projects/{project_id}/chats/{chat_id}", response_model=ChatRead)
@@ -346,35 +379,26 @@ async def quick_analysis(
                 ),
             )
 
-    created_project = False
-    if payload.project_id is None:
-        project = Project(
-            user_id=current_user.id,
-            name=derive_project_title(payload.input.text),
-            description="",
-        )
-        db.add(project)
-        db.flush()
-        created_project = True
-    else:
-        project = require_project(db, payload.project_id, current_user.id)
+    project = require_project(db, payload.project_id, current_user.id) if payload.project_id else None
 
     created_chat = False
     if payload.chat_id is None:
-        chat = Chat(project_id=project.id, title=derive_chat_title(payload.input.text))
+        chat = Chat(project_id=project.id if project else None, user_id=current_user.id, title=derive_chat_title(payload.input.text))
         db.add(chat)
         db.flush()
         created_chat = True
     else:
-        chat = require_chat(db, project.id, payload.chat_id, current_user.id)
+        chat = require_chat(db, project.id if project else "standalone", payload.chat_id, current_user.id)
 
     analysis_input = resolve_input_type(payload.input)
-    response = await analyze(analysis_input, provider)
+    response = await analyze(analysis_input, provider, _project_analysis_context(project))
     metadata_response = response
-    previous = _collect_project_responses(db, project.id)
-    if previous:
+    previous = _collect_project_responses(db, project.id) if project else []
+    if project and (previous or project.shared_context):
         knowledge = build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id))
         response = merge_with_knowledge(response, knowledge)
+    elif not project and payload.chat_id:
+        response = merge_with_knowledge(response, _chat_knowledge(db, chat.id))
 
     message = Message(chat_id=chat.id, role="client", content=payload.input.text)
     db.add(message)
@@ -389,14 +413,13 @@ async def quick_analysis(
     db.add(run)
     db.flush()
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
-    apply_candidates(project, metadata_response, run.id)
+    if project:
+        apply_candidates(project, metadata_response, run.id)
     chat.updated_at = utc_now()
 
     # Use the title generated during extraction for newly created items.
     refined = refine_title_from_response(response.model_dump(mode="json"))
     if refined:
-        if created_project and project.name == derive_project_title(payload.input.text):
-            project.name = refined[:120]
         if created_chat and chat.title == derive_chat_title(payload.input.text):
             chat.title = refined[:120]
 
@@ -404,7 +427,7 @@ async def quick_analysis(
         QuickAnalysisToken(
             user_id=current_user.id,
             token=payload.request_token,
-            project_id=project.id,
+            project_id=project.id if project else None,
             chat_id=chat.id,
             run_id=run.id,
         )
@@ -423,13 +446,13 @@ async def quick_analysis(
         "Quick analysis %s in chat %s (new_project=%s, new_chat=%s)",
         run.id,
         chat.id,
-        created_project,
+        False,
         created_chat,
     )
     return QuickAnalysisResponse(
-        project_id=project.id,
+        project_id=project.id if project else None,
         chat_id=chat.id,
-        created_project=created_project,
+        created_project=False,
         created_chat=created_chat,
         run=AnalysisRunRead(
             id=run.id,
@@ -451,16 +474,18 @@ async def create_analysis(
     provider: GeminiProvider = Depends(get_analysis_provider),
 ) -> AnalysisRunRead:
     chat = require_chat(db, project_id, chat_id, current_user.id)
-    project = require_project(db, project_id, current_user.id)
+    project = require_project(db, project_id, current_user.id) if project_id != "standalone" else None
     if not payload.text.strip():
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
     analysis_input = resolve_input_type(payload)
-    response = await analyze(analysis_input, provider)
+    response = await analyze(analysis_input, provider, _project_analysis_context(project))
     metadata_response = response
-    previous = _collect_project_responses(db, project_id)
-    if previous:
+    previous = _collect_project_responses(db, project_id) if project else []
+    if project and (previous or project.shared_context):
         knowledge = build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project_id))
         response = merge_with_knowledge(response, knowledge)
+    elif not project:
+        response = merge_with_knowledge(response, _chat_knowledge(db, chat_id))
     message = Message(chat_id=chat_id, role="client", content=payload.text)
     db.add(message)
     db.flush()
@@ -471,7 +496,8 @@ async def create_analysis(
     db.add(run)
     db.flush()
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
-    apply_candidates(project, metadata_response, run.id)
+    if project:
+        apply_candidates(project, metadata_response, run.id)
     if chat.title == "New chat" and not db.scalar(select(AnalysisRun.id).where(AnalysisRun.chat_id == chat_id, AnalysisRun.id != run.id)):
         chat.title = response.chat_title[:120]
     chat.updated_at = utc_now()

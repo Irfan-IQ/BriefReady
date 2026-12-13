@@ -163,6 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       saveProjectContext: async (projectId, sharedContext) => (await resolveAdapter()).saveProjectContext(projectId, sharedContext),
       getProjectKnowledge: async (projectId) => (await resolveAdapter()).getProjectKnowledge(projectId),
       listChats: async (projectId) => (await resolveAdapter()).listChats(projectId),
+      listAllChats: async () => (await resolveAdapter()).listAllChats(),
       createChat: async (projectId, title) => (await resolveAdapter()).createChat(projectId, title),
       renameChat: async (projectId, chatId, title) => (await resolveAdapter()).renameChat(projectId, chatId, title),
       deleteChat: async (projectId, chatId) => (await resolveAdapter()).deleteChat(projectId, chatId),

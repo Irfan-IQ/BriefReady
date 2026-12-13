@@ -5,7 +5,7 @@ import type { ActionBriefResult, ClarificationRankingResult, ClarificationWeight
 import { mockApi } from './mockApi'
 
 export interface QuickAnalysisResult {
-  project_id: string
+  project_id: string | null
   chat_id: string
   created_project: boolean
   created_chat: boolean
@@ -28,6 +28,7 @@ export interface BriefReadyApi {
   saveProjectContext(projectId: string, sharedContext: string): Promise<ProjectContext>
   getProjectKnowledge(projectId: string): Promise<ProjectKnowledge>
   listChats(projectId: string): Promise<Chat[]>
+  listAllChats(): Promise<Chat[]>
   createChat(projectId: string, title: string): Promise<Chat>
   renameChat(projectId: string, chatId: string, title: string): Promise<Chat>
   deleteChat(projectId: string, chatId: string): Promise<void>
@@ -117,6 +118,7 @@ export function createHttpApi(onUnauthorized?: () => void): BriefReadyApi {
     saveProjectContext: (projectId, shared_context) => request(`/api/v1/projects/${projectId}/context`, { method: 'PUT', body: JSON.stringify({ shared_context }) }),
     getProjectKnowledge: (projectId) => request(`/api/v1/projects/${projectId}/knowledge`),
     listChats: (projectId) => request(`/api/v1/projects/${projectId}/chats`),
+    listAllChats: () => request('/api/v1/chats'),
     createChat: (projectId, title) => request(`/api/v1/projects/${projectId}/chats`, { method: 'POST', body: JSON.stringify({ title }) }),
     renameChat: (projectId, chatId, title) => request(chatPath(projectId, chatId), { method: 'PATCH', body: JSON.stringify({ title }) }),
     deleteChat: (projectId, chatId) => request(chatPath(projectId, chatId), { method: 'DELETE' }),

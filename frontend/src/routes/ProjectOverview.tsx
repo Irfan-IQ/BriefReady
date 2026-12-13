@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { CalendarDays, FileText, MessageSquare, MoreHorizontal, Plus, Search, X } from 'lucide-react'
 import { ChatComposer, type ChatComposerHandle } from '../components/ChatComposer'
+import { FloatingMenu } from '../components/FloatingMenu'
 import { useApi, useChats, useFocusComposerShortcut, useProject } from '../lib/hooks'
 import { relativeTime, type WorkspaceContext } from '../layout/workspaceContext'
 import type { Chat, Project, ProjectContextFile, ProjectUpdate } from '../types/api'
@@ -59,6 +60,7 @@ function ProjectOverviewInner() {
   const { data: chats, loading: chatsLoading, error: chatsError, reload: reloadChats } = useChats(projectId)
   const [override, setOverride] = useState<Project | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [editing, setEditing] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -69,13 +71,6 @@ function ProjectOverviewInner() {
   const fileInput = useRef<HTMLInputElement>(null)
   const composer = useRef<ChatComposerHandle>(null)
   useFocusComposerShortcut(composer)
-  useEffect(() => {
-    if (!menu) return
-    const close = (event: MouseEvent) => { if (!(event.target as Element).closest('.project-menu-wrap')) setMenu(null) }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenu(null) }
-    document.addEventListener('click', close); document.addEventListener('keydown', escape)
-    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', escape) }
-  }, [menu])
   const project = override?.id === projectId ? override : loaded
   const sorted = useMemo(() => [...(chats ?? [])].filter((chat) => chat.project_id === projectId && chat.title.toLocaleLowerCase().includes(search.toLocaleLowerCase())).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)), [chats, projectId, search])
   if (!projectId) return null
@@ -132,7 +127,7 @@ function ProjectOverviewInner() {
     const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([body], { type: 'text/plain' })); link.download = file.name; link.click(); window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
   return <div className="project-workspace" key={projectId}>
-    <nav className="project-breadcrumb" aria-label="Breadcrumb"><Link to="/app/projects">Projects</Link><span>/</span><span className="project-breadcrumb-current">{project?.name ?? 'Project'}</span><div className="project-menu-wrap"><button type="button" className="project-icon-button" aria-label="Project actions" aria-expanded={menu === 'project'} onClick={() => setMenu(menu === 'project' ? null : 'project')}><MoreHorizontal size={18} /></button>{menu === 'project' && <div className="project-action-menu"><button onClick={() => { setEditing(true); setMenu(null) }}>Edit project details</button><button onClick={() => void renameProject()}>Rename project</button><button className="danger" onClick={() => void deleteProject()}>Delete project</button></div>}</div></nav>
+    <nav className="project-breadcrumb" aria-label="Breadcrumb"><Link to="/app/projects">Projects</Link><span>/</span><span className="project-breadcrumb-current">{project?.name ?? 'Project'}</span><div className="project-menu-wrap"><button type="button" className="project-icon-button" aria-label="Project actions" aria-expanded={menu === 'project'} onClick={(event) => { setMenuAnchor(event.currentTarget); setMenu(menu === 'project' ? null : 'project') }}><MoreHorizontal size={18} /></button>{menu === 'project' && menuAnchor && <FloatingMenu anchor={menuAnchor} onClose={() => setMenu(null)} className="project-action-menu"><button onClick={() => { setEditing(true); setMenu(null) }}>Edit project details</button><button onClick={() => void renameProject()}>Rename project</button><button className="danger" onClick={() => void deleteProject()}>Delete project</button></FloatingMenu>}</div></nav>
     {projectLoading && !project && <p className="project-muted">Loading project…</p>}
     {!projectLoading && !project && <p role="alert" className="message-banner error-banner">{projectError || 'Project not found or unavailable.'}</p>}
     {project && <>
@@ -146,7 +141,7 @@ function ProjectOverviewInner() {
             {chatsLoading && !chats && <p className="project-muted">Loading chats…</p>}
             {!chatsLoading && chats?.length === 0 && <div className="project-empty"><strong>No chats yet</strong><p>Start your first chat above to turn a client request into a clear, actionable brief.</p></div>}
             {chats && chats.length > 0 && sorted.length === 0 && <p className="project-muted">No chats match your search.</p>}
-            <ul className="project-chat-list">{sorted.slice(0, visible).map((chat, index) => <li key={chat.id} style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}><Link to={`/app/p/${projectId}/c/${chat.id}`} className="project-chat-link"><MessageSquare size={17} /><span title={chat.title}>{chat.title}</span><time dateTime={chat.updated_at}>{relativeTime(chat.updated_at)}</time></Link><div className="project-menu-wrap"><button type="button" className="project-icon-button project-row-menu-button" aria-label={`Actions for ${chat.title}`} aria-expanded={menu === chat.id} onClick={() => setMenu(menu === chat.id ? null : chat.id)}><MoreHorizontal size={17} /></button>{menu === chat.id && <div className="project-action-menu"><button onClick={() => void renameChat(chat)}>Rename chat</button><button className="danger" onClick={() => void deleteChat(chat)}>Delete chat</button></div>}</div></li>)}</ul>
+            <ul className="project-chat-list">{sorted.slice(0, visible).map((chat, index) => <li key={chat.id} style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}><Link to={`/app/p/${projectId}/c/${chat.id}`} className="project-chat-link"><MessageSquare size={17} /><span title={chat.title}>{chat.title}</span><time dateTime={chat.updated_at}>{relativeTime(chat.updated_at)}</time></Link><div className="project-menu-wrap"><button type="button" className="project-icon-button project-row-menu-button" aria-label={`Actions for ${chat.title}`} aria-expanded={menu === chat.id} onClick={(event) => { setMenuAnchor(event.currentTarget); setMenu(menu === chat.id ? null : chat.id) }}><MoreHorizontal size={17} /></button>{menu === chat.id && menuAnchor && <FloatingMenu anchor={menuAnchor} onClose={() => setMenu(null)} className="project-action-menu"><button onClick={() => void renameChat(chat)}>Rename chat</button><button className="danger" onClick={() => void deleteChat(chat)}>Delete chat</button></FloatingMenu>}</div></li>)}</ul>
             {visible < sorted.length && <button type="button" className="project-load-more" onClick={() => setVisible((count) => count + 20)}>Load more</button>}
           </section>
         </div>

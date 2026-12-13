@@ -8,6 +8,11 @@ export interface ClientInput {
   project_type: 'software' | 'hardware' | 'other' | 'unknown'
 }
 
+export interface StatelessAnalysisRequest {
+  input: ClientInput
+  project_context: string
+}
+
 export interface SourceEvidence {
   source_id: string
   quote: string
@@ -143,7 +148,7 @@ export interface ProjectKnowledge extends ProjectContext {
 
 export interface Chat {
   id: string
-  project_id: string
+  project_id: string | null
   title: string
   created_at: string
   updated_at: string

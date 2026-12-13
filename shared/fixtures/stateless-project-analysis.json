@@ -1,0 +1,8 @@
+{
+  "input": {
+    "text": "Please update our bakery website.",
+    "source_id": "client_request",
+    "project_type": "software"
+  },
+  "project_context": "{\"shared_context\":\"Use existing bakery branding.\",\"client_name\":\"Bakery Co\",\"project_type\":\"software\",\"deadline\":null}"
+}

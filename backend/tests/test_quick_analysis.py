@@ -74,20 +74,20 @@ def test_chat_title_fallback_extracts_short_request_keywords() -> None:
     assert derive_chat_title(email) == "Four-Page Bakery Website"
 
 
-def test_quick_analysis_creates_project_chat_and_run(auth_env) -> None:
+def test_quick_analysis_creates_standalone_chat_and_run(auth_env) -> None:
     client, engine, _ = auth_env
     body = _quick(client)
-    assert body["created_project"] is True
+    assert body["created_project"] is False
     assert body["created_chat"] is True
-    assert body["project_id"] and body["chat_id"]
+    assert body["project_id"] is None and body["chat_id"]
     assert body["run"]["response"]["input"]["text"].startswith("Need a landing page")
     assert body["run"]["response"]["chat_title"] == "Landing Page"
 
     refined = refine_title_from_response(body["run"]["response"])
     with Session(engine) as db:
-        assert db.scalar(select(Project).where(Project.id == body["project_id"])) is not None
+        assert db.scalars(select(Project)).all() == []
         chat = db.scalar(select(Chat).where(Chat.id == body["chat_id"]))
-        assert chat is not None and chat.project_id == body["project_id"]
+        assert chat is not None and chat.project_id is None and chat.user_id is not None
         expected = (refined or derive_chat_title("Need a landing page by Friday — colors TBD."))[:120]
         assert chat.title == expected
 
@@ -127,16 +127,17 @@ def test_quick_analysis_is_idempotent_on_request_token(auth_env) -> None:
     assert second["created_project"] is False
     assert second["created_chat"] is False
     with Session(engine) as db:
-        assert len(db.scalars(select(Project)).all()) == 1
+        assert len(db.scalars(select(Project)).all()) == 0
         assert len(db.scalars(select(Chat)).all()) == 1
         assert len(db.scalars(select(AnalysisRun)).all()) == 1
 
 
 def test_quick_analysis_reuses_existing_project_when_passed(auth_env) -> None:
     client, _, _ = auth_env
-    first = _quick(client, request_token="tok-a")
-    second = _quick(client, request_token="tok-b", project_id=first["project_id"])
-    assert second["project_id"] == first["project_id"]
+    project = client.post("/api/v1/projects", json={"name": "Existing"}).json()
+    first = _quick(client, request_token="tok-a", project_id=project["id"])
+    second = _quick(client, request_token="tok-b", project_id=project["id"])
+    assert second["project_id"] == project["id"]
     assert second["created_project"] is False
     # new chat under same project
     assert second["chat_id"] != first["chat_id"]
@@ -176,8 +177,9 @@ def test_quick_analysis_token_gc_removes_rows_older_than_24h(auth_env) -> None:
     with Session(engine) as db:
         tokens = db.scalars(select(QuickAnalysisToken)).all()
         assert {t.token for t in tokens} == {"tok-new"}
-        # the old project/chat/run still exist
-        assert db.scalar(select(Project).where(Project.id == body["project_id"])) is not None
+        # The old standalone chat and run still exist.
+        assert db.scalar(select(Chat).where(Chat.id == body["chat_id"])) is not None
+        assert db.scalar(select(AnalysisRun).where(AnalysisRun.id == body["run"]["id"])) is not None
 
 
 def test_refine_title_uses_only_explicit_analysis_title() -> None:
@@ -191,18 +193,86 @@ def test_refine_title_uses_only_explicit_analysis_title() -> None:
     assert refine_title_from_response({"brief_markdown": "", "requirements": []}) is None
 
 
-def test_quick_analysis_renames_auto_created_project_and_chat_when_response_offers_a_title(auth_env) -> None:
+def test_quick_analysis_renames_standalone_chat_without_creating_project(auth_env) -> None:
     client, engine, _ = auth_env
     body = _quick(client, request_token="tok-rename")
     # An explicit analysis title replaces the initial text-derived title.
     with Session(engine) as db:
-        project = db.scalar(select(Project).where(Project.id == body["project_id"]))
         chat = db.scalar(select(Chat).where(Chat.id == body["chat_id"]))
-        assert project is not None and chat is not None
+        assert chat is not None and db.scalars(select(Project)).all() == []
         refined = refine_title_from_response(body["run"]["response"])
         if refined:
-            assert project.name == refined[:120]
             assert chat.title == refined[:120]
         else:
-            # No refinement available -> fall back to the derived title.
-            assert project.name == derive_project_title(body["run"]["response"]["input"]["text"])
+            assert chat.title == derive_chat_title(body["run"]["response"]["input"]["text"])
+
+
+def test_standalone_chat_is_listed_and_owner_scoped(auth_env) -> None:
+    client, _, _ = auth_env
+    created = _quick(client, request_token="standalone-owner")
+    chat_id = created["chat_id"]
+    run_id = created["run"]["id"]
+    assert [item["id"] for item in client.get("/api/v1/chats").json()] == [chat_id]
+    assert client.get(f"/api/v1/projects/standalone/chats/{chat_id}/analyses/{run_id}").status_code == 200
+    with TestClient(app) as other:
+        other.post("/auth/signup", json={"email": "stranger@example.com", "password": "password123"})
+        assert other.get("/api/v1/chats").json() == []
+        assert other.get(f"/api/v1/projects/standalone/chats/{chat_id}/analyses/{run_id}").status_code == 404
+
+
+def test_standalone_followup_keeps_chat_and_brief_history(auth_env) -> None:
+    client, engine, _ = auth_env
+    created = _quick(client, request_token="standalone-followup")
+    chat_id = created["chat_id"]
+    base = f"/api/v1/projects/standalone/chats/{chat_id}"
+    followup = client.post(f"{base}/analyses", json={"text": "Also support mobile screens.", "project_type": "software"})
+    assert followup.status_code == 201, followup.text
+    run_id = followup.json()["id"]
+    assert len(client.get(f"{base}/analyses").json()) == 2
+    assert client.get(f"{base}/analyses/{run_id}/brief-versions").json()[0]["version"] == 1
+    with Session(engine) as db:
+        assert len(db.scalars(select(Project)).all()) == 0
+        assert db.get(Chat, chat_id).project_id is None
+
+
+def test_project_context_reaches_extraction_without_changing_client_text(auth_env) -> None:
+    client, _, _ = auth_env
+    class RecordingProvider(MockGeminiProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.contexts: list[str] = []
+
+        async def extract(self, markdown: str, project_context: str = ""):
+            self.contexts.append(project_context)
+            return await super().extract(markdown, project_context)
+
+    provider = RecordingProvider()
+    app.dependency_overrides[get_analysis_provider] = lambda: provider
+    project = client.post("/api/v1/projects", json={"name": "Bakery", "shared_context": "Use existing bakery branding."}).json()
+    associated = _quick(client, project_id=project["id"], request_token="context-project")
+    standalone = _quick(client, request_token="context-standalone")
+    assert provider.extract_calls == 2
+    assert "Use existing bakery branding." in provider.contexts[0]
+    assert provider.contexts[1] == ""
+    assert associated["run"]["response"]["input"]["text"] == standalone["run"]["response"]["input"]["text"]
+
+
+def test_guest_stateless_project_context_keeps_evidence_in_request(auth_env) -> None:
+    client, _, _ = auth_env
+    class RecordingProvider(MockGeminiProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.context = ""
+
+        async def extract(self, markdown: str, project_context: str = ""):
+            self.context = project_context
+            return await super().extract(markdown, project_context)
+
+    provider = RecordingProvider()
+    app.dependency_overrides[get_analysis_provider] = lambda: provider
+    response = client.post("/api/v1/analyze", json={"input": {"text": "Build a bakery site.", "project_type": "software"},
+                                                     "project_context": '{"shared_context":"Use brand colors."}'})
+    assert response.status_code == 200, response.text
+    assert provider.extract_calls == 1
+    assert "Use brand colors." in provider.context
+    assert response.json()["input"]["text"] == "Build a bakery site."

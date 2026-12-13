@@ -6,12 +6,12 @@ import type { AnalysisResponse, AnalysisRun, AnalysisRunSummary, BriefVersion, C
 import type { ActionBriefResult, ClarificationRankingResult, TechnologyRecommendationResult } from '../types/engines'
 import { clarificationPresets } from './clarificationPresets'
 import { technologyPresets } from './technologyPresets'
-import { deriveChatTitle, deriveProjectTitle } from './titles'
+import { deriveChatTitle } from './titles'
 import type { BriefReadyApi, QuickAnalysisResult } from './api'
 
 interface MockQuickToken {
   token: string
-  project_id: string
+  project_id: string | null
   chat_id: string
   run_id: string
   created_at: string
@@ -170,6 +170,7 @@ export const mockApi: BriefReadyApi = {
     } satisfies ProjectKnowledge
   },
   async listChats(projectId) { return load().chats.filter((item) => item.project_id === projectId).reverse() },
+  async listAllChats() { return load().chats.slice().sort((a, b) => b.updated_at.localeCompare(a.updated_at)) },
   async createChat(projectId, title) {
     const store = load()
     requireItem(store.projects.find((item) => item.id === projectId), 'Project')
@@ -181,14 +182,14 @@ export const mockApi: BriefReadyApi = {
   },
   async renameChat(projectId, chatId, title) {
     const store = load()
-    const chat = requireItem(store.chats.find((item) => item.project_id === projectId && item.id === chatId), 'Chat')
+    const chat = requireItem(store.chats.find((item) => item.project_id === (projectId === 'standalone' ? null : projectId) && item.id === chatId), 'Chat')
     if (!title.trim()) throw new Error('Chat title is required')
     chat.title = title.trim(); chat.updated_at = now(); save(store)
     return chat
   },
   async deleteChat(projectId, chatId) {
     const store = load()
-    requireItem(store.chats.find((item) => item.project_id === projectId && item.id === chatId), 'Chat')
+    requireItem(store.chats.find((item) => item.project_id === (projectId === 'standalone' ? null : projectId) && item.id === chatId), 'Chat')
     const runIds = new Set(store.runs.filter((item) => item.chat_id === chatId).map((item) => item.id))
     store.chats = store.chats.filter((item) => item.id !== chatId)
     store.runs = store.runs.filter((item) => item.chat_id !== chatId)
@@ -197,7 +198,7 @@ export const mockApi: BriefReadyApi = {
   },
   async listAnalyses(projectId, chatId) {
     const store = load()
-    requireItem(store.chats.find((item) => item.id === chatId && item.project_id === projectId), 'Chat')
+    requireItem(store.chats.find((item) => item.id === chatId && item.project_id === (projectId === 'standalone' ? null : projectId)), 'Chat')
     return store.runs.filter((item) => item.chat_id === chatId).map((item): AnalysisRunSummary => ({
       id: item.id, chat_id: chatId, source_message_id: item.source_message_id,
       created_at: item.created_at, input_preview: item.response.input.text.slice(0, 160),
@@ -205,12 +206,12 @@ export const mockApi: BriefReadyApi = {
   },
   async createAnalysis(projectId, chatId, input) {
     const store = load()
-    const chat = requireItem(store.chats.find((item) => item.id === chatId && item.project_id === projectId), 'Chat')
+    const chat = requireItem(store.chats.find((item) => item.id === chatId && item.project_id === (projectId === 'standalone' ? null : projectId)), 'Chat')
     if (!input.text.trim()) throw new Error('Client request is required')
     const runId = id()
     const run = { id: runId, chat_id: chatId, source_message_id: id(), created_at: now(), response: mockResponse(input, runId) }
-    const project = requireItem(store.projects.find((item) => item.id === projectId), 'Project')
-    applyMockMetadata(project, run)
+    const project = store.projects.find((item) => item.id === projectId)
+    if (project) applyMockMetadata(project, run)
     if (chat.title === 'New chat' && !store.runs.some((item) => item.chat_id === chatId)) chat.title = run.response.chat_title
     store.runs.push(run)
     store.versions.push({ id: id(), analysis_run_id: runId, version: 1, content: run.response.brief_markdown, created_at: now() })
@@ -235,41 +236,34 @@ export const mockApi: BriefReadyApi = {
       }
     }
 
-    let createdProject = false
-    let project = project_id ? store.projects.find((p) => p.id === project_id) : undefined
+    const project = project_id ? store.projects.find((p) => p.id === project_id) : undefined
     if (project_id && !project) throw new Error('This project is no longer available. Choose another project or remove the selection.')
-    if (!project) {
-      project = { id: id(), name: deriveProjectTitle(input.text), description: '', project_type: 'unknown', metadata_state: {}, created_at: now(), updated_at: now() }
-      store.projects.push(project)
-      createdProject = true
-    }
 
     let createdChat = false
-    let chat = chat_id ? store.chats.find((c) => c.id === chat_id && c.project_id === project!.id) : undefined
+    let chat = chat_id ? store.chats.find((c) => c.id === chat_id && c.project_id === (project?.id ?? null)) : undefined
     if (!chat) {
-      chat = { id: id(), project_id: project.id, title: deriveChatTitle(input.text), created_at: now(), updated_at: now() }
+      chat = { id: id(), project_id: project?.id ?? null, title: deriveChatTitle(input.text), created_at: now(), updated_at: now() }
       store.chats.push(chat)
       createdChat = true
     }
 
     const runId = id()
     const run: AnalysisRun = { id: runId, chat_id: chat.id, source_message_id: id(), created_at: now(), response: mockResponse(input, runId) }
-    applyMockMetadata(project, run)
+    if (project) applyMockMetadata(project, run)
     if (createdChat) chat.title = run.response.chat_title
-    if (createdProject) project.name = run.response.chat_title
     store.runs.push(run)
     store.versions.push({ id: id(), analysis_run_id: runId, version: 1, content: run.response.brief_markdown, created_at: now() })
-    store.quickTokens.push({ token: request_token, project_id: project.id, chat_id: chat.id, run_id: run.id, created_at: now() })
+    store.quickTokens.push({ token: request_token, project_id: project?.id ?? null, chat_id: chat.id, run_id: run.id, created_at: now() })
 
     const stale = Date.now() - 24 * 60 * 60 * 1000
     store.quickTokens = store.quickTokens.filter((t) => new Date(t.created_at).getTime() >= stale)
 
     save(store)
-    return { project_id: project.id, chat_id: chat.id, created_project: createdProject, created_chat: createdChat, run }
+    return { project_id: project?.id ?? null, chat_id: chat.id, created_project: false, created_chat: createdChat, run }
   },
   async getAnalysis(projectId, chatId, runId) {
     const store = load()
-    requireItem(store.chats.find((item) => item.id === chatId && item.project_id === projectId), 'Chat')
+    requireItem(store.chats.find((item) => item.id === chatId && item.project_id === (projectId === 'standalone' ? null : projectId)), 'Chat')
     return requireItem(store.runs.find((item) => item.id === runId && item.chat_id === chatId), 'Analysis')
   },
   async listBriefVersions(projectId, chatId, runId) {

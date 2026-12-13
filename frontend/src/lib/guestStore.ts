@@ -7,6 +7,7 @@ import type {
   Chat,
   ClarificationQuestion,
   ClientInput,
+  StatelessAnalysisRequest,
   ExtractedRequirement,
   Project,
   ProjectKnowledge,
@@ -23,7 +24,7 @@ import type {
   TechnologyRecommendationResult,
   TechnologyWeights,
 } from '../types/engines'
-import { deriveChatTitle, deriveProjectTitle } from './titles'
+import { deriveChatTitle } from './titles'
 import type { BriefReadyApi, QuickAnalysisResult } from './api'
 
 export const GUEST_STORAGE_KEY = 'briefready:guest:v1'
@@ -32,7 +33,7 @@ const QUICK_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
 
 interface GuestQuickToken {
   token: string
-  project_id: string
+  project_id: string | null
   chat_id: string
   run_id: string
   created_at: string
@@ -101,7 +102,7 @@ function loadSnapshot(): GuestSnapshot {
 
 export function readGuestSnapshot(): GuestSnapshot | null {
   const snapshot = loadSnapshot()
-  if (snapshot.projects.length === 0 || !snapshot.migration_token) return null
+  if ((snapshot.projects.length === 0 && Object.values(snapshot.chats).every((items) => items.length === 0)) || !snapshot.migration_token) return null
   return snapshot
 }
 
@@ -119,6 +120,11 @@ function _clearGuestSnapshotInner(): void {
 }
 
 export function remapPathnameWithMigration(pathname: string, idMap: GuestMigrateResponse): string {
+  const standalone = /^\/app\/c\/([^/]+)(?:\/r\/([^/]+)(\/.*)?)?$/.exec(pathname)
+  if (standalone) {
+    const [, chatId, runId, rest = ''] = standalone
+    return `/app/c/${idMap.chats[chatId] ?? chatId}${runId ? `/r/${idMap.analyses[runId] ?? runId}${rest}` : ''}`
+  }
   const match = /^\/app\/p\/([^/]+)(?:\/c\/([^/]+)(?:\/r\/([^/]+)(\/.*)?)?)?$/.exec(pathname)
   if (!match) return pathname
   const [, projId, chatId, runId, rest = ''] = match
@@ -184,8 +190,8 @@ function requireItem<T>(item: T | undefined, label: string): T {
   return item
 }
 
-function computeKnowledge(snapshot: GuestSnapshot, projectId: string): ProjectKnowledge {
-  const projectChats = snapshot.chats[projectId] ?? []
+function computeKnowledge(snapshot: GuestSnapshot, projectId: string, chatId?: string): ProjectKnowledge {
+  const projectChats = (snapshot.chats[projectId] ?? []).filter((chat) => !chatId || chat.id === chatId)
   const runs = projectChats.flatMap((chat) => snapshot.analyses[chat.id] ?? [])
   runs.sort((a, b) => a.created_at.localeCompare(b.created_at))
   const latestRun = runs.at(-1)
@@ -242,7 +248,7 @@ function fallbackAnalysis(input: ClientInput, runId: string): AnalysisResponse {
   }
 }
 
-async function runStatelessAnalysis(input: ClientInput, runId: string): Promise<AnalysisResponse> {
+async function runStatelessAnalysis(input: ClientInput, runId: string, projectContext = ''): Promise<AnalysisResponse> {
   if (isMockEnv) {
     return fallbackAnalysis(input, runId)
   }
@@ -251,7 +257,7 @@ async function runStatelessAnalysis(input: ClientInput, runId: string): Promise<
     response = await fetch(`${baseUrl}/api/v1/analyze`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
+      body: JSON.stringify(projectContext ? { input, project_context: projectContext } satisfies StatelessAnalysisRequest : input),
     })
   } catch {
     throw new Error('Cannot reach the BriefReady API. Check that the backend is running.')
@@ -289,7 +295,7 @@ function mergeCarriedKnowledge(current: AnalysisResponse, knowledge: ProjectKnow
     ...current,
     warnings: [
       ...current.warnings,
-      `Carried ${carried.length} confirmed requirement${carried.length === 1 ? '' : 's'} from earlier project chats for review.`,
+      `Carried ${carried.length} confirmed requirement${carried.length === 1 ? '' : 's'} from earlier analyses for review.`,
     ],
     requirements: [...current.requirements, ...carried],
   }
@@ -567,7 +573,7 @@ export const guestStore: BriefReadyApi = {
     snapshot.shared_context[projectId] = sharedContext
     project.shared_context = sharedContext
     project.updated_at = now()
-    snapshot.knowledge[projectId] = computeKnowledge(snapshot, projectId)
+    if (projectId !== 'standalone') snapshot.knowledge[projectId] = computeKnowledge(snapshot, projectId)
     saveSnapshot(snapshot)
     return { project_id: projectId, shared_context: sharedContext }
   },
@@ -580,19 +586,23 @@ export const guestStore: BriefReadyApi = {
 
   async listChats(projectId) {
     const snapshot = loadSnapshot()
-    requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
+    if (projectId !== 'standalone') requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
     return [...(snapshot.chats[projectId] ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  },
+
+  async listAllChats() {
+    return Object.values(loadSnapshot().chats).flat().sort((a, b) => b.updated_at.localeCompare(a.updated_at))
   },
 
   async createChat(projectId, title) {
     const trimmed = title.trim()
     if (!trimmed) throw new Error('Chat title is required')
     const snapshot = loadSnapshot()
-    requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
+    if (projectId !== 'standalone') requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
     const timestamp = now()
     const chat: Chat = {
       id: newId(),
-      project_id: projectId,
+      project_id: projectId === 'standalone' ? null : projectId,
       title: trimmed,
       created_at: timestamp,
       updated_at: timestamp,
@@ -615,7 +625,7 @@ export const guestStore: BriefReadyApi = {
     for (const run of snapshot.analyses[chatId] ?? []) delete snapshot.briefs[run.id]
     snapshot.chats[projectId] = (snapshot.chats[projectId] ?? []).filter((item) => item.id !== chatId)
     delete snapshot.analyses[chatId]
-    snapshot.knowledge[projectId] = computeKnowledge(snapshot, projectId)
+    if (projectId !== 'standalone') snapshot.knowledge[projectId] = computeKnowledge(snapshot, projectId)
     saveSnapshot(snapshot)
   },
 
@@ -642,13 +652,20 @@ export const guestStore: BriefReadyApi = {
     requireItem(chatsBefore.find((item) => item.id === chatId), 'Chat')
 
     const runId = newId()
-    let analysisResponse = await runStatelessAnalysis(input, runId)
+    const project = snapshotBefore.projects.find((item) => item.id === projectId)
+    const projectContext = project ? JSON.stringify({
+      shared_context: snapshotBefore.shared_context[projectId] ?? project.shared_context ?? '',
+      client_name: project.client_name,
+      project_type: project.project_type,
+      deadline: project.deadline,
+    }) : ''
+    let analysisResponse = await runStatelessAnalysis(input, runId, projectContext)
 
     // Reload snapshot after async analysis in case another local tab wrote meanwhile.
     const snapshot = loadSnapshot()
     const chats = snapshot.chats[projectId] ?? []
     const chat = requireItem(chats.find((item) => item.id === chatId), 'Chat')
-    const priorKnowledge = computeKnowledge(snapshot, projectId)
+    const priorKnowledge = computeKnowledge(snapshot, projectId, projectId === 'standalone' ? chatId : undefined)
     if (priorKnowledge.confirmed_requirements.length > 0) {
       analysisResponse = mergeCarriedKnowledge(analysisResponse, priorKnowledge)
     }
@@ -673,7 +690,7 @@ export const guestStore: BriefReadyApi = {
       },
     ]
     chat.updated_at = timestamp
-    snapshot.knowledge[projectId] = computeKnowledge(snapshot, projectId)
+    if (projectId !== 'standalone') snapshot.knowledge[projectId] = computeKnowledge(snapshot, projectId)
     saveSnapshot(snapshot, runId)
     return run
   },
@@ -693,7 +710,7 @@ export const guestStore: BriefReadyApi = {
     const existing = tokens.find((t) => t.token === request_token)
     if (existing) {
       const snap = loadSnapshot()
-      const chats = snap.chats[existing.project_id] ?? []
+      const chats = snap.chats[existing.project_id ?? 'standalone'] ?? []
       const chat = chats.find((c) => c.id === existing.chat_id)
       const runs = chat ? snap.analyses[chat.id] ?? [] : []
       const run = runs.find((r) => r.id === existing.run_id)
@@ -708,13 +725,8 @@ export const guestStore: BriefReadyApi = {
       }
     }
 
-    let createdProject = false
-    let projectId = project_id ?? null
-    if (!projectId) {
-      const created = await this.createProject({ name: deriveProjectTitle(input.text) })
-      projectId = created.id
-      createdProject = true
-    } else {
+    const projectId = project_id ?? 'standalone'
+    if (projectId !== 'standalone') {
       const snap = loadSnapshot()
       requireItem(snap.projects.find((p) => p.id === projectId), 'Project')
     }
@@ -741,10 +753,10 @@ export const guestStore: BriefReadyApi = {
     const fresh = loadQuickTokens()
     const stale = Date.now() - QUICK_TOKEN_TTL_MS
     const pruned = fresh.filter((t) => new Date(t.created_at).getTime() >= stale && t.token !== request_token)
-    pruned.push({ token: request_token, project_id: projectId, chat_id: chatId, run_id: run.id, created_at: now() })
+    pruned.push({ token: request_token, project_id: project_id ?? null, chat_id: chatId, run_id: run.id, created_at: now() })
     saveQuickTokens(pruned)
 
-    return { project_id: projectId, chat_id: chatId, created_project: createdProject, created_chat: createdChat, run }
+    return { project_id: project_id ?? null, chat_id: chatId, created_project: false, created_chat: createdChat, run }
   },
 
   async listBriefVersions(projectId, chatId, runId) {

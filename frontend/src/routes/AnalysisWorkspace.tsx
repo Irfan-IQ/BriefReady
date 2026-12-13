@@ -15,7 +15,9 @@ type TabKey = 'review' | 'brief' | 'questions' | 'plan' | 'stack' | 'changes'
 
 export function AnalysisWorkspace() {
   const api = useApi()
-  const { projectId, chatId, runId, tab } = useParams()
+  const { projectId: routeProjectId, chatId, runId, tab } = useParams()
+  const projectId = routeProjectId ?? 'standalone'
+  const chatBase = projectId === 'standalone' ? `/app/c/${chatId}` : `/app/p/${projectId}/c/${chatId}`
   const navigate = useNavigate()
   const activeTab = (tab ?? 'review') as TabKey
   const { data: project } = useProject(projectId)
@@ -103,7 +105,7 @@ export function AnalysisWorkspace() {
   ]
 
   function goToTab(next: TabKey) {
-    navigate(`/app/p/${projectId}/c/${chatId}/r/${runId}/${next}`)
+    navigate(`${chatBase}/r/${runId}/${next}`)
   }
 
   function onSelectVersion(version: BriefVersion) {
@@ -114,9 +116,8 @@ export function AnalysisWorkspace() {
     <div className="content-wrap workspace-wrap">
       <div className="workspace-topbar">
         <div className="breadcrumb">
-          <Link to={`/app/p/${projectId}`}>{project?.name ?? 'Project'}</Link>
-          <span>/</span>
-          <Link to={`/app/p/${projectId}/c/${chatId}`}>Conversation</Link>
+          {project && <><Link to={`/app/p/${projectId}`}>{project.name}</Link><span>/</span></>}
+          <Link to={chatBase}>{project ? 'Conversation' : run.data?.response.chat_title ?? 'Chat'}</Link>
         </div>
         <div className="workspace-topbar-right">
           {runSummaries && runSummaries.length > 0 && (
@@ -125,7 +126,7 @@ export function AnalysisWorkspace() {
               <span className="sr-only">Analysis</span>
               <select
                 value={runId}
-                onChange={(event) => navigate(`/app/p/${projectId}/c/${chatId}/r/${event.target.value}/${activeTab}`)}
+                onChange={(event) => navigate(`${chatBase}/r/${event.target.value}/${activeTab}`)}
               >
                 {runSummaries.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -140,7 +141,7 @@ export function AnalysisWorkspace() {
               {run.data.response.analysis_status === 'degraded' ? 'Needs review' : 'Complete'}
             </span>
           )}
-          <button type="button" className="secondary-button" onClick={() => setDrawerOpen(true)}><BookOpen size={13} /> Project knowledge</button>
+          {project && <button type="button" className="secondary-button" onClick={() => setDrawerOpen(true)}><BookOpen size={13} /> Project knowledge</button>}
         </div>
       </div>
 
@@ -177,7 +178,7 @@ export function AnalysisWorkspace() {
             {tabs.filter((item) => item.show !== false).map((item, index, array) => (
               <NavLink
                 key={item.key}
-                to={`/app/p/${projectId}/c/${chatId}/r/${runId}/${item.key}`}
+                to={`${chatBase}/r/${runId}/${item.key}`}
                 role="tab"
                 aria-selected={activeTab === item.key}
                 tabIndex={activeTab === item.key ? 0 : -1}
@@ -240,7 +241,7 @@ export function AnalysisWorkspace() {
         </>
       )}
 
-      <KnowledgeDrawer projectId={projectId} open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      {project && <KnowledgeDrawer projectId={projectId} open={drawerOpen} onClose={() => setDrawerOpen(false)} />}
     </div>
   )
 }

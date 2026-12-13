@@ -53,9 +53,9 @@ export function NewChatPage() {
   return <div className="br-new-chat-page">
     <div className="br-new-chat-content">
       <h1>Start a new chat</h1>
-      <p className="br-new-chat-subtitle">{selected ? `Your new chat will be saved to ${selected.name} and use its shared context.` : "Start with a client request. We'll automatically create a project to keep your briefs, conversations and requirements organised."}</p>
+      <p className="br-new-chat-subtitle">{selected ? `Your new chat will be saved to ${selected.name} and use its shared context.` : 'Turn a client request into a clear, actionable brief. Start independently or connect your chat to an existing project.'}</p>
       <ChatComposer ref={composer} scope={selected ? { kind: 'project', projectId: selected.id } : { kind: 'home' }} selectedProject={selected} defaultProjectType={selected?.project_type} onChooseProject={() => void openChooser()} onRemoveProject={() => { setSelected(null); composer.current?.focus() }} onAfterSubmit={refreshWorkspace} compact />
-      {!selected && <section className="br-choose-intro"><div><h2>Already working on a project?</h2><p>Keep your new conversation connected to its existing context.</p></div><button type="button" onClick={() => void openChooser()}><Folder size={17} />Choose a Project<ChevronRight size={16} /></button></section>}
+      {!selected && <section className="br-choose-intro"><div><h2>Already working on a project?</h2><p>Connect this chat to an existing project and its shared context.</p></div><button type="button" onClick={() => void openChooser()}><Folder size={17} />Choose a Project<ChevronRight size={16} /></button></section>}
     </div>
     {choosing && <ProjectChooser projects={filtered} chats={chats} search={search} onSearch={setSearch} loading={loading} error={loadError} onRetry={() => void openChooser()} onSelect={chooseProject} onClose={closeChooser} onCreate={() => { setChoosing(false); setCreating(true) }} />}
     {creating && <CreateProjectModal onCreate={createProject} onClose={() => { setCreating(false); window.requestAnimationFrame(() => composer.current?.focus()) }} />}

@@ -107,7 +107,7 @@ class ChatUpdate(BaseModel):
 class ChatRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
-    project_id: str
+    project_id: str | None
     title: str
     created_at: datetime
     updated_at: datetime
@@ -167,7 +167,7 @@ class QuickAnalysisRequest(BaseModel):
 
 
 class QuickAnalysisResponse(BaseModel):
-    project_id: str
+    project_id: str | None
     chat_id: str
     created_project: bool
     created_chat: bool

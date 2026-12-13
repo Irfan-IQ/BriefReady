@@ -4,12 +4,13 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#F3F0FA" />
+    <meta name="theme-color" content="#FAF8FE" />
     <meta name="description" content="BriefReady turns client requests into evidence-backed project briefs and clear next steps." />
-    <style>html, body, #root { min-height: 100%; background: #faf8fe; color-scheme: light; }</style>
+    <style>html, body, #root { min-height: 100%; background: #faf8fe; color-scheme: light; } #startup-splash { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; pointer-events:none; background:radial-gradient(circle at 50% 48%, #E8D6FA 0, transparent 35%),linear-gradient(120deg,#F4EDFB,#EEE6FB); transition:opacity .38s ease,transform .38s ease; } #startup-splash.is-exiting { opacity:0; transform:scale(1.015); } #startup-splash .mark { display:grid; place-items:center; width:66px; height:66px; margin:auto; border-radius:18px; background:#fff; box-shadow:0 0 42px #D6BDEF; animation:splash-mark 1s ease both; } #startup-splash .wordmark { display:block; margin-top:16px; color:#1A1446; font:700 24px Manrope,system-ui,sans-serif; letter-spacing:-.04em; animation:splash-word .8s .18s ease both; } @keyframes splash-mark { from { opacity:.5; transform:scale(.92) } to { opacity:1; transform:scale(1) } } @keyframes splash-word { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:none } } @media (prefers-reduced-motion:reduce) { #startup-splash *,#startup-splash { animation:none !important; transition:none !important; } }</style>
     <title>BriefReady — Project brief workspace</title>
   </head>
   <body>
+    <div id="startup-splash" role="status" aria-label="Loading BriefReady"><div><span class="mark"><img src="/favicon.svg" alt="" width="42" height="42" /></span><span class="wordmark">BriefReady</span></div></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

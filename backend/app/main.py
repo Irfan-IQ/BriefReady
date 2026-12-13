@@ -25,7 +25,7 @@ from app.routes.auth import router as auth_router
 from app.routes.platform import router as platform_router
 from app.integrations.gmail.router import router as gmail_router
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("briefready.api")
@@ -96,11 +96,20 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+class StatelessAnalysisRequest(BaseModel):
+    input: ClientInput
+    project_context: str = Field(default="", max_length=25000)
+
+
 @app.post("/api/v1/analyze", response_model=AnalysisResponse)
-async def analyze_request(client_input: ClientInput, provider: GeminiProvider = Depends(get_analysis_provider)) -> AnalysisResponse:
+async def analyze_request(client_input: ClientInput | StatelessAnalysisRequest, provider: GeminiProvider = Depends(get_analysis_provider)) -> AnalysisResponse:
+    context = ""
+    if isinstance(client_input, StatelessAnalysisRequest):
+        context = client_input.project_context
+        client_input = client_input.input
     if not client_input.text.strip():
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
-    return await analyze(client_input, provider)
+    return await analyze(client_input, provider, context)
 
 
 class ClarificationMessageRequest(BaseModel):

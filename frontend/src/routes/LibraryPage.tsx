@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { ArrowRight, Folder, MessageCircle, MoreHorizontal, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { useApi } from '../lib/hooks'
+import { FloatingMenu } from '../components/FloatingMenu'
 import { projectActivityAt, relativeTime, type WorkspaceContext } from '../layout/workspaceContext'
 import type { Chat, Project } from '../types/api'
 
@@ -20,23 +21,15 @@ export function LibraryPage({ kind }: { kind: Kind }) {
   const [sort, setSort] = useState<Sort>('updated')
   const [visible, setVisible] = useState(20)
   const [openMenu, setOpenMenu] = useState<string | null>(null)
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [actionError, setActionError] = useState('')
-  useEffect(() => {
-    if (!openMenu) return
-    const close = (event: MouseEvent) => {
-      if (!(event.target as Element).closest('.br-library-menu')) setOpenMenu(null)
-    }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpenMenu(null) }
-    document.addEventListener('click', close); document.addEventListener('keydown', escape)
-    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', escape) }
-  }, [openMenu])
 
   const projectNames = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects])
   const items = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     const source = kind === 'projects'
       ? projects.filter((item) => `${item.name} ${item.client_name ?? ''}`.toLocaleLowerCase().includes(needle))
-      : chats.filter((item) => `${item.title} ${projectNames.get(item.project_id) ?? ''}`.toLocaleLowerCase().includes(needle))
+      : chats.filter((item) => `${item.title} ${item.project_id ? projectNames.get(item.project_id) ?? '' : 'Standalone'}`.toLocaleLowerCase().includes(needle))
     return [...source].sort((a, b) => {
       if (sort === 'updated') return Date.parse(kind === 'projects' ? projectActivityAt(b as Project, chats) : b.updated_at) - Date.parse(kind === 'projects' ? projectActivityAt(a as Project, chats) : a.updated_at)
       if (sort === 'created') return Date.parse(b.created_at) - Date.parse(a.created_at)
@@ -54,7 +47,7 @@ export function LibraryPage({ kind }: { kind: Kind }) {
     if (!value || value === current) return
     try {
       if ('name' in item) await api.renameProject(item.id, value)
-      else await api.renameChat(item.project_id, item.id, value)
+      else await api.renameChat(item.project_id ?? 'standalone', item.id, value)
       setActionError(''); refreshWorkspace()
     } catch (reason) { setActionError((reason as Error).message) }
   }
@@ -65,7 +58,7 @@ export function LibraryPage({ kind }: { kind: Kind }) {
     if (!window.confirm(`Delete “${name}”? This also removes its ${'name' in item ? 'chats and analyses' : 'analyses'}.`)) return
     try {
       if ('name' in item) await api.deleteProject(item.id)
-      else await api.deleteChat(item.project_id, item.id)
+      else await api.deleteChat(item.project_id ?? 'standalone', item.id)
       setActionError(''); refreshWorkspace()
     } catch (reason) { setActionError((reason as Error).message) }
   }
@@ -83,12 +76,12 @@ export function LibraryPage({ kind }: { kind: Kind }) {
     {!loading && <div className={kind === 'projects' ? 'br-library-grid' : 'br-library-list'}>{items.slice(0, visible).map((item) => {
       const project = kind === 'projects' ? item as Project : null
       const chat = kind === 'chats' ? item as Chat : null
-      const path = project ? `/app/p/${project.id}` : `/app/p/${chat!.project_id}/c/${chat!.id}`
+      const path = project ? `/app/p/${project.id}` : chat!.project_id ? `/app/p/${chat!.project_id}/c/${chat!.id}` : `/app/c/${chat!.id}`
       const name = project?.name ?? chat!.title
       const count = project ? chats.filter((entry) => entry.project_id === project.id).length : 0
       return <article className="br-library-card" key={item.id}>
-        <Link to={path} className="br-library-card-link" title={name}><span className={`br-library-icon ${chat ? 'chat' : ''}`}>{project ? <Folder size={24} /> : <MessageCircle size={22} />}</span><span className="br-library-card-copy"><strong>{name}</strong><small>{project ? `${count} ${count === 1 ? 'chat' : 'chats'}` : projectNames.get(chat!.project_id) ?? 'Project'} · Updated {relativeTime(project ? projectActivityAt(project, chats) : item.updated_at)}</small>{project && (project.client_name || project.project_type || project.deadline) && <span className="br-library-meta">{[project.client_name, project.project_type && project.project_type !== 'unknown' ? project.project_type : null, project.deadline ? `Due ${project.deadline}` : null].filter(Boolean).join(' · ')}</span>}</span></Link>
-        <div className="br-library-menu"><button type="button" aria-label={`Actions for ${name}`} aria-expanded={openMenu === item.id} title={`Actions for ${name}`} onClick={() => setOpenMenu(openMenu === item.id ? null : item.id)}><MoreHorizontal size={20} /></button>{openMenu === item.id && <div className="br-library-popup"><Link to={path} onClick={() => setOpenMenu(null)}>Open <ArrowRight size={14} /></Link><button type="button" onClick={() => void rename(item)}>Rename</button><button type="button" className="danger" onClick={() => void remove(item)}>Delete</button></div>}</div>
+        <Link to={path} className="br-library-card-link" title={name}><span className={`br-library-icon ${chat ? 'chat' : ''}`}>{project ? <Folder size={24} /> : <MessageCircle size={22} />}</span><span className="br-library-card-copy"><strong>{name}</strong><small>{project ? `${count} ${count === 1 ? 'chat' : 'chats'}` : chat!.project_id ? projectNames.get(chat!.project_id) ?? 'Project' : 'Standalone'} · Updated {relativeTime(project ? projectActivityAt(project, chats) : item.updated_at)}</small>{project && (project.client_name || project.project_type || project.deadline) && <span className="br-library-meta">{[project.client_name, project.project_type && project.project_type !== 'unknown' ? project.project_type : null, project.deadline ? `Due ${project.deadline}` : null].filter(Boolean).join(' · ')}</span>}</span></Link>
+        <div className="br-library-menu"><button type="button" aria-label={`Actions for ${name}`} aria-expanded={openMenu === item.id} title={`Actions for ${name}`} onClick={(event) => { setMenuAnchor(event.currentTarget); setOpenMenu(openMenu === item.id ? null : item.id) }}><MoreHorizontal size={20} /></button>{openMenu === item.id && menuAnchor && <FloatingMenu anchor={menuAnchor} onClose={() => setOpenMenu(null)} className="br-library-popup"><Link to={path} onClick={() => setOpenMenu(null)}>Open <ArrowRight size={14} /></Link><button type="button" onClick={() => void rename(item)}>Rename</button><button type="button" className="danger" onClick={() => void remove(item)}>Delete</button></FloatingMenu>}</div>
       </article>
     })}</div>}
     {visible < items.length && <button type="button" className="br-library-load" onClick={() => setVisible((value) => value + 20)}>Load more</button>}

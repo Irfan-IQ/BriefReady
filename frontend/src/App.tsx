@@ -55,8 +55,11 @@ function App() {
             <Route path="app/settings" element={<SettingsPage />} />
             <Route path="app/p/:projectId" element={<ProjectOverview />} />
             <Route path="app/p/:projectId/c/:chatId" element={<Conversation />} />
+            <Route path="app/c/:chatId" element={<Conversation />} />
             <Route path="app/p/:projectId/c/:chatId/r/:runId" element={<WorkspaceOverview />} />
+            <Route path="app/c/:chatId/r/:runId" element={<WorkspaceOverview />} />
             <Route path="app/p/:projectId/c/:chatId/r/:runId/:tab" element={<AnalysisWorkspace />} />
+            <Route path="app/c/:chatId/r/:runId/:tab" element={<AnalysisWorkspace />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

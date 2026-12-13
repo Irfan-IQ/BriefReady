@@ -250,6 +250,29 @@ def test_guest_migration_replays_snapshot_and_is_idempotent(auth_env) -> None:
     assert [v["version"] for v in versions] == [2, 1]
 
 
+def test_guest_migration_preserves_standalone_chat(auth_env) -> None:
+    client, _, _ = auth_env
+    _signup(client, "standalone-migrator@example.com")
+    sample_analysis = json.loads(FIXTURE.read_text(encoding="utf-8-sig"))
+    snapshot = {
+        "version": 1,
+        "migration_token": "mig-standalone-123",
+        "projects": [],
+        "chats": {"standalone": [{"id": "local-chat", "project_id": None, "title": "Independent request"}]},
+        "analyses": {"local-chat": [{"id": "local-run", "chat_id": "local-chat", "response": sample_analysis}]},
+        "briefs": {},
+    }
+    response = client.post("/auth/migrate-guest", json=snapshot)
+    assert response.status_code == 200, response.text
+    ids = response.json()
+    assert ids["projects"] == {}
+    assert client.get("/api/v1/projects").json() == []
+    chats = client.get("/api/v1/chats").json()
+    assert len(chats) == 1 and chats[0]["project_id"] is None
+    assert chats[0]["id"] == ids["chats"]["local-chat"]
+    assert client.get(f"/api/v1/projects/standalone/chats/{chats[0]['id']}/analyses/{ids['analyses']['local-run']}").status_code == 200
+
+
 def test_rate_limit_blocks_excessive_login_attempts(auth_env) -> None:
     client, _, _ = auth_env
     for _ in range(10):

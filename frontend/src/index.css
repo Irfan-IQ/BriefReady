@@ -1006,8 +1006,15 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .migration-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 24px; background: var(--color-unclear-bg); border-bottom: 1px solid #edd6a3; color: var(--color-unclear); font-size: 13px; line-height: 1.45; }
 .migration-banner .guest-banner-close { color: var(--color-unclear); }
 
-/* ChatComposer (Claude-style) */
+/* Shared chat composer */
 .composer-shell { padding: 0; overflow: hidden; margin-bottom: 20px; }
+.composer-shell .intake-form { padding: 12px 14px 10px; }
+.composer-shell textarea { display:block; width:100%; min-height:112px; max-height:360px; resize:none; padding:9px 10px; border:0; outline:0; background:transparent; color:var(--color-text); font:inherit; font-size:14px; line-height:1.55; }
+.composer-shell .intake-actions,.project-composer .intake-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:nowrap; margin:0; padding:0; border:0; }
+.composer-shell .intake-actions-left { min-width:0; }
+.composer-submit { flex:none; display:grid; place-items:center; width:34px; height:34px; margin-left:auto; border:0; border-radius:10px; background:var(--color-primary); color:#fff; cursor:pointer; }
+.composer-submit:hover:not(:disabled) { background:var(--color-primary-hover); }
+.composer-submit:disabled { opacity:.48; cursor:not-allowed; }
 .composer-header { padding: 18px 20px 0; }
 .composer-heading { margin: 0 0 4px; font-size: 18px; font-weight: 650; color: var(--color-ink); }
 .composer-sub { margin: 0 0 14px; color: var(--color-muted); font-size: 13px; }

@@ -41,7 +41,7 @@ const source = readFileSync('src/lib/mockApi.ts', 'utf8').replace(
   "import { technologyPresets } from './technologyPresets'",
   `const technologyPresets = ${JSON.stringify(technologyPresets)}`,
 ).replace(
-  "import { deriveChatTitle, deriveProjectTitle } from './titles'",
+  "import { deriveChatTitle } from './titles'",
   titlesSource,
 )
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
@@ -100,7 +100,10 @@ assert.equal(stacks.ranked_candidates.length, run.response.stack_candidates.leng
 assert.ok(stacks.ranked_candidates.every((item, index, all) => index === 0 || (all[index - 1].score ?? 0) >= (item.score ?? 0)))
 assert.equal((await mockApi.gmailStatus()).connected, false)
 const quick = await mockApi.quickAnalysis({ input, request_token: 'title-check' })
-const quickProjectChats = await mockApi.listChats(quick.project_id)
-assert.equal(quickProjectChats.find((item) => item.id === quick.chat_id)?.title, fixture.chat_title)
+assert.equal(quick.project_id, null)
+assert.equal(quick.created_project, false)
+assert.equal((await mockApi.listProjects()).length, 1)
+assert.equal((await mockApi.listAllChats()).find((item) => item.id === quick.chat_id)?.title, fixture.chat_title)
+assert.equal((await mockApi.getAnalysis('standalone', quick.chat_id, quick.run.id)).response.input.text, input.text)
 await assert.rejects(() => mockApi.gmailConnect(), /backend API/)
 console.log('Mock frontend workflow passed: project → chat → analysis → brief versions → clarifications → action plan → stack ranking')

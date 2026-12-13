@@ -16,3 +16,13 @@ createRoot(document.getElementById('root')!).render(
     </AuthProvider>
   </StrictMode>,
 )
+
+// The HTML splash covers the first paint while modules load and does not intercept input.
+const splash = document.getElementById('startup-splash')
+if (splash) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.setTimeout(() => {
+    splash.classList.add('is-exiting')
+    window.setTimeout(() => splash.remove(), reduced ? 0 : 400)
+  }, reduced ? 0 : 850)
+}

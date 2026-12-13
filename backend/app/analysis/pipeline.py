@@ -20,11 +20,11 @@ from app.schemas import AnalysisResponse, ClientInput, RequirementStatus
 from app.titles import derive_chat_title, normalize_generated_title
 
 
-async def analyze(client_input: ClientInput, gemini: GeminiProvider) -> AnalysisResponse:
+async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_context: str = "") -> AnalysisResponse:
     """Run independent extractors concurrently, then reconcile only real conflicts."""
     source = normalize_plain_text(client_input)
     outcomes = await asyncio.gather(
-        gemini.extract(source.markdown),
+        gemini.extract(source.markdown, project_context) if project_context else gemini.extract(source.markdown),
         asyncio.to_thread(extract_spacy, source.markdown),
         asyncio.to_thread(extract_regex, source.markdown),
         return_exceptions=True,

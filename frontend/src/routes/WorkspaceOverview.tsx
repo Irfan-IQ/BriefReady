@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, BarChart3, Check, CheckCircle2, ClipboardList, Copy, FileText, HelpCircle, Info, Layers3, Mail, MessageCircle, Mic, MoreVertical, Paperclip, Scale, Send, Sparkles, Star, Wallet, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BarChart3, Check, CheckCircle2, ClipboardList, Copy, FileText, HelpCircle, Info, Layers3, Mail, MessageCircle, MoreVertical, Scale, Send, Sparkles, Star, Wallet, Zap } from 'lucide-react'
 import { GmailPanel } from '../components/GmailPanel'
+import { FloatingMenu } from '../components/FloatingMenu'
 import { useAnalysisLoading } from '../components/analysisLoadingContext'
 import { technologyPresets } from '../lib/technologyPresets'
 import { useApi, useProject, useRun } from '../lib/hooks'
@@ -39,12 +40,13 @@ export function WorkspaceOverview() {
   const api = useApi()
   const navigate = useNavigate()
   const analysisLoading = useAnalysisLoading()
-  const { projectId, chatId, runId } = useParams()
+  const { projectId: routeProjectId, chatId, runId } = useParams()
+  const projectId = routeProjectId ?? 'standalone'
   const { data: project } = useProject(projectId)
   const { run } = useRun(projectId, chatId, runId)
   useEffect(() => {
     if (!run.loading && (run.data || run.error) && projectId && chatId && runId) {
-      analysisLoading.ready(`/app/p/${projectId}/c/${chatId}/r/${runId}`)
+      analysisLoading.ready(projectId === 'standalone' ? `/app/c/${chatId}/r/${runId}` : `/app/p/${projectId}/c/${chatId}/r/${runId}`)
     }
   }, [run.loading, run.data, run.error, projectId, chatId, runId, analysisLoading])
   const [tab, setTab] = useState<ActionTab | null>(null)
@@ -59,9 +61,10 @@ export function WorkspaceOverview() {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
 
   const response = run.data?.response
-  const base = projectId && chatId && runId ? `/app/p/${projectId}/c/${chatId}/r/${runId}` : ''
+  const base = chatId && runId ? projectId === 'standalone' ? `/app/c/${chatId}/r/${runId}` : `/app/p/${projectId}/c/${chatId}/r/${runId}` : ''
   const confirmed = useMemo(() => response?.requirements.filter((item) => item.status === 'confirmed') ?? [], [response])
   const unclear = response?.requirements.filter((item) => item.status === 'unclear').length ?? 0
   const missing = response?.requirements.filter((item) => item.status === 'missing').length ?? 0
@@ -111,7 +114,7 @@ export function WorkspaceOverview() {
     setBusy(true); setError(''); analysisLoading.start()
     try {
       const result = await api.createAnalysis(projectId, chatId, { ...response.input, text: `${response.input.text.trim()}\n\nFollow-up: ${followUp.trim()}` })
-      const path = `/app/p/${projectId}/c/${chatId}/r/${result.id}`
+      const path = projectId === 'standalone' ? `/app/c/${chatId}/r/${result.id}` : `/app/p/${projectId}/c/${chatId}/r/${result.id}`
       analysisLoading.complete(path)
       navigate(path)
       setFollowUp('')
@@ -128,9 +131,9 @@ export function WorkspaceOverview() {
     <section className="br-analysis-panel" aria-label="Requirement analysis">
       <header className="br-analysis-header">
         <MessageCircle size={25} className="br-purple" />
-        <h1>{project?.name ?? 'Project'} – Requirement Analysis</h1>
+        <h1>{project?.name ?? response.chat_title ?? 'Chat'} – Requirement Analysis</h1>
         <time dateTime={run.data.created_at}>{new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(run.data.created_at))}</time>
-        <div className="br-menu-wrap"><button type="button" className="br-plain-icon" aria-label="Analysis menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><MoreVertical size={19} /></button>{menuOpen && <div className="br-menu"><Link to={`${base}/review`}>Detailed view</Link><Link to={`${base}/brief`}>Edit brief</Link><Link to={`${base}/changes`}>Changes</Link></div>}</div>
+        <div className="br-menu-wrap"><button type="button" className="br-plain-icon" aria-label="Analysis menu" aria-expanded={menuOpen} onClick={(event) => { setMenuAnchor(event.currentTarget); setMenuOpen((value) => !value) }}><MoreVertical size={19} /></button>{menuOpen && menuAnchor && <FloatingMenu anchor={menuAnchor} onClose={() => setMenuOpen(false)} className="br-menu"><Link onClick={() => setMenuOpen(false)} to={`${base}/review`}>Detailed view</Link><Link onClick={() => setMenuOpen(false)} to={`${base}/brief`}>Edit brief</Link><Link onClick={() => setMenuOpen(false)} to={`${base}/changes`}>Changes</Link></FloatingMenu>}</div>
       </header>
       {response.analysis_status === 'degraded' && <div className="br-warning" role="status"><AlertTriangle size={16} /> Analysis needs review. Some findings may be unavailable.</div>}
       <div className="br-overall"><Sparkles size={22} /><div><h2>Overall Brief</h2><p>{summary}</p></div></div>
@@ -143,7 +146,7 @@ export function WorkspaceOverview() {
         <section className="br-info-card"><h2><ClipboardList size={20} />Must-Have Features</h2>{features.length ? <ul className="br-feature-list">{features.map((item) => <li key={item.id}><span><Check size={12} /></span>{item.statement}</li>)}</ul> : <p className="br-empty">No confirmed features yet. Review the request to resolve open details.</p>}</section>
         <section className="br-info-card"><h2><MessageCircle size={20} />Suggested Questions</h2>{shownQuestions.length ? <div className="br-question-list">{shownQuestions.map((item) => <div className="br-question-row" key={item.id}><span>{item.question}</span><button type="button" aria-label={`Copy question: ${item.question}`} title="Copy question" onClick={() => void copyText(item.question, 'Question copied.')}><Copy size={16} /></button><button type="button" aria-label={`Add question to client message: ${item.question}`} title="Add to client message" onClick={() => sendQuestion(item)}><Send size={16} /></button></div>)}</div> : <p className="br-empty">No clarification questions for this request.</p>}{(response.questions.length > 3) && <Link className="br-see-all" to={`${base}/questions`}>See all questions <ArrowRight size={14} /></Link>}</section>
       </div>
-      <form className="br-composer" onSubmit={(event) => void submitFollowUp(event)}><button type="button" aria-label="Attach file, coming soon" title="Coming soon" disabled><Paperclip size={19} /></button><input aria-label="Follow-up details" placeholder="Ask a follow-up or add more details..." value={followUp} onChange={(event) => setFollowUp(event.target.value)} /><button type="button" aria-label="Voice input, coming soon" title="Coming soon" disabled><Mic size={19} /></button><button type="submit" aria-label="Analyze follow-up" className="br-send" disabled={busy || !followUp.trim()}><ArrowRight size={19} /></button></form>
+      <form className="br-composer" onSubmit={(event) => void submitFollowUp(event)}><input aria-label="Follow-up details" placeholder="Ask a follow-up or add more details..." value={followUp} onChange={(event) => setFollowUp(event.target.value)} /><button type="submit" aria-label="Analyze follow-up" className="br-send" disabled={busy || !followUp.trim()}><ArrowRight size={19} /></button></form>
       {notice && <p className="br-inline-notice" role="status">{notice}</p>}{error && <p className="br-inline-error" role="alert">{error}</p>}
     </section>
     <aside className="br-action-panel" aria-label="Action Center">
@@ -157,7 +160,7 @@ export function WorkspaceOverview() {
               {candidates.length > 1 && <><button type="button" className="br-compare" aria-expanded={compareOpen} onClick={() => setCompareOpen((value) => !value)}><Scale size={17} />{compareOpen ? 'Hide Other Options' : 'Compare Other Options'}</button>{compareOpen && <div className="br-compare-list">{candidates.slice(1).map((item) => <div key={item.id}><strong>{item.name}</strong><small>{item.components.map((component) => component.name).join(' · ')}</small><p>{item.rationale}</p></div>)}</div>}</>}
             </>}</div>}
           {tab === 'plan' && <div className="br-action-content"><h3><FileText size={18} />Actionable Draft</h3><p className="br-subcopy">A step-by-step plan based on this analysis.</p>{tasks.length ? <><ol className="br-task-list">{tasks.map((task) => <li key={task.id}><div><strong>{task.title}</strong><span>{task.category}</span></div><p>{task.description}</p>{blocked.has(task.id) && <small>Blocked: {blocked.get(task.id)}</small>}</li>)}</ol><button type="button" className="br-compare" onClick={() => void copyText(tasks.map((task, index) => `${index + 1}. ${task.title}\n${task.description}`).join('\n\n'), 'Draft copied.')}><Copy size={16} />Copy draft</button></> : <p className="br-empty">No action tasks were generated for this request.</p>}<Link className="br-action-detail-link" to={`${base}/plan`}>Open detailed plan <ArrowRight size={14} /></Link></div>}
-          {tab === 'gmail' && <div className="br-action-content"><h3><Mail size={18} />Client Message</h3><p className="br-subcopy">Copy this message to ask for clarification. BriefReady does not send email.</p><textarea aria-label="Client clarification message" value={clientMessage} onChange={(event) => setClientMessage(event.target.value)} placeholder="Use the send icon beside a suggested question to add it here." />{selectedQuestions.length > 0 && <small className="br-selected-count">{selectedQuestions.length} question{selectedQuestions.length === 1 ? '' : 's'} selected</small>}<button type="button" className="br-compare" disabled={!clientMessage.trim()} onClick={() => void copyText(clientMessage, 'Message copied.')}><Copy size={16} />Copy message</button><GmailPanel projectId={projectId} chatId={chatId} runId={runId} projectType={response.input.project_type} onImported={async (importedRunId, importedChatId) => { navigate(`/app/p/${projectId}/c/${importedChatId}/r/${importedRunId}`) }} /></div>}
+          {tab === 'gmail' && <div className="br-action-content"><h3><Mail size={18} />Client Message</h3><p className="br-subcopy">Copy this message to ask for clarification. BriefReady does not send email.</p><textarea aria-label="Client clarification message" value={clientMessage} onChange={(event) => setClientMessage(event.target.value)} placeholder="Use the send icon beside a suggested question to add it here." />{selectedQuestions.length > 0 && <small className="br-selected-count">{selectedQuestions.length} question{selectedQuestions.length === 1 ? '' : 's'} selected</small>}<button type="button" className="br-compare" disabled={!clientMessage.trim()} onClick={() => void copyText(clientMessage, 'Message copied.')}><Copy size={16} />Copy message</button>{projectId !== 'standalone' && <GmailPanel projectId={projectId} chatId={chatId} runId={runId} projectType={response.input.project_type} onImported={async (importedRunId, importedChatId) => { navigate(`/app/p/${projectId}/c/${importedChatId}/r/${importedRunId}`) }} />}</div>}
         </>}
     </aside>
   </div>
