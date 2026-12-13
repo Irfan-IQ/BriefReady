@@ -260,7 +260,7 @@ def test_rate_limit_blocks_excessive_login_attempts(auth_env) -> None:
     assert blocked.json()["error"]["code"] == "rate_limited"
 
 
-def test_0005_drop_oauth_and_email_verified_migration_round_trip() -> None:
+def test_0005_drop_oauth_migration_round_trip() -> None:
     engine = create_engine("sqlite:///:memory:")
     try:
         with engine.begin() as conn:
@@ -287,7 +287,7 @@ def test_0005_drop_oauth_and_email_verified_migration_round_trip() -> None:
                 "CREATE INDEX ix_oauth_identities_user_id ON oauth_identities (user_id)"
             )
 
-        path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0005_drop_oauth_and_email_verified.py"
+        path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0005_drop_oauth.py"
         spec = importlib.util.spec_from_file_location("drop_oauth_migration", path)
         assert spec is not None and spec.loader is not None
         migration = importlib.util.module_from_spec(spec)

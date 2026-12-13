@@ -4,14 +4,14 @@ Google OAuth sign-in and email verification were removed; this revision drops
 their remaining schema. Any pre-existing unverified users become implicitly
 verified by column absence (no data backfill).
 
-Revision ID: 0005_drop_oauth_and_email_verified
+Revision ID: 0005_drop_oauth
 Revises: 0004_auth
 """
 
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0005_drop_oauth_and_email_verified"
+revision = "0005_drop_oauth"
 down_revision = "0004_auth"
 branch_labels = None
 depends_on = None
