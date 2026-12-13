@@ -89,10 +89,13 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     requirements = add_missing_decisions(source.source_text, comparison.requirements)
     questions = generate_questions(requirements, conflict_questions)
     confirmed = [item for item in requirements if item.status == RequirementStatus.CONFIRMED]
-    unresolved = [item for item in requirements if item.status != RequirementStatus.CONFIRMED]
+    unresolved = [item for item in requirements if item.status == RequirementStatus.UNCLEAR]
+    missing = [item for item in requirements if item.status == RequirementStatus.MISSING]
     brief_lines = ["# Draft brief", "", "## Confirmed", *([f"- {item.statement}" for item in confirmed] or ["- No details confirmed yet."])]
     if unresolved:
         brief_lines.extend(["", "## To be confirmed", *[f"- {item.statement}" for item in unresolved]])
+    if missing:
+        brief_lines.extend(["", "## Open decisions", *[f"- {item.statement}" for item in missing]])
 
     # Optional engines. A failure here must not destroy an otherwise successful
     # core analysis; the failure is reported as a warning instead.

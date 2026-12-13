@@ -143,7 +143,13 @@ export function WorkspaceOverview() {
         {hasValidAnalysisDate ? <time dateTime={run.data.created_at}><Clock3 size={14} aria-hidden />Analysed on {new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(analysisDate)}</time> : <span className="br-analysis-date">Analysis date unavailable</span>}
         <div className="br-menu-wrap"><button type="button" className="br-plain-icon" aria-label="Analysis menu" aria-expanded={menuOpen} onClick={(event) => { setMenuAnchor(event.currentTarget); setMenuOpen((value) => !value) }}><MoreVertical size={19} /></button>{menuOpen && menuAnchor && <FloatingMenu anchor={menuAnchor} onClose={() => setMenuOpen(false)} className="br-menu"><button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setChangesOpen(true) }}>Changes</button></FloatingMenu>}</div>
       </header>
-      {response.analysis_status === 'degraded' && <div className="br-warning" role="status"><AlertTriangle size={16} /> Analysis needs review. Some findings may be unavailable.</div>}
+      {response.analysis_status === 'degraded' && <div className="br-warning" role="status">
+        <AlertTriangle size={16} aria-hidden />
+        {response.warnings?.length ? <details>
+          <summary>Analysis needs review. View reasons.</summary>
+          <ul>{response.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+        </details> : <span>Analysis needs review. Some findings may be unavailable.</span>}
+      </div>}
 
       <section className="br-brief-section" aria-label="Overall Brief">
         <header className="br-brief-header">

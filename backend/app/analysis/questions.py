@@ -25,13 +25,13 @@ def add_missing_decisions(text: str, requirements: list[ExtractedRequirement]) -
         add(RequirementCategory.DELIVERABLE, "The complete page list and page count are not specified.")
     if re.search(r"\b(?:website|web site|app)\b", lower) and not re.search(r"\b(?:customers?|users?|members?|staff|visitors?|clients?|students?|employees?|audience)\b", lower):
         add(RequirementCategory.OTHER, "The intended users are not specified.")
-    if re.search(r"\b(?:online ordering|order online|online orders)\b", lower) and not re.search(r"\b(?:payment|pay|checkout|card|cash|invoice)\b", lower):
+    if re.search(r"\b(?:online ordering|orders? online|online orders|place orders? online)\b", lower) and not re.search(r"\b(?:payment|pay|checkout|card|cash|invoice)\b", lower):
         add(RequirementCategory.FEATURE, "The ordering and payment flow is not specified.")
     if re.search(r"\b(?:booking|reservations?|reserve classes)\b", lower) and not re.search(r"\b(?:cancel|reschedul|change booking)\b", lower):
         add(RequirementCategory.CONSTRAINT, "Booking changes and cancellation rules are not specified.")
     has_budget = (
         re.search(r"\$\s?\d", lower)
-        or re.search(r"\b(?:budget|cost|price|spend|invest)\b", lower)
+        or re.search(r"\b(?:budget|spend|invest)\b|\b(?:project|development|total)\s+(?:cost|price)\b", lower)
         or re.search(r"\b\d[\d,]*\s?(?:usd|eur|gbp|cad|aud)\b", lower)
     )
     if any(term in lower for term in ("website", "web site", "app", "platform", "system", "product")) and not has_budget:

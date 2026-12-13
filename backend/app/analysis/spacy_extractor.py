@@ -83,10 +83,18 @@ def extract_spacy(text: str, nlp: Language | None = None) -> SpacyOutput:
             object_token = next((child for child in token.children if child.dep_ in {"dobj", "obj", "attr", "oprd"}), None) if doc.has_annotation("DEP") else None
             if object_token is None:
                 following = [item for item in sentence if item.i > token.i and not item.is_punct and item.text.casefold() not in {"a", "an", "the", "to", "our", "your", "us"}]
-                object_token = next((item for item in following if item.pos_ in {"NOUN", "PROPN"} or (not doc.has_annotation("POS") and item.is_alpha and item.text.casefold() not in _VAGUE)), None)
+                # Without POS tags, selecting the next word guesses that an
+                # adjective is a noun (e.g. 'add new'). Leave such findings to
+                # the LLM instead of confirming an incomplete requirement.
+                object_token = next((item for item in following if item.pos_ in {"NOUN", "PROPN"}), None)
+                if object_token is None and not doc.has_annotation("POS"):
+                    object_token = next((item for item in following if item.text.casefold() in {"website", "site", "page", "pages", "app", "application", "platform", "system", "content", "copy", "images", "photos", "products", "product", "stock", "payments", "payment", "ordering", "booking", "reservations"}), None)
             if object_token is None:
                 continue
             object_text = object_token.text
+            previous = doc[object_token.i - 1] if object_token.i > token.i + 1 else None
+            if previous is not None and previous.text.casefold() in {"online", "contact", "booking", "mobile", "web"}:
+                object_text = f"{previous.text} {object_text}"
             if not doc.has_annotation("DEP") and object_token.text.casefold() in {"online", "contact", "booking", "mobile", "web"}:
                 next_token = doc[object_token.i + 1] if object_token.i + 1 < sentence.end else None
                 if next_token is not None and next_token.is_alpha:

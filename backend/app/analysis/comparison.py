@@ -5,7 +5,7 @@ import re
 
 from app.analysis.evidence import validate_evidence
 from app.analysis.models import Conflict, Finding, NormalizedInput
-from app.analysis.support import Support, assess_support
+from app.analysis.support import Support, assess_support, content_tokens
 from app.schemas import ExtractedRequirement, ExtractorResult, RequirementStatus, SourceEvidence
 
 
@@ -51,6 +51,17 @@ def _same_subject(left: str, right: str, current: "VerifiedFinding", candidate: 
     left_tokens, right_tokens = _topic_tokens(left), _topic_tokens(right)
     if left_tokens and right_tokens and left_tokens == right_tokens:
         return True
+    # Parser candidates often cover just part of the LLM's supporting clause.
+    # Merge only when the complete parser claim is contained in the supported
+    # LLM claim, so separate actions in a shared sentence remain separate.
+    if {current.extractor, candidate.extractor} == {"gemini", "spacy"}:
+        llm, parser = (current, candidate) if current.extractor == "gemini" else (candidate, current)
+        if (llm.support.clear and not parser.finding.vague
+                and llm.finding.value == parser.finding.value
+                and llm.evidence.start <= parser.evidence.start
+                and parser.evidence.end <= llm.evidence.end
+                and content_tokens(parser.finding.statement) <= content_tokens(llm.finding.statement)):
+            return True
     # Exact shared wording can bridge extractor-specific labels, while category
     # and content-word overlap prevent merging unrelated facts in one sentence.
     if current.finding.category != candidate.finding.category or current.evidence.quote != candidate.evidence.quote:
@@ -118,8 +129,9 @@ def compare_findings(source: NormalizedInput, extracted: dict[str, list[Finding]
             distinct_quotes = len({(item.evidence.start, item.evidence.end) for item in explicit}) > 1
             kind = "client_contradiction" if clearly_opposed and distinct_quotes else "extractor_disagreement"
             conflicts.append(Conflict(topic=topic, findings=[item.finding for item in items], sources=[item.extractor for item in items], kind=kind))
-        # Prefer source-grounded deterministic wording to a generated paraphrase.
-        chosen = next((item for item in items if item.extractor == "regex"), None) or next((item for item in items if item.extractor == "spacy"), None) or items[0]
+        # Keep precise numeric values, but prefer a supported complete LLM
+        # statement over a parser's abbreviated verb/object candidate.
+        chosen = next((item for item in items if item.extractor == "regex"), None) or next((item for item in items if item.extractor == "gemini" and item.support.clear), None) or next((item for item in items if item.extractor == "spacy"), None) or items[0]
         evidence = list({(item.evidence.start, item.evidence.end): item.evidence for item in items}.values())
         vague = any(item.finding.vague for item in items)
         only_gemini = all(item.extractor == "gemini" for item in items)

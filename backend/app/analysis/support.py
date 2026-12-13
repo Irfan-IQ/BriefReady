@@ -8,13 +8,23 @@ from app.schemas import RequirementCategory
 
 
 _NEGATIVE = re.compile(r"\b(?:no|not|never|without|don['’]t|cannot|can['’]t|exclude|omit|remove)\b", re.I)
-_REQUEST = re.compile(r"\b(?:need|want|must|should|include|add|build|create|make|provide|write|deliver|support|require|use|allow|accept|launch|have|has)\b", re.I)
+_REQUEST = re.compile(r"\b(?:need|want|must|should|include|add|build|create|make|provide|write|deliver|support|require|use|allow|accept|launch|have|has|looking to (?:get|have))\b", re.I)
 _VAGUE = re.compile(r"\b(?:modern|simple|quickly|asap|soon|maybe|perhaps|might|unsure|roughly|about)\b|not sure", re.I)
-_STOP = {"a", "an", "the", "we", "our", "your", "you", "client", "it", "is", "are", "to", "for", "of", "with", "by", "and", "or", "please", "should", "must", "will", "be", "include", "includes", "exclude", "omit", "remove", "required", "requirement", "excluded", "do", "not"}
+_STOP = {"a", "an", "the", "we", "our", "your", "you", "client", "it", "is", "are", "to", "for", "of", "with", "by", "and", "or", "please", "should", "must", "will", "be", "include", "includes", "exclude", "omit", "remove", "required", "requirement", "excluded", "do", "not",
+         "i", "s", "their", "they", "them", "my", "me", "this", "that", "have", "has", "been", "being", "can", "could", "able", "would", "like", "want", "need", "enable", "allow"}
+
+# Only grammatical variants and narrow synonyms: content nouns still have to
+# occur in the quote. Do not treat semantic topic labels as evidence claims.
+_WORD_FORMS = {
+    "developed": "develop", "developing": "develop", "development": "develop",
+    "browsing": "browse", "checking": "check", "ordering": "order",
+    "placing": "place", "adding": "add", "updating": "update",
+}
 
 
-def _tokens(value: str) -> set[str]:
-    return {word[:-1] if word.endswith("s") and len(word) > 4 else word for word in re.findall(r"[a-z0-9]+", value.casefold()) if word not in _STOP}
+def content_tokens(value: str) -> set[str]:
+    words = (_WORD_FORMS.get(word, word) for word in re.findall(r"[a-z0-9]+", value.casefold()) if word not in _STOP)
+    return {word[:-1] if word.endswith("s") and len(word) > 4 else word for word in words}
 
 
 @dataclass(frozen=True)
@@ -31,11 +41,7 @@ def assess_support(finding: Finding) -> Support:
         return Support(clear=False)
     negative = bool(_NEGATIVE.search(quote))
     subject = finding.topic.rsplit(":", 1)[-1] if finding.topic.startswith("action:") else finding.topic
-    subject_tokens = _tokens(subject)
-    quote_tokens = _tokens(quote)
-    generic_topic = subject in {"deadline", "budget", "duration", "quantity", "number"} or subject.startswith(("date:", "budget:", "duration:", "quantity:", "number:"))
-    if not generic_topic and subject_tokens and not subject_tokens <= quote_tokens:
-        return Support(clear=False)
+    quote_tokens = content_tokens(quote)
     if value in {"required", "yes", "included"}:
         if negative:
             return Support(clear=False, contradicted=True)
@@ -47,7 +53,7 @@ def assess_support(finding: Finding) -> Support:
     elif value in {"unknown", "unspecified", "stated"}:
         return Support(clear=False)
     else:
-        value_tokens = _tokens(value)
+        value_tokens = content_tokens(value)
         money_value = re.fullmatch(r"(?:\$|usd\s?)[\d,]+(?:\.\d+)?", value)
         money_matches = bool(money_value and re.sub(r"\D", "", value) == re.sub(r"\D", "", quote))
         if value_tokens and not value_tokens <= quote_tokens and not money_matches:
@@ -59,7 +65,7 @@ def assess_support(finding: Finding) -> Support:
                 return Support(clear=False)
         elif finding.category == RequirementCategory.CONSTRAINT and subject == "budget" and not re.search(r"\b(?:budget|cost|price|limit|maximum)\b", quote, re.I):
             return Support(clear=False)
-    statement_tokens = _tokens(finding.statement)
+    statement_tokens = content_tokens(finding.statement)
     # A generated statement may rearrange grammar, but cannot introduce a new content noun.
     if statement_tokens and not statement_tokens <= quote_tokens:
         return Support(clear=False)
