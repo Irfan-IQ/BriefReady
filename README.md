@@ -62,6 +62,8 @@ Turn requirements into an ordered execution plan with stages, task dependencies,
 
 Compare candidate stacks using weighted Multi-Criteria Decision Analysis (MCDA), with scores, technology components, advantages, and tradeoffs.
 
+![Technology stack recommendations](screenshots/ss6.jpeg)
+
 #### Personal accounts and access
 
 Create an account, sign in securely, and keep project work associated with the right user.
@@ -77,10 +79,6 @@ Project details, chats, and shared context stay together so important decisions 
 #### Brief version saving and retrieval
 
 Save new brief versions and move between Preview and Markdown views while keeping the latest project understanding accessible. The overall brief screen above shows the version selector and save controls.
-
-#### Optional Gmail connector
-
-The repository includes Gmail integration code for importing email context and preparing drafts. Gmail OAuth is not part of the current deployed scope.
 
 ### Roadmap
 
