@@ -2,7 +2,6 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, HelpCircle, ChevronDown, X, Flag, CircleCheckBig } from 'lucide-react'
 import {
-  Background,
   Handle,
   MarkerType,
   Position,
@@ -494,7 +493,6 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions }: Props
               zoomOnDoubleClick={false}
               proOptions={{ hideAttribution: true }}
             >
-              <Background color="#e9e2f1" gap={16} />
             </ReactFlow>
           </div>
         </>

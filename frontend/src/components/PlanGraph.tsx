@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { ReactFlow, Background, Controls, MarkerType, type Edge, type Node } from '@xyflow/react'
+import { ReactFlow, Controls, MarkerType, type Edge, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { ActionTask } from '../types/api'
 import type { BlockedTask } from '../types/engines'
@@ -66,7 +66,6 @@ export default function PlanGraph({ tasks, levels, edges, blockedById, activeId,
         onPaneClick={() => onSelect(null)}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color="#e9e2f1" gap={16} />
         <Controls position="bottom-right" showInteractive={false} />
       </ReactFlow>
     </div>

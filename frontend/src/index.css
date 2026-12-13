@@ -829,9 +829,30 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .fg-legend-swatch { width: 22px; height: 0; border-top: 2px solid var(--color-border-strong); display: inline-block; }
 .fg-legend-swatch.fg-legend-clarif { border-top-style: dashed; border-top-color: #d4a04b; }
 
-.fg-canvas { position: relative; height: clamp(520px, 62vh, 780px); border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); overflow: hidden; }
+.fg-canvas { position: relative; height: clamp(520px, 62vh, 780px); border: 1px solid var(--color-border); border-radius: 14px; background:
+    radial-gradient(circle at 95% 85%, #E8D6FA 0, transparent 35%),
+    linear-gradient(120deg, #F4EDFB, #EEE6FB);
+  overflow: hidden; }
 .fg-canvas .react-flow__panel.react-flow__attribution { display: none; }
 .fg-canvas .react-flow__renderer, .fg-canvas .react-flow__pane { cursor: grab; }
+.fg-canvas .react-flow, .fg-canvas .react-flow__viewport, .fg-canvas .react-flow__pane, .fg-canvas .react-flow__renderer { background: transparent !important; }
+.plan-graph { position: relative; width: 100%; height: 100%; min-height: 360px; background: transparent; }
+.plan-graph .react-flow, .plan-graph .react-flow__viewport, .plan-graph .react-flow__pane, .plan-graph .react-flow__renderer { background: transparent !important; }
+.plan-graph .react-flow__panel.react-flow__attribution { display: none; }
+.fg-canvas .react-flow, .plan-graph .react-flow {
+  --xy-background-color-default: transparent;
+  --xy-background-pattern-color-default: transparent;
+  --xy-controls-button-background-color-default: #ffffff;
+  --xy-controls-button-background-color-hover-default: var(--color-surface-soft);
+  --xy-controls-button-color-default: var(--color-ink);
+  --xy-controls-button-border-color-default: var(--color-border);
+  --xy-minimap-background-color-default: #ffffff;
+  --xy-edge-stroke-default: #c7b5e2;
+}
+.fg-canvas .react-flow__controls, .plan-graph .react-flow__controls { background: #ffffff; border: 1px solid var(--color-border); border-radius: 8px; box-shadow: 0 2px 8px -4px rgba(45,20,90,.15); }
+.fg-canvas .react-flow__controls-button, .plan-graph .react-flow__controls-button { background: #ffffff; border-bottom: 1px solid var(--color-border); color: var(--color-ink); }
+.fg-canvas .react-flow__controls-button:hover, .plan-graph .react-flow__controls-button:hover { background: var(--color-surface-soft); }
+.fg-canvas .react-flow__controls-button svg, .plan-graph .react-flow__controls-button svg { fill: var(--color-ink); }
 
 /* Task node */
 .fg-task { width: 280px; min-height: 140px; background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; padding: 12px 13px 10px; display: flex; flex-direction: column; gap: 8px; color: var(--color-ink); cursor: pointer; transition: box-shadow .14s, border-color .14s, transform .14s; outline: none; font-family: inherit; }
