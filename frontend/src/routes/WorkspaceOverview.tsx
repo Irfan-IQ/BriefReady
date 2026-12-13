@@ -6,6 +6,7 @@ import { BriefEditor } from '../components/BriefEditor'
 import { Modal } from '../components/Modal'
 import { RequirementReview } from '../components/RequirementReview'
 import { QuestionsPanel } from '../components/QuestionsPanel'
+import { ActionPlan } from '../components/ActionPlan'
 import { useAnalysisLoading } from '../components/analysisLoadingContext'
 import { technologyPresets } from '../lib/technologyPresets'
 import { useApi, useProject, useRun } from '../lib/hooks'
@@ -111,8 +112,7 @@ export function WorkspaceOverview() {
     ? [...(response?.stack_candidates ?? [])].sort((a, b) => scoreCandidate(b, budgetWeights) - scoreCandidate(a, budgetWeights))
     : ranked ?? response?.stack_candidates ?? []
   const topCandidate = candidates[0]
-  const tasks = plan?.ordered_tasks.length ? plan.ordered_tasks : response?.tasks ?? []
-  const blocked = new Map(plan?.blocked_tasks.map((item) => [item.task.id, item.reason]) ?? [])
+  const draftTasks = plan?.ordered_tasks.length ? plan.ordered_tasks : response?.tasks ?? []
 
   useEffect(() => {
     if (openPane !== 'stack' || !response || !projectId || !chatId || !runId) return
@@ -260,16 +260,22 @@ export function WorkspaceOverview() {
       onClose={() => setOpenPane(null)}
       size="wide"
       title={<span><FileText size={18} aria-hidden /> Actionable Draft</span>}
-      subtitle="A step-by-step execution plan based on this analysis."
+      subtitle={`Turn requirements into an ordered execution plan.${response.tasks.length ? ` · ${response.tasks.length} task${response.tasks.length === 1 ? '' : 's'}` : ''}`}
     >
       <div className="br-overlay-plan">
-        {tasks.length ? <>
-          <ol className="br-task-list">{tasks.map((task) => <li key={task.id}><div><strong>{task.title}</strong><span>{task.category}</span></div><p>{task.description}</p>{blocked.has(task.id) && <small>Blocked: {blocked.get(task.id)}</small>}</li>)}</ol>
+        <ActionPlan
+          projectId={projectId}
+          chatId={chatId}
+          runId={runId}
+          tasks={response.tasks}
+          questions={response.questions}
+        />
+        {response.tasks.length > 0 && (
           <div className="br-overlay-actions">
-            <button type="button" className="br-compare" onClick={() => void copyText(tasks.map((task, index) => `${index + 1}. ${task.title}\n${task.description}`).join('\n\n'), 'Draft copied.')}><Copy size={16} />Copy draft</button>
-            <Link className="br-action-detail-link" to={`${base}/plan`}>Open detailed plan <ArrowRight size={14} /></Link>
+            <button type="button" className="br-compare" onClick={() => void copyText(draftTasks.map((task, index) => `${index + 1}. ${task.title}\n${task.description}`).join('\n\n'), 'Draft copied.')}><Copy size={16} />Copy draft</button>
+            <Link className="br-action-detail-link" to={`${base}/plan`}>Open detailed plan page <ArrowRight size={14} /></Link>
           </div>
-        </> : <p className="br-empty">No action tasks were generated for this request.</p>}
+        )}
       </div>
     </Modal>
 
