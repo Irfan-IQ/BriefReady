@@ -11,7 +11,7 @@ from app.analysis.gemini_provider import LiveGeminiProvider, MockGeminiProvider
 from app.analysis.models import BriefRequirement, GeminiBrief, SpacyOutput
 from app.analysis.pipeline import analyze
 from app.main import app
-from app.schemas import ClarificationQuestion, ClientInput
+from app.schemas import ClarificationQuestion, ClientInput, RequirementStatus
 
 
 TEXT = "I want customers to place orders online."
@@ -58,7 +58,7 @@ def test_normal_paraphrases_are_not_downgraded_by_word_overlap():
 
 def test_llm_unclear_status_is_preserved():
     output = model_output()
-    output.requirements[0].status = "unclear"
+    output.requirements[0].status = RequirementStatus.UNCLEAR
     assert run(output).requirements[0].status == "unclear"
 
 

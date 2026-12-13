@@ -1,6 +1,7 @@
 import asyncio
 from uuid import uuid4
 
+from app.analysis.feedback import refine_brief
 from app.analysis.gemini_manager import GeminiServiceUnavailable
 from app.analysis.gemini_provider import GeminiProvider, MockGeminiProvider
 from app.analysis.models import GeminiBrief
@@ -11,6 +12,7 @@ from app.analysis.verification import verify_brief
 from app.engines.action_brief import generate_action_brief
 from app.engines.contracts import ActionBriefInput, TechnologyRecommendationInput
 from app.engines.technology import rank_candidates
+from app.config import Settings, get_settings
 from app.schemas import AnalysisResponse, ClientInput, ExtractedRequirement, ExtractorResult, SourceEvidence, VerificationReport
 from app.titles import derive_chat_title, normalize_generated_title
 
@@ -41,8 +43,8 @@ def _requirements(output: GeminiBrief, text: str, source_id: str) -> list[Extrac
     return requirements
 
 
-async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_context: str = "") -> AnalysisResponse:
-    """LLM-authored output with independent, non-destructive grounding checks."""
+async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_context: str = "", *, settings: Settings | None = None) -> AnalysisResponse:
+    """Generate, independently verify, and conditionally revise an LLM brief."""
     source = normalize_plain_text(client_input)
     output, spacy_source, regex_source = await asyncio.gather(
         gemini.extract(source.markdown, project_context) if project_context else gemini.extract(source.markdown),
@@ -73,8 +75,14 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     except Exception as exc:
         verification = VerificationReport(status="limited", limitations=[f"Grounding checks could not complete ({type(exc).__name__})."])
         check_results = []
+    output, requirements, verification, check_results, revision_warnings = await refine_brief(
+        output, requirements, verification, check_results, provider=gemini, source=source,
+        spacy_source=spacy_source, regex_source=regex_source, project_context=project_context,
+        settings=settings or get_settings(), validate=_requirements,
+    )
+    warnings.extend(revision_warnings)
     if verification.issues:
-        warnings.append(f"Grounding checks flagged {len(verification.issues)} potential issue(s). Review the verification details; the LLM brief is unchanged.")
+        warnings.append(f"The final LLM draft has {len(verification.issues)} potential grounding issue(s). Review the verification details.")
     warnings.extend(verification.limitations)
 
     # Downstream recommendations never rewrite the model's brief or findings.

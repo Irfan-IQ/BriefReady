@@ -116,10 +116,22 @@ class VerificationIssue(BaseModel):
     requirement_id: str | None = None
 
 
+class RevisionAttempt(BaseModel):
+    attempt: int
+    issues_before: int
+    issues_after: int | None = None
+    accepted: bool = False
+    outcome: str
+
+
 class VerificationReport(BaseModel):
     status: Literal["not_run", "passed", "needs_review", "limited"] = "not_run"
     issues: list[VerificationIssue] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
+    initial_issue_count: int | None = None
+    revision_attempts: int = 0
+    revision_history: list[RevisionAttempt] = Field(default_factory=list)
+    revision_stop_reason: str | None = None
 
 
 class AnalysisResponse(BaseModel):

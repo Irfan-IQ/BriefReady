@@ -4,6 +4,7 @@ from functools import lru_cache
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
 from dotenv import dotenv_values
 
 
@@ -19,6 +20,9 @@ class Settings(BaseSettings):
     gemini_request_timeout_seconds: float = 30
     gemini_total_timeout_seconds: float = 90
     gemini_rate_limit_cooldown_seconds: float = 60
+    analysis_max_revisions: int = Field(default=2, ge=0, le=3)
+    analysis_revision_flag_threshold: int = Field(default=2, ge=1, le=20)
+    analysis_revision_timeout_seconds: float = Field(default=45, gt=0, le=120)
     cors_origins: list[str] = ["http://localhost:5173"]
     gmail_enabled: bool = False
     google_client_id: str | None = None

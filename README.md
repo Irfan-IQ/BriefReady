@@ -101,10 +101,13 @@ Text normalization and project context
 LLM-authored brief, requirements, and questions
       |
       v
-Independent spaCy + regex grounding checks
+Independent spaCy + regex grounding checks <---+
+      |                                       |
+      +-- Significant flags --> LLM revision --+
+      |                        (up to 2 rounds)
       |
       v
-Unchanged LLM output + verification report
+Best checked LLM draft + verification report
       |
       +-- Editable brief and evidence
       +-- Ranked clarification questions
@@ -130,8 +133,11 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 1. Normalize the client request and any shared project context.
 2. Ask Gemini to write the final Markdown brief, classify requirements, and propose clarification questions in one structured response.
 3. Check provider availability, response format, source quote integrity, and references. Run spaCy and regex independently against the source, confirmed claims, and final Markdown. Flag changed numeric values, reversed action polarity, and novel entities/capabilities in a separate verification report. Extractor silence and different wording do not by themselves indicate hallucination.
-4. Display the LLM's Markdown and classifications unchanged alongside the report. Checks do not guarantee semantic correctness. Missing spaCy language models or failed checkers produce limited coverage, not a verification pass. Failed LLM calls return an error rather than a generated fallback. Explicit mock mode displays a labeled preview.
-5. Rank clarifications, generate an actionable draft, and recommend technology stacks when requested.
+4. When checks find a value mismatch, reversed instruction, or at least two distinct weaker flags, send the original request, project context, previous draft, and verification feedback back to the LLM for a polished replacement. Revalidate and independently check the replacement. By default allow two revisions within a 45-second revision budget; duplicate flags in Markdown and requirement rows count once. Keep a revision only when it improves the checks without increasing strong or total issue counts or losing verification coverage. Stop on repeated output, no improvement, invalid response, timeout, or provider failure.
+5. Display and save the best checked LLM draft as the editable brief, with its matching requirements, questions, final verification report, and revision history. Unresolved flags remain visible. Code never rewrites prose. Checks do not guarantee semantic correctness; missing spaCy models or failed checkers report limited coverage. Initial LLM failures return an error, and failed revisions retain the best valid draft. Explicit mock mode displays a labeled preview.
+6. Rank clarifications, generate an actionable draft, and recommend technology stacks when requested.
+
+Set `ANALYSIS_MAX_REVISIONS` (default `2`, `0` disables the loop), `ANALYSIS_REVISION_FLAG_THRESHOLD` (default `2`), and `ANALYSIS_REVISION_TIMEOUT_SECONDS` (default `45`) in the backend environment to tune the loop. Strong value/polarity flags trigger revision regardless of the weaker-flag threshold.
 
 ## Technology stack
 

@@ -94,6 +94,16 @@ export interface VerificationReport {
     requirement_id: string | null
   }[]
   limitations: string[]
+  initial_issue_count?: number | null
+  revision_attempts?: number
+  revision_history?: {
+    attempt: number
+    issues_before: number
+    issues_after: number | null
+    accepted: boolean
+    outcome: string
+  }[]
+  revision_stop_reason?: string | null
 }
 
 export interface AnalysisResponse {

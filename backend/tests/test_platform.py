@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.db import Base, get_db
 from app.dependencies import get_analysis_provider
 from app.analysis.gemini_provider import MockGeminiProvider
+from app.analysis.models import GeminiBrief
 from app.main import app
 from app.models import Project, Session as AuthSession, User, utc_now
 
@@ -299,6 +300,38 @@ def test_standalone_and_persisted_routes_share_provider_dependency() -> None:
             assert provider.extract_calls == 2
             assert standalone.json()["analysis_status"] == persisted.json()["response"]["analysis_status"]
             assert standalone.json()["requirements"] == persisted.json()["response"]["requirements"]
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+def test_feedback_revision_is_saved_as_the_initial_editable_brief() -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+
+    def test_db() -> Iterator[Session]:
+        with Session(engine) as session:
+            yield session
+
+    initial = GeminiBrief(brief_markdown="# Budget\nBudget is $7,000.", requirements=[], questions=[])
+    corrected = GeminiBrief(brief_markdown="# Budget\nBudget is $5,000.", requirements=[], questions=[])
+    provider = MockGeminiProvider(initial, revisions=[corrected])
+    app.dependency_overrides[get_db] = test_db
+    app.dependency_overrides[get_analysis_provider] = lambda: provider
+    try:
+        with TestClient(app) as client:
+            _authenticate(client, engine)
+            project_id = client.post("/api/v1/projects", json={"name": "Website"}).json()["id"]
+            chat_id = client.post(f"/api/v1/projects/{project_id}/chats", json={"title": "Budget"}).json()["id"]
+            prefix = f"/api/v1/projects/{project_id}/chats/{chat_id}/analyses"
+            result = client.post(prefix, json={"text": "Budget is $5,000."})
+            assert result.status_code == 201, result.text
+            run = result.json()
+            assert run["response"]["brief_markdown"] == corrected.brief_markdown
+            assert run["response"]["verification"]["revision_attempts"] == 1
+            versions = client.get(f"{prefix}/{run['id']}/brief-versions").json()
+            assert versions[0]["version"] == 1
+            assert versions[0]["content"] == corrected.brief_markdown
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

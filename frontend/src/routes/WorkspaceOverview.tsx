@@ -153,7 +153,11 @@ export function WorkspaceOverview() {
 
       {response.verification && response.verification.status !== 'not_run' && <details className="br-verification">
         <summary>Grounding checks: {response.verification.status === 'needs_review' ? 'review needed' : response.verification.status === 'limited' ? 'limited coverage' : 'no issues detected'}</summary>
-        <p>The LLM wrote this brief. Independent checks flag possible inconsistencies without changing it. These checks do not guarantee that every claim is correct.</p>
+        <p>The LLM wrote this brief. Independent checks can request an LLM revision when they find inconsistencies. These checks do not guarantee that every claim is correct.</p>
+        {!!response.verification.revision_attempts && <p>
+          Automatic review: {response.verification.revision_attempts} revision attempt(s), {response.verification.revision_history?.filter((attempt) => attempt.accepted).length ?? 0} accepted.
+          {response.verification.issues.length > 0 ? ' Some points still need your review.' : ' No flagged issues remain in the final draft.'}
+        </p>}
         {response.verification.issues.length > 0 && <ul>{response.verification.issues.map((issue, index) => <li key={index}>
           <strong>{issue.requirement_id ? `Requirement ${issue.requirement_id}` : 'Brief'}:</strong> {issue.message}
           <blockquote>{issue.generated_quote}</blockquote>
