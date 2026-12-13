@@ -34,9 +34,9 @@ function useAsync<T, Args extends unknown[]>(
   return { data: state.key === key ? state.data : null, error: state.key === key ? state.error : '', loading, reload }
 }
 
-export function useProjects() {
+export function useProjects(enabled = true) {
   const api = useApi()
-  return useAsync<Project[], []>(() => api.listProjects(), [], true)
+  return useAsync<Project[], []>(() => api.listProjects(), [], enabled)
 }
 
 export function useProject(projectId: string | undefined) {

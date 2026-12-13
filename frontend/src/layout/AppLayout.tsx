@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Bell, ChevronDown, Folder, House, Info, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, UserRound, X } from 'lucide-react'
+import { ArrowRight, Bell, ChevronDown, Folder, House, Info, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, UserRound, X, Wrench } from 'lucide-react'
 import { BrandMark } from '../components/BrandMark'
 import { useAuth, useGuestMigration } from '../lib/auth'
 import { useApi, useProjects } from '../lib/hooks'
@@ -18,9 +18,10 @@ export function AppLayout() {
   const api = useApi()
   const navigate = useNavigate()
   const location = useLocation()
+  const isInformationPage = location.pathname === '/about' || location.pathname === '/under-the-hood'
   const { state: authState, logout } = useAuth()
   const { migrationError, dismissMigrationError } = useGuestMigration()
-  const { data: projects, error: projectsError, loading, reload } = useProjects()
+  const { data: projects, error: projectsError, loading, reload } = useProjects(!isInformationPage)
   const [allChats, setAllChats] = useState<Chat[]>([])
   const [chatRevision, setChatRevision] = useState(0)
   const [chatError, setChatError] = useState('')
@@ -36,17 +37,19 @@ export function AppLayout() {
   const [newRef, notificationRef, profileRef] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)]
 
   useEffect(() => {
+    if (isInformationPage) return
     if (previousPath.current === location.pathname) return
     previousPath.current = location.pathname
     setMobileOpen(false); setMenu(null); reload(); setChatRevision((value) => value + 1)
-  }, [location.pathname, reload])
+  }, [isInformationPage, location.pathname, reload])
   useEffect(() => {
+    if (isInformationPage) return
     let active = true
     api.listAllChats()
       .then((items) => { if (active) { setAllChats(items); setChatError('') } })
       .catch((reason: Error) => { if (active) setChatError(reason.message) })
     return () => { active = false }
-  }, [api, chatRevision])
+  }, [api, chatRevision, isInformationPage])
   useEffect(() => {
     if (!menu) return
     function close(event: MouseEvent) {
@@ -89,6 +92,7 @@ export function AppLayout() {
       <Link to="/" className="br-brand"><BrandMark size={28} /><span>BriefReady</span></Link>
       <nav className="br-topnav" aria-label="Main navigation">
         <NavLink to="/" end className={({ isActive }) => `br-toplink ${isActive ? 'active' : ''}`}><House size={19} />Workspace</NavLink>
+        <NavLink to="/under-the-hood" className={({ isActive }) => `br-toplink ${isActive ? 'active' : ''}`}><Wrench size={18} />Under the Hood</NavLink>
         <NavLink to="/about" className={({ isActive }) => `br-toplink ${isActive ? 'active' : ''}`}><Info size={19} />About Us</NavLink>
       </nav>
       <div className="br-toptools">
@@ -102,7 +106,7 @@ export function AppLayout() {
         </div>
       </div>
     </header>
-    <div className={`sidebar-scrim ${mobileOpen ? 'open' : ''}`} onClick={() => setMobileOpen(false)} aria-hidden={!mobileOpen} />
+    {!isInformationPage && <><div className={`sidebar-scrim ${mobileOpen ? 'open' : ''}`} onClick={() => setMobileOpen(false)} aria-hidden={!mobileOpen} />
     <aside className="sidebar br-sidebar" aria-label="Workspace navigation">
       <div className="br-sidebar-controls"><button type="button" className="br-collapse-control" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleSidebar}>{collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}</button><button type="button" className="br-drawer-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
       <div className="br-new-anchor" ref={newRef}><button type="button" className="br-new-project" aria-label="New" aria-expanded={menu === 'new'} title="New" onClick={() => setMenu(menu === 'new' ? null : 'new')}><Plus size={19} /><span>New</span></button>
@@ -114,8 +118,8 @@ export function AppLayout() {
       <section className="br-sidebar-section br-recent-section"><button type="button" className="br-sidebar-heading" aria-expanded={chatsOpen} title="Recent chats" onClick={() => setChatsOpen(!chatsOpen)}><span>Recent Chats</span><ChevronDown size={17} className={chatsOpen ? 'open' : ''} /></button>
         {chatsOpen && <div className="br-recent-list">{chats.slice(0, visibleChats).map((item, index) => <Link key={item.id} to={item.project_id ? `/app/p/${item.project_id}/c/${item.id}` : `/app/c/${item.id}`} title={item.title} className={`br-recent-row ${index >= visibleChats - 10 && visibleChats > 10 ? 'br-revealed' : ''}`}><MessageCircle size={18} /><span>{item.title}</span></Link>)}{!loading && chats.length === 0 && <p className="br-empty-side">No chats yet.</p>}{visibleChats < chats.length && <button type="button" className="br-sidebar-view-all" onClick={() => setVisibleChats((count) => count + 10)}>Load more</button>}<Link to="/app/chats" className="br-sidebar-view-all">View all chats <ArrowRight size={14} /></Link></div>}
       </section>
-    </aside>
-    <main className="main-content br-main">
+    </aside></>}
+    <main className={`main-content br-main ${isInformationPage ? 'br-information-main' : ''}`}>
       {migrationError && <div role="status" className="migration-banner">{migrationError}<button type="button" aria-label="Dismiss migration notice" onClick={dismissMigrationError}><X size={14} /></button></div>}
       {chatError && <div role="alert" className="message-banner error-banner br-shell-error">{chatError}<button type="button" aria-label="Dismiss error" onClick={() => setChatError('')}><X size={14} /></button></div>}
       <Outlet context={{ projects: sortedProjects, chats, loading, error: projectsError || chatError, openProjectCreate, refreshWorkspace } satisfies WorkspaceContext} />
