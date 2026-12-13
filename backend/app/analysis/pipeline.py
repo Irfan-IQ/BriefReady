@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from app.analysis.comparison import compare_findings
 from app.analysis.evidence import validate_evidence
+from app.analysis.gemini_manager import GeminiServiceUnavailable
 from app.analysis.gemini_provider import GeminiProvider, MockGeminiProvider
 from app.analysis.models import GeminiExtraction, ReconciliationBatch, SpacyOutput
 from app.analysis.normalization import normalize_plain_text
@@ -34,6 +35,9 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     for name, outcome in zip(names, outcomes, strict=True):
         if isinstance(outcome, BaseException):
             warnings[name].append(f"Extractor failed: {type(outcome).__name__}")
+    if isinstance(outcomes[0], GeminiServiceUnavailable):
+        # A live provider must never be silently replaced with mock findings.
+        raise outcomes[0]
     gemini_output = outcomes[0] if isinstance(outcomes[0], GeminiExtraction) else GeminiExtraction()
     spacy_output = outcomes[1] if isinstance(outcomes[1], SpacyOutput) else SpacyOutput()
     regex_output = outcomes[2] if isinstance(outcomes[2], list) else []

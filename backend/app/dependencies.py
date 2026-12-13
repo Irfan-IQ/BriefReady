@@ -2,6 +2,9 @@
 
 from fastapi import HTTPException
 
+from functools import lru_cache
+
+from app.analysis.gemini_manager import GeminiKeyManager
 from app.analysis.gemini_provider import GeminiProvider, LiveGeminiProvider, MockGeminiProvider
 from app.auth import current_user_optional, current_user_required
 from app.config import get_settings
@@ -15,8 +18,21 @@ __all__ = [
 
 def get_analysis_provider() -> GeminiProvider:
     settings = get_settings()
-    if settings.analysis_provider == "mock":
+    if settings.analysis_provider == "mock" or settings.gemini_mock_mode:
         return MockGeminiProvider()
-    if not settings.gemini_api_key:
+    keys = settings.gemini_api_keys()
+    if not keys:
         raise HTTPException(status_code=503, detail="Gemini provider is not configured")
-    return LiveGeminiProvider(settings.gemini_api_key, settings.gemini_model)
+    return LiveGeminiProvider(get_gemini_manager(tuple(keys)), settings.gemini_model)
+
+
+@lru_cache
+def get_gemini_manager(keys: tuple[tuple[str, str], ...]) -> GeminiKeyManager:
+    settings = get_settings()
+    return GeminiKeyManager(
+        list(keys),
+        max_retries=settings.gemini_max_retries,
+        request_timeout_seconds=settings.gemini_request_timeout_seconds,
+        total_timeout_seconds=settings.gemini_total_timeout_seconds,
+        rate_limit_cooldown_seconds=settings.gemini_rate_limit_cooldown_seconds,
+    )

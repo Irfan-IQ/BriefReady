@@ -23,6 +23,25 @@ uvicorn app.main:app --reload
 >
 > **`0005_drop_oauth_and_email_verified`**: removes the `oauth_identities` table and the `users.email_verified_at` column. Previously unverified accounts become implicitly verified by column absence; no data backfill is performed.
 
+## Gemini keys and production failover
+
+Production uses Gemini by default and never falls back to mock output. Set one or more server-only credentials in the Render environment:
+
+```ini
+ANALYSIS_PROVIDER=gemini
+GEMINI_API_KEY=primary-key
+GEMINI_API_KEY_1=fallback-key
+GEMINI_API_KEY_9=another-fallback-key
+GEMINI_MAX_RETRIES=3
+GEMINI_REQUEST_TIMEOUT_SECONDS=30
+GEMINI_TOTAL_TIMEOUT_SECONDS=90
+GEMINI_RATE_LIMIT_COOLDOWN_SECONDS=60
+```
+
+Numbered keys may be non-consecutive and are selected numerically after the primary key. Empty and duplicate values are ignored. The service keeps clients server-side, temporarily cools down rate-limited/transiently failing credentials, permanently disables invalid credentials until restart, and returns a `503 gemini_unavailable` response if no eligible credential can serve the request. Never set these variables in Vercel or any `VITE_` variable.
+
+For offline local work and tests only, set `ANALYSIS_PROVIDER=mock` (or `GEMINI_MOCK_MODE=true`).
+
 ## Authentication & guest-mode migration
 
 Guest users work entirely in browser `localStorage` (`briefready:guest:v1`) and only call the stateless `POST /api/v1/analyze` endpoint — no project, chat, or brief data is persisted on the server while browsing as a guest.

@@ -1,6 +1,6 @@
 # BriefReady
 
-BriefReady turns vague client requests into evidence-backed project briefs. The backend analyzes pasted plain text through Gemini, spaCy, and Regex extractors, and stores project, chat, analysis, and brief history in PostgreSQL. Mock Gemini mode is offline by default. The frontend can use a local sample store or the real API.
+BriefReady turns vague client requests into evidence-backed project briefs. The backend analyzes pasted plain text through Gemini, spaCy, and Regex extractors, and stores project, chat, analysis, and brief history in PostgreSQL. Mock Gemini mode is available only when explicitly configured for offline development or testing. The frontend can use a local sample store or the real API.
 
 ## Structure
 
@@ -45,7 +45,7 @@ alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-The initial migration creates projects, chats, messages, analysis runs, and brief versions. Open `http://localhost:8000/api/v1/health` for `{"status":"ok"}` or `http://localhost:8000/docs` for OpenAPI. `POST /api/v1/analyze` remains stateless; `POST /api/v1/projects/{project_id}/chats/{chat_id}/analyses` persists the request, response, and first brief version. Mock mode (`ANALYSIS_PROVIDER=mock`) makes no Gemini request. Set `ANALYSIS_PROVIDER=gemini` and `GEMINI_API_KEY` in `backend/.env` for live extraction. On PowerShell, activate with `.venv\Scripts\Activate.ps1` if allowed, or call `.venv\Scripts\python.exe` directly; use `Copy-Item` for the environment file.
+The initial migration creates projects, chats, messages, analysis runs, and brief versions. Open `http://localhost:8000/api/v1/health` for `{"status":"ok"}` or `http://localhost:8000/docs` for OpenAPI. `POST /api/v1/analyze` remains stateless; `POST /api/v1/projects/{project_id}/chats/{chat_id}/analyses` persists the request, response, and first brief version. Mock mode (`ANALYSIS_PROVIDER=mock`) makes no Gemini request and is intended only for local/offline work. Production uses Gemini by default: set `GEMINI_API_KEY` plus optional `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, and so on, only in backend/Render secrets. The backend automatically fails over eligible keys without exposing them; missing or exhausted credentials return a clear service error rather than mock output. On PowerShell, activate with `.venv\Scripts\Activate.ps1` if allowed, or call `.venv\Scripts\python.exe` directly; use `Copy-Item` for the environment file.
 
 Run backend checks from `backend/` with `python -m pytest`. Tests use an isolated SQLite database for the mock workflow. A PostgreSQL server is required for production migrations and persistence.
 

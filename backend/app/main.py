@@ -9,10 +9,12 @@ from sqlalchemy.exc import OperationalError
 
 from app.config import get_settings
 from app.analysis.gemini_provider import GeminiProvider
+from app.analysis.gemini_manager import GeminiServiceUnavailable
 from app.analysis.pipeline import analyze
 from app.analysis.questions import build_clarification_message
 from app.db import DatabaseUnavailable
 from app.dependencies import get_analysis_provider
+from app.dependencies import get_gemini_manager
 from app.engines.action_brief import generate_action_brief
 from app.engines.clarifications import rank_clarifications
 from app.engines.contracts import (
@@ -40,6 +42,14 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(platform_router)
 app.include_router(gmail_router)
+
+
+@app.on_event("startup")
+async def initialize_gemini_manager() -> None:
+    """Discover credentials early without making a provider/network request."""
+    settings = get_settings()
+    if settings.analysis_provider == "gemini" and not settings.gemini_mock_mode:
+        get_gemini_manager(tuple(settings.gemini_api_keys()))
 
 
 @app.middleware("http")
@@ -77,6 +87,11 @@ async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
 @app.exception_handler(DatabaseUnavailable)
 async def database_unavailable(_: Request, exc: DatabaseUnavailable) -> JSONResponse:
     return JSONResponse(status_code=503, content={"error": {"code": "service_unavailable", "message": str(exc)}})
+
+
+@app.exception_handler(GeminiServiceUnavailable)
+async def gemini_unavailable(_: Request, exc: GeminiServiceUnavailable) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"error": {"code": "gemini_unavailable", "message": str(exc)}})
 
 
 @app.exception_handler(OperationalError)
