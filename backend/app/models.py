@@ -157,6 +157,25 @@ class Session(Base):
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class QuickAnalysisToken(Base):
+    """Idempotency record for POST /api/v1/analyses/quick.
+
+    A replay within the TTL window returns the originally persisted
+    project/chat/run instead of creating duplicates.
+    """
+
+    __tablename__ = "quick_analysis_tokens"
+    __table_args__ = (UniqueConstraint("user_id", "token", name="ux_quick_analysis_token"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token: Mapped[str] = mapped_column(String(128), nullable=False)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), nullable=False)
+    run_id: Mapped[str] = mapped_column(ForeignKey("analysis_runs.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class GuestMigration(Base):
     __tablename__ = "guest_migrations"
     __table_args__ = (UniqueConstraint("user_id", "migration_token", name="ux_guest_migration_user_token"),)

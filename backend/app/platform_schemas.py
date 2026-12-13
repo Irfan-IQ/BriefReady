@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.schemas import AnalysisResponse
+from app.schemas import AnalysisResponse, ClientInput
 
 
 class ProjectCreate(BaseModel):
@@ -136,3 +136,18 @@ class BriefVersionRead(BaseModel):
     version: int
     content: str
     created_at: datetime
+
+
+class QuickAnalysisRequest(BaseModel):
+    project_id: str | None = None
+    chat_id: str | None = None
+    input: ClientInput
+    request_token: str = Field(min_length=1, max_length=128)
+
+
+class QuickAnalysisResponse(BaseModel):
+    project_id: str
+    chat_id: str
+    created_project: bool
+    created_chat: bool
+    run: AnalysisRunRead

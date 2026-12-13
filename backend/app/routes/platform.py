@@ -1,4 +1,5 @@
 import logging
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, inspect, select
@@ -17,13 +18,15 @@ from app.engines.contracts import (
     TechnologyRecommendationResult, TechnologyWeights,
 )
 from app.engines.technology import rank_candidates, rerank_candidates
-from app.models import AnalysisRun, BriefVersion, Chat, GmailImport, Message, Project, User, utc_now
+from app.models import AnalysisRun, BriefVersion, Chat, GmailImport, Message, Project, QuickAnalysisToken, User, utc_now
 from app.integrations.gmail.oauth import COOKIE, digest
 from app.platform_schemas import (
     AnalysisRunRead, AnalysisRunSummary, BriefVersionCreate, BriefVersionRead,
     ChatCreate, ChatRead, ChatUpdate, MessageRead, ProjectContextRead, ProjectContextUpdate,
     ProjectCreate, ProjectKnowledgeRead, ProjectRead, ProjectUpdate,
+    QuickAnalysisRequest, QuickAnalysisResponse,
 )
+from app.titles import derive_chat_title, derive_project_title
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
 from pydantic import BaseModel
 
@@ -293,6 +296,123 @@ def list_messages(
 ) -> list[Message]:
     require_chat(db, project_id, chat_id, current_user.id)
     return list(db.scalars(select(Message).where(Message.chat_id == chat_id).order_by(Message.created_at, Message.id)))
+
+
+@router.post("/analyses/quick", response_model=QuickAnalysisResponse, status_code=201)
+async def quick_analysis(
+    payload: QuickAnalysisRequest,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+    provider: GeminiProvider = Depends(get_analysis_provider),
+) -> QuickAnalysisResponse:
+    if not payload.input.text.strip():
+        raise HTTPException(status_code=422, detail="Client request cannot be blank")
+
+    existing_token = db.scalar(
+        select(QuickAnalysisToken).where(
+            QuickAnalysisToken.user_id == current_user.id,
+            QuickAnalysisToken.token == payload.request_token,
+        )
+    )
+    if existing_token is not None:
+        run = db.get(AnalysisRun, existing_token.run_id)
+        if run is not None:
+            return QuickAnalysisResponse(
+                project_id=existing_token.project_id,
+                chat_id=existing_token.chat_id,
+                created_project=False,
+                created_chat=False,
+                run=AnalysisRunRead(
+                    id=run.id,
+                    chat_id=run.chat_id,
+                    source_message_id=run.source_message_id,
+                    created_at=run.created_at,
+                    response=run.response_json,
+                ),
+            )
+
+    created_project = False
+    if payload.project_id is None:
+        project = Project(
+            user_id=current_user.id,
+            name=derive_project_title(payload.input.text),
+            description="",
+        )
+        db.add(project)
+        db.flush()
+        created_project = True
+    else:
+        project = require_project(db, payload.project_id, current_user.id)
+
+    created_chat = False
+    if payload.chat_id is None:
+        chat = Chat(project_id=project.id, title=derive_chat_title(payload.input.text))
+        db.add(chat)
+        db.flush()
+        created_chat = True
+    else:
+        chat = require_chat(db, project.id, payload.chat_id, current_user.id)
+
+    response = await analyze(payload.input, provider)
+    previous = _collect_project_responses(db, project.id)
+    if previous:
+        knowledge = build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id))
+        response = merge_with_knowledge(response, knowledge)
+
+    message = Message(chat_id=chat.id, role="client", content=payload.input.text)
+    db.add(message)
+    db.flush()
+    run = AnalysisRun(
+        id=response.analysis_id,
+        chat_id=chat.id,
+        source_message_id=message.id,
+        input_json=payload.input.model_dump(mode="json"),
+        response_json=response.model_dump(mode="json"),
+    )
+    db.add(run)
+    db.flush()
+    db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
+    chat.updated_at = utc_now()
+
+    db.add(
+        QuickAnalysisToken(
+            user_id=current_user.id,
+            token=payload.request_token,
+            project_id=project.id,
+            chat_id=chat.id,
+            run_id=run.id,
+        )
+    )
+    # Opportunistic GC: drop this user's tokens older than 24h.
+    stale_cutoff = utc_now() - timedelta(hours=24)
+    db.execute(
+        QuickAnalysisToken.__table__.delete().where(
+            QuickAnalysisToken.user_id == current_user.id,
+            QuickAnalysisToken.created_at < stale_cutoff,
+        )
+    )
+    db.commit()
+    db.refresh(run)
+    logger.info(
+        "Quick analysis %s in chat %s (new_project=%s, new_chat=%s)",
+        run.id,
+        chat.id,
+        created_project,
+        created_chat,
+    )
+    return QuickAnalysisResponse(
+        project_id=project.id,
+        chat_id=chat.id,
+        created_project=created_project,
+        created_chat=created_chat,
+        run=AnalysisRunRead(
+            id=run.id,
+            chat_id=run.chat_id,
+            source_message_id=run.source_message_id,
+            created_at=run.created_at,
+            response=response,
+        ),
+    )
 
 
 @router.post("/projects/{project_id}/chats/{chat_id}/analyses", response_model=AnalysisRunRead, status_code=201)
