@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Dashboard } from './routes/Dashboard'
 import { ProjectOverview } from './routes/ProjectOverview'
@@ -9,11 +9,11 @@ import { LoginPage } from './routes/auth/LoginPage'
 import { SignupPage } from './routes/auth/SignupPage'
 import { SettingsPage } from './routes/auth/SettingsPage'
 import { AppLayout } from './layout/AppLayout'
+import { AboutPage } from './routes/AboutPage'
+import { NewChatPage } from './routes/NewChatPage'
 import { AnalysisLoadingProvider } from './components/AnalysisLoading'
 import { useGuestMigration } from './lib/auth'
 import { remapPathnameWithMigration } from './lib/guestStore'
-
-const HomePage = lazy(() => import('./routes/HomePage'))
 
 function RouteFallback() {
   return <div className="route-fallback"><span className="button-spinner" /> Loading…</div>
@@ -41,16 +41,21 @@ function App() {
       <Suspense fallback={<RouteFallback />}>
         <GuestMigrationRouteSync />
         <Routes>
-          <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
-          <Route path="/app" element={<AppLayout />}>
+          <Route path="/" element={<AppLayout />}>
             <Route index element={<Dashboard />} />
+            <Route path="about" element={<AboutPage />} />
+            <Route path="app" element={<Navigate to="/" replace />} />
+            <Route path="app/new" element={<NewChatPage />} />
+            <Route path="app/projects" element={<Dashboard listing="projects" />} />
+            <Route path="app/chats" element={<Dashboard listing="chats" />} />
             <Route path="settings" element={<SettingsPage />} />
-            <Route path="p/:projectId" element={<ProjectOverview />} />
-            <Route path="p/:projectId/c/:chatId" element={<Conversation />} />
-            <Route path="p/:projectId/c/:chatId/r/:runId" element={<WorkspaceOverview />} />
-            <Route path="p/:projectId/c/:chatId/r/:runId/:tab" element={<AnalysisWorkspace />} />
+            <Route path="app/settings" element={<SettingsPage />} />
+            <Route path="app/p/:projectId" element={<ProjectOverview />} />
+            <Route path="app/p/:projectId/c/:chatId" element={<Conversation />} />
+            <Route path="app/p/:projectId/c/:chatId/r/:runId" element={<WorkspaceOverview />} />
+            <Route path="app/p/:projectId/c/:chatId/r/:runId/:tab" element={<AnalysisWorkspace />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
