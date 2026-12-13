@@ -1,4 +1,4 @@
-"""Derive project / chat titles from the first lines of a pasted message.
+"""Derive project titles and short offline chat titles from client messages.
 
 The frontend guest store mirrors this rule in TypeScript; keep the two
 implementations aligned (see docs/COMPOSER_FLOW.md).
@@ -10,6 +10,20 @@ import re
 
 _MAX_LEN = 60
 _TRAILING_PUNCT = ".,:;!?-—"  # last char is em dash
+_WORDS = re.compile(r"[A-Za-z][A-Za-z0-9'-]*")
+_HEADER = re.compile(r"^(?:from|to|date|subject|cc|bcc):", re.IGNORECASE)
+_CHAT_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "build", "by", "can", "could", "create",
+    "do", "for", "from", "have", "i", "in", "is", "it", "make", "me", "my", "need",
+    "of", "on", "our", "please", "should", "some", "that", "the", "their", "this",
+    "to", "us", "want", "we", "with", "would", "you", "your",
+}
+_CHAT_TOPICS = (
+    ("landing", "page"), ("web", "app"), ("mobile", "app"), ("booking", "system"),
+    ("online", "store"), ("website",), ("dashboard",), ("app",), ("logo",),
+    ("report",), ("presentation",), ("portal",), ("store",), ("api",),
+    ("automation",), ("integration",), ("chatbot",), ("campaign",),
+)
 
 
 def _collapse_whitespace(value: str) -> str:
@@ -49,7 +63,45 @@ def derive_project_title(raw: str | None) -> str:
 
 
 def derive_chat_title(raw: str | None) -> str:
-    return derive_title(raw, fallback="New chat")
+    """Pick a short subject phrase without needing Gemini or an NLP download."""
+    if not raw or not raw.strip():
+        return "New chat"
+    lines = [line.strip() for line in raw.splitlines() if line.strip() and not _HEADER.match(line.strip())]
+    text = " ".join(lines) or raw
+    words = _WORDS.findall(text)
+    lowered = [word.casefold() for word in words]
+
+    for index in range(len(words)):
+        for topic in _CHAT_TOPICS:
+            if index + len(topic) > len(words):
+                continue
+            if tuple(lowered[index:index + len(topic)]) != topic:
+                continue
+            before = [word for word in words[max(0, index - 3):index] if word.casefold() not in _CHAT_STOPWORDS]
+            phrase = before[-2:] + words[index:index + len(topic)]
+            if not before and index + len(topic) < len(words) and lowered[index + len(topic)] == "with":
+                after = []
+                for word in words[index + len(topic) + 1:index + len(topic) + 5]:
+                    if word.casefold() in _CHAT_STOPWORDS:
+                        break
+                    after.append(word)
+                    if len(after) == 2:
+                        break
+                if after:
+                    phrase += ["with", *after]
+            return derive_title(_title_case(phrase), fallback="New chat")
+
+    keywords = [word for word in words if word.casefold() not in _CHAT_STOPWORDS]
+    return derive_title(_title_case(keywords[:4]), fallback="New chat")
+
+
+def _title_case(words: list[str]) -> str:
+    return " ".join(
+        word.upper() if word.casefold() in {"api", "ui", "ux", "crm"}
+        else word.casefold() if index > 0 and word.casefold() == "with"
+        else word.title()
+        for index, word in enumerate(words)
+    )
 
 
 def normalize_generated_title(raw: str | None) -> str | None:

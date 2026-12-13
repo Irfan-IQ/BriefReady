@@ -28,7 +28,7 @@
     "created_at": "2026-12-11T10:00:00Z",
     "response": {
       "analysis_id": "2c02014f-a5e2-4ea6-be71-21f288ae2666",
-      "chat_title": "Client email request",
+      "chat_title": "Four-Page Bakery Website",
       "analysis_status": "degraded",
       "warnings": [
         "Gemini extraction is mocked; review findings before relying on this brief.",

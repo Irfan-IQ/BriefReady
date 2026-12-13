@@ -18,7 +18,10 @@ const { clarificationPresets } = await import(`data:text/javascript;base64,${Buf
 const technologyPresetSource = readFileSync('src/lib/technologyPresets.ts', 'utf8')
 const technologyPresetModule = ts.transpileModule(technologyPresetSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const { technologyPresets } = await import(`data:text/javascript;base64,${Buffer.from(technologyPresetModule).toString('base64')}`)
-const titlesSource = readFileSync('src/lib/titles.ts', 'utf8').replaceAll('export ', '')
+const titlesFile = readFileSync('src/lib/titles.ts', 'utf8')
+const titlesSource = titlesFile.replaceAll('export ', '')
+const titlesModule = ts.transpileModule(titlesFile, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+const { deriveChatTitle } = await import(`data:text/javascript;base64,${Buffer.from(titlesModule).toString('base64')}`)
 const source = readFileSync('src/lib/mockApi.ts', 'utf8').replace(
   "import fixture from '../../../shared/fixtures/analysis-full-pipeline.json'",
   `const fixture = ${JSON.stringify(fixture)}`,
@@ -44,6 +47,9 @@ const source = readFileSync('src/lib/mockApi.ts', 'utf8').replace(
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
 const { mockApi } = await import(moduleUrl)
+assert.equal(deriveChatTitle('Need a landing page by Friday — colors TBD.'), 'Landing Page')
+assert.equal(deriveChatTitle('Build a website with online ordering by March 15, 2027.'), 'Website with Online Ordering')
+assert.equal(deriveChatTitle('Build a website; a landing page may be added later.'), 'Website')
 
 const project = await mockApi.createProject('Bakery')
 assert.equal((await mockApi.listProjects())[0].id, project.id)

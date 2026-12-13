@@ -41,7 +41,7 @@ def test_analysis_uses_llm_title_and_falls_back_when_missing() -> None:
     response, _ = run("Build a bakery website with online ordering.", MockGeminiProvider(GeminiExtraction(title="Bakery ordering website")))
     assert response.chat_title == "Bakery ordering website"
     fallback, _ = run("Build a bakery website with online ordering.")
-    assert fallback.chat_title == "Build a bakery website with online ordering"
+    assert fallback.chat_title == "Bakery Website"
 
 
 def test_repeated_quote_can_keep_its_specific_source_offset() -> None:

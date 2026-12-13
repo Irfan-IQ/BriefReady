@@ -64,6 +64,16 @@ def test_title_helper_truncates_strips_punctuation_and_falls_back() -> None:
     assert not derive_project_title(long).endswith(" ")
 
 
+def test_chat_title_fallback_extracts_short_request_keywords() -> None:
+    assert derive_chat_title("Need a landing page by Friday — colors TBD.") == "Landing Page"
+    assert derive_chat_title("Build a bakery website with online ordering and a contact page.") == "Bakery Website"
+    assert derive_chat_title("Build a website with online ordering by March 15, 2027.") == "Website with Online Ordering"
+    assert derive_chat_title("Build a website; a landing page may be added later.") == "Website"
+    assert derive_chat_title("Please review and simplify client onboarding workflow.") == "Review Simplify Client Onboarding"
+    email = "From: Client <client@example.com>\nSubject: Bakery website\n\nPlease build a four-page bakery website."
+    assert derive_chat_title(email) == "Four-Page Bakery Website"
+
+
 def test_quick_analysis_creates_project_chat_and_run(auth_env) -> None:
     client, engine, _ = auth_env
     body = _quick(client)
@@ -71,6 +81,7 @@ def test_quick_analysis_creates_project_chat_and_run(auth_env) -> None:
     assert body["created_chat"] is True
     assert body["project_id"] and body["chat_id"]
     assert body["run"]["response"]["input"]["text"].startswith("Need a landing page")
+    assert body["run"]["response"]["chat_title"] == "Landing Page"
 
     refined = refine_title_from_response(body["run"]["response"])
     with Session(engine) as db:

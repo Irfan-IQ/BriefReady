@@ -43,7 +43,8 @@ produces the same label in both modes.
 Projects and chats start with the same text-derived title. The analysis response
 includes `chat_title`, generated in the Gemini extraction call when available.
 New chats adopt that short summary after their first analysis; later analyses
-leave the chat title unchanged. The text-derived title remains the fallback.
+leave the chat title unchanged. Without Gemini, a lightweight keyword extractor
+uses the request topic and nearby terms to make a short title offline.
 
 ## API contract (Phase 2)
 
