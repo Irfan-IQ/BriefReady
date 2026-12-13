@@ -5,6 +5,7 @@ import { FloatingMenu } from '../components/FloatingMenu'
 import { BriefEditor } from '../components/BriefEditor'
 import { Modal } from '../components/Modal'
 import { RequirementReview } from '../components/RequirementReview'
+import { QuestionsPanel } from '../components/QuestionsPanel'
 import { useAnalysisLoading } from '../components/analysisLoadingContext'
 import { technologyPresets } from '../lib/technologyPresets'
 import { useApi, useProject, useRun } from '../lib/hooks'
@@ -57,6 +58,7 @@ export function WorkspaceOverview() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [reviewStatus, setReviewStatus] = useState<RequirementStatus | null>(null)
+  const [questionsOpen, setQuestionsOpen] = useState(false)
   const firstVersion = versions.data?.[0]
   const briefResetKey = run.data ? `${run.data.id}:${firstVersion?.version ?? 0}` : ''
   const [briefState, setBriefState] = useState<{ key: string; draft: string; version: number | null }>({ key: '', draft: '', version: null })
@@ -208,9 +210,12 @@ export function WorkspaceOverview() {
       </div>
 
       <section className="br-info-card br-questions-card">
-        <h2><MessageCircle size={20} />Suggested Questions <span className="br-count-chip">{response.questions.length}</span></h2>
-        {shownQuestions.length ? <div className="br-question-list">{shownQuestions.map((item) => <div className="br-question-row" key={item.id}><span>{item.question}</span><button type="button" aria-label={`Copy question: ${item.question}`} title="Copy question" onClick={() => void copyQuestion(item)}><Copy size={16} /></button><button type="button" aria-label={`Open question details: ${item.question}`} title="Open details" onClick={() => navigate(`${base}/questions`)}><Send size={16} /></button></div>)}</div> : <p className="br-empty">No clarification questions for this request.</p>}
-        {response.questions.length > 3 && <Link className="br-see-all" to={`${base}/questions`}>View all questions <ArrowRight size={14} /></Link>}
+        <div className="br-questions-head">
+          <h2><MessageCircle size={20} />Suggested Questions <span className="br-count-chip">{response.questions.length}</span></h2>
+          <button type="button" className="br-expand-link" aria-haspopup="dialog" onClick={() => setQuestionsOpen(true)}>Expand Questions <ArrowRight size={14} aria-hidden /></button>
+        </div>
+        {shownQuestions.length ? <div className="br-question-list">{shownQuestions.map((item) => <div className="br-question-row" key={item.id}><span>{item.question}</span><button type="button" aria-label={`Copy question: ${item.question}`} title="Copy question" onClick={() => void copyQuestion(item)}><Copy size={16} /></button><button type="button" aria-label={`Open all questions`} title="Open full question panel" onClick={() => setQuestionsOpen(true)}><Send size={16} /></button></div>)}</div> : <p className="br-empty">No clarification questions for this request.</p>}
+        {response.questions.length > 3 && <button type="button" className="br-see-all br-see-all-btn" onClick={() => setQuestionsOpen(true)}>View All Questions <ArrowRight size={14} /></button>}
       </section>
 
       <form className="br-composer" onSubmit={(event) => void submitFollowUp(event)}><input aria-label="Follow-up details" placeholder="Ask a follow-up or add more details..." value={followUp} onChange={(event) => setFollowUp(event.target.value)} /><button type="submit" aria-label="Analyze follow-up" className="br-send" disabled={busy || !followUp.trim()}><ArrowRight size={19} /></button></form>
@@ -239,6 +244,16 @@ export function WorkspaceOverview() {
       subtitle={reviewStatus === 'missing' ? 'These details were not provided by the client.' : 'Each finding links to the exact source quotation that supports it.'}
     >
       {reviewStatus && <RequirementReview analysis={response} initialStatus={reviewStatus} />}
+    </Modal>
+
+    <Modal
+      open={questionsOpen}
+      onClose={() => setQuestionsOpen(false)}
+      size="wide"
+      title="Suggested clarification questions"
+      subtitle="Adjust priorities, re-rank, and draft clarification messages."
+    >
+      <QuestionsPanel projectId={projectId} chatId={chatId} runId={runId} questions={response.questions} />
     </Modal>
   </div>
 }
