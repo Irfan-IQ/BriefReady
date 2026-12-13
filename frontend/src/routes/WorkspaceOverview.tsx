@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, BarChart3, CheckCircle2, Copy, FileText, HelpCircle, Info, Layers3, MessageCircle, MoreVertical, Scale, Send, Sparkles, Star, Wallet, Zap } from 'lucide-react'
 import { FloatingMenu } from '../components/FloatingMenu'
+import { BriefEditor } from '../components/BriefEditor'
 import { useAnalysisLoading } from '../components/analysisLoadingContext'
 import { technologyPresets } from '../lib/technologyPresets'
 import { useApi, useProject, useRun } from '../lib/hooks'
-import type { ClarificationQuestion, TechnologyStackCandidate } from '../types/api'
+import type { BriefVersion, ClarificationQuestion, TechnologyStackCandidate } from '../types/api'
 import type { ActionBriefResult } from '../types/engines'
 
 type ActionTab = 'plan' | 'stack'
@@ -36,7 +37,7 @@ export function WorkspaceOverview() {
   const { projectId: routeProjectId, chatId, runId } = useParams()
   const projectId = routeProjectId ?? 'standalone'
   const { data: project } = useProject(projectId)
-  const { run } = useRun(projectId, chatId, runId)
+  const { run, versions } = useRun(projectId, chatId, runId)
   useEffect(() => {
     if (!run.loading && (run.data || run.error) && projectId && chatId && runId) {
       analysisLoading.ready(projectId === 'standalone' ? `/app/c/${chatId}/r/${runId}` : `/app/p/${projectId}/c/${chatId}/r/${runId}`)
@@ -53,6 +54,47 @@ export function WorkspaceOverview() {
   const [error, setError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
+  const firstVersion = versions.data?.[0]
+  const briefResetKey = run.data ? `${run.data.id}:${firstVersion?.version ?? 0}` : ''
+  const [briefState, setBriefState] = useState<{ key: string; draft: string; version: number | null }>({ key: '', draft: '', version: null })
+  const [briefSaving, setBriefSaving] = useState(false)
+  const [briefConflict, setBriefConflict] = useState(false)
+
+  if (run.data && briefResetKey !== briefState.key) {
+    setBriefState({ key: briefResetKey, draft: firstVersion?.content ?? run.data.response.brief_markdown, version: firstVersion?.version ?? null })
+  }
+
+  async function saveBrief() {
+    if (!projectId || !chatId || !runId || !versions.data?.[0]) return
+    setBriefSaving(true); setError(''); setNotice(''); setBriefConflict(false)
+    try {
+      const created = await api.saveBriefVersion(projectId, chatId, runId, briefState.draft, versions.data[0].version)
+      versions.reload()
+      setBriefState((state) => ({ ...state, version: created.version }))
+      setNotice(`Saved brief version ${created.version}.`)
+    } catch (reason) {
+      const message = (reason as Error).message
+      if (/409|stale|conflict|newer/i.test(message)) setBriefConflict(true)
+      else setError(message)
+      versions.reload()
+    } finally { setBriefSaving(false) }
+  }
+
+  async function copyBrief() {
+    setError('')
+    try { await navigator.clipboard.writeText(briefState.draft); setNotice('Brief copied to clipboard.') }
+    catch { setError('Clipboard unavailable. Select and copy the brief text manually.') }
+  }
+
+  function reloadBrief() {
+    versions.reload()
+    setBriefState({ key: '', draft: '', version: null })
+    setBriefConflict(false)
+  }
+
+  function selectBriefVersion(version: BriefVersion) {
+    setBriefState((state) => ({ ...state, draft: version.content, version: version.version }))
+  }
 
   const response = run.data?.response
   const base = chatId && runId ? projectId === 'standalone' ? `/app/c/${chatId}/r/${runId}` : `/app/p/${projectId}/c/${chatId}/r/${runId}` : ''
@@ -60,7 +102,6 @@ export function WorkspaceOverview() {
   const unclear = response?.requirements.filter((item) => item.status === 'unclear').length ?? 0
   const missing = response?.requirements.filter((item) => item.status === 'missing').length ?? 0
   const shownQuestions = response?.questions.slice(0, 3) ?? []
-  const summary = response?.input.text.trim().slice(0, 340) || 'No request text available.'
   const candidates = priority === 'budget'
     ? [...(response?.stack_candidates ?? [])].sort((a, b) => scoreCandidate(b, budgetWeights) - scoreCandidate(a, budgetWeights))
     : ranked ?? response?.stack_candidates ?? []
@@ -123,7 +164,27 @@ export function WorkspaceOverview() {
       </header>
       {response.analysis_status === 'degraded' && <div className="br-warning" role="status"><AlertTriangle size={16} /> Analysis needs review. Some findings may be unavailable.</div>}
 
-      <div className="br-overall"><Sparkles size={22} /><div><h2>Overall Brief</h2><p>{summary}</p></div></div>
+      <section className="br-brief-section" aria-label="Overall Brief">
+        <header className="br-brief-header">
+          <Sparkles size={20} />
+          <div><h2>Overall Brief</h2><p>Comprehensive project brief with full version history.</p></div>
+        </header>
+        <div className="br-brief-body">
+          <BriefEditor
+            content={briefState.draft}
+            versions={versions.data ?? []}
+            selectedVersion={briefState.version}
+            saving={briefSaving}
+            conflict={briefConflict}
+            onChange={(value) => setBriefState((state) => ({ ...state, draft: value }))}
+            onSave={() => void saveBrief()}
+            onSelectVersion={selectBriefVersion}
+            onCopy={() => void copyBrief()}
+            onReload={reloadBrief}
+            onDismissConflict={() => setBriefConflict(false)}
+          />
+        </div>
+      </section>
 
       <div className="br-status-grid">
         <Link to={`${base}/review`} className="br-status-card confirmed"><CheckCircle2 size={22} fill="currentColor" /><span><strong>Confirmed ({confirmedCount})</strong><small>Clearly specified requirements</small></span></Link>
