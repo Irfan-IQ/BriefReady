@@ -36,6 +36,7 @@ class ProjectUpdate(BaseModel):
     client_name: str | None = Field(default=None, max_length=120)
     project_type: Literal["software", "hardware", "unknown", "other"] | None = None
     deadline: date | None = None
+    context_files: list[ProjectContextFile] | None = None
 
     @field_validator("name")
     @classmethod

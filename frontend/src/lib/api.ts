@@ -1,4 +1,4 @@
-import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, ClarificationQuestion, Project, ProjectContext, ProjectCreate, ProjectKnowledge } from '../types/api'
+import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, ClarificationQuestion, Project, ProjectContext, ProjectCreate, ProjectKnowledge, ProjectUpdate } from '../types/api'
 import type { AuthApi } from '../types/auth'
 import type { GmailConnectionStatus, GmailEmailDetail, GmailEmailPage, GmailImportRequest, GmailImportResponse, GmailReplyPreview, GmailDraftResponse, GmailThreadDetail } from '../types/gmail'
 import type { ActionBriefResult, ClarificationRankingResult, ClarificationWeights, TechnologyRecommendationResult, TechnologyWeights } from '../types/engines'
@@ -16,6 +16,7 @@ export interface BriefReadyApi {
   listProjects(): Promise<Project[]>
   createProject(input: ProjectCreate): Promise<Project>
   renameProject(projectId: string, name: string): Promise<Project>
+  updateProject(projectId: string, input: ProjectUpdate): Promise<Project>
   deleteProject(projectId: string): Promise<void>
   quickAnalysis(input: {
     project_id?: string | null
@@ -109,6 +110,7 @@ export function createHttpApi(onUnauthorized?: () => void): BriefReadyApi {
     listProjects: () => request('/api/v1/projects'),
     createProject: (input) => request('/api/v1/projects', { method: 'POST', body: JSON.stringify(input) }),
     renameProject: (projectId, name) => request(`/api/v1/projects/${projectId}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+    updateProject: (projectId, input) => request(`/api/v1/projects/${projectId}`, { method: 'PATCH', body: JSON.stringify(input) }),
     deleteProject: (projectId) => request(`/api/v1/projects/${projectId}`, { method: 'DELETE' }),
     quickAnalysis: (body) => request('/api/v1/analyses/quick', { method: 'POST', body: JSON.stringify(body) }),
     getProjectContext: (projectId) => request(`/api/v1/projects/${projectId}/context`),

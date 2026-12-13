@@ -114,6 +114,14 @@ export interface ProjectCreate {
   shared_context?: string
   context_files?: ProjectContextFile[]
 }
+export interface ProjectUpdate {
+  name?: string
+  client_name?: string | null
+  project_type?: Project['project_type']
+  deadline?: string | null
+  shared_context?: string
+  context_files?: ProjectContextFile[]
+}
 
 export interface ProjectContext { project_id: string; shared_context: string }
 export interface ProjectKnowledge extends ProjectContext {

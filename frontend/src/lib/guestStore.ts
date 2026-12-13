@@ -527,6 +527,16 @@ export const guestStore: BriefReadyApi = {
     project.name = name.trim(); project.updated_at = now(); saveSnapshot(snapshot)
     return project
   },
+  async updateProject(projectId, input) {
+    const snapshot = loadSnapshot()
+    const project = requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
+    if (input.name !== undefined && !input.name.trim()) throw new Error('Project name is required')
+    if (input.shared_context !== undefined && input.shared_context.length > 20000) throw new Error('Project context must be at most 20,000 characters')
+    Object.assign(project, input, { updated_at: now() })
+    if (input.shared_context !== undefined) snapshot.shared_context[projectId] = input.shared_context
+    saveSnapshot(snapshot)
+    return project
+  },
   async deleteProject(projectId) {
     const snapshot = loadSnapshot()
     requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')

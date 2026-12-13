@@ -119,7 +119,16 @@ def test_project_creation_metadata_and_context_are_persisted_together() -> None:
                 "Device launch", "Acme", "hardware", "2027-03-15")
             assert project["context_files"] == payload["context_files"]
             assert client.get(f"/api/v1/projects/{project['id']}/context").json()["shared_context"] == payload["shared_context"]
-            assert client.get("/api/v1/projects").json()[0]["deadline"] == "2027-03-15"
+            updated = client.patch(f"/api/v1/projects/{project['id']}", json={
+                "client_name": "Acme Labs", "deadline": None,
+                "shared_context": "File: revision.md\nUpdated scope.",
+                "context_files": [{"name": "revision.md", "size": 14}],
+            })
+            assert updated.status_code == 200, updated.text
+            assert updated.json()["context_files"] == [{"name": "revision.md", "size": 14}]
+            assert updated.json()["deadline"] is None
+            assert client.get(f"/api/v1/projects/{project['id']}/context").json()["shared_context"] == "File: revision.md\nUpdated scope."
+            assert client.get("/api/v1/projects").json()[0]["deadline"] is None
             legacy = client.post("/api/v1/projects", json={"name": "Legacy"}).json()
             assert legacy["client_name"] is None and legacy["deadline"] is None
             assert legacy["project_type"] == "unknown" and legacy["context_files"] == []

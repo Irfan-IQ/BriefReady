@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileText, Mail, FileUp, Mic, Sparkles } from 'lucide-react'
+import { FileText, Mail, FileUp, Mic, Plus, Send, Sparkles } from 'lucide-react'
 import sample from '../../../shared/fixtures/analysis-full-pipeline.json'
 import { isMockMode } from '../lib/api'
 import { useApi } from '../lib/auth'
@@ -19,6 +19,9 @@ export interface ChatComposerProps {
   heading?: string
   subheading?: string
   onAfterSubmit?: () => void
+  projectName?: string
+  compact?: boolean
+  onAddInput?: () => void
 }
 
 export interface ChatComposerHandle {
@@ -26,7 +29,7 @@ export interface ChatComposerHandle {
 }
 
 export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function ChatComposer(
-  { scope, heading, subheading, onAfterSubmit, defaultProjectType },
+  { scope, heading, subheading, onAfterSubmit, defaultProjectType, projectName, compact = false, onAddInput },
   ref,
 ) {
   const api = useApi()
@@ -54,9 +57,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     const el = textareaRef.current
     if (!el) return
     el.style.height = 'auto'
-    const next = Math.min(Math.max(el.scrollHeight, 160), 480)
+    const next = Math.min(Math.max(el.scrollHeight, compact ? 112 : 160), compact ? 360 : 480)
     el.style.height = `${next}px`
-  }, [requestText, source])
+  }, [requestText, source, compact])
 
   // Cmd/Ctrl+Enter submits.
   useEffect(() => {
@@ -109,7 +112,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   ]
 
   return (
-    <section className="composer-shell card" aria-label="Chat composer">
+    <section className={`composer-shell card ${compact ? 'project-composer' : ''}`} aria-label="Chat composer">
+      {!compact && <>
       <header className="composer-header">
         <h2 className="composer-heading">{headline}</h2>
         <p className="composer-sub">{sub}</p>
@@ -132,6 +136,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
           </button>
         ))}
       </div>
+      </>}
 
       {source === 'paste' ? (
         <form onSubmit={submit} className="intake-form">
@@ -139,13 +144,14 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
             ref={textareaRef}
             value={requestText}
             onChange={(event) => setRequestText(event.target.value)}
-            placeholder="Paste a client email, meeting note, or project request…  (⌘/Ctrl+Enter to submit)"
+            placeholder={compact ? `Paste a client request or start a new chat in ${projectName ?? 'this project'}...` : 'Paste a client email, meeting note, or project request…  (⌘/Ctrl+Enter to submit)'}
             aria-label="Client request text"
-            rows={6}
+            rows={compact ? 3 : 6}
           />
           <div className="intake-actions">
             <div className="intake-actions-left">
-              <ProjectTypeControl value={projectType} onChange={setProjectType} />
+              {compact ? <label className="project-composer-type">Project type <select value={projectType} onChange={(event) => setProjectType(event.target.value as ClientInput['project_type'])}><option value="software">Software</option><option value="hardware">Hardware</option><option value="other">Other</option><option value="unknown">Unknown</option></select></label> : <ProjectTypeControl value={projectType} onChange={setProjectType} />}
+              {compact && <button type="button" className="project-composer-add" aria-label="Add context file" title="Add a shared context file" onClick={onAddInput}><Plus size={17} /></button>}
               {isMockMode && (
                 <button type="button" className="ghost-button" onClick={() => setRequestText(sample.input.text)}>
                   <Sparkles size={13} /> Load sample request
@@ -153,7 +159,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
               )}
             </div>
             <button type="submit" className="primary-button" disabled={busy || !requestText.trim()}>
-              {busy ? 'Analysing…' : 'Analyse request'}
+              {compact && <Send size={15} aria-hidden />}{busy ? 'Analysing…' : compact ? 'Analyse' : 'Analyse request'}
             </button>
           </div>
           {error && <div role="alert" className="message-banner error-banner inline">{error}</div>}

@@ -1,178 +1,155 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { MessageSquare, Plus, Mail, CheckCircle2, AlertCircle, FileText } from 'lucide-react'
-import { isMockMode } from '../lib/api'
-import { useApi, useChats, useFocusComposerShortcut, useProject, useProjectKnowledge } from '../lib/hooks'
-import { ProjectContextPanel } from '../components/ProjectContextPanel'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { CalendarDays, FileText, MessageSquare, MoreHorizontal, Plus, Search, X } from 'lucide-react'
 import { ChatComposer, type ChatComposerHandle } from '../components/ChatComposer'
-import type { GmailConnectionStatus } from '../types/gmail'
+import { useApi, useChats, useFocusComposerShortcut, useProject } from '../lib/hooks'
+import { relativeTime, type WorkspaceContext } from '../layout/workspaceContext'
+import type { Chat, Project, ProjectContextFile, ProjectUpdate } from '../types/api'
+
+const MAX_CONTEXT = 20000
+function fileBody(context: string, name: string) {
+  const marker = `File: ${name}\n`
+  const start = context.indexOf(marker)
+  if (start < 0) return null
+  const from = start + marker.length
+  const end = context.indexOf('\n\nFile: ', from)
+  return context.slice(from, end < 0 ? undefined : end)
+}
+function withoutFile(context: string, name: string) {
+  const marker = `File: ${name}\n`
+  const start = context.indexOf(marker)
+  if (start < 0) return context
+  const end = context.indexOf('\n\nFile: ', start + marker.length)
+  return (context.slice(0, start) + (end < 0 ? '' : context.slice(end + 2))).trim()
+}
+function dueLabel(value: string) {
+  const now = new Date(); now.setHours(0, 0, 0, 0)
+  const days = Math.round((new Date(`${value}T00:00:00`).getTime() - now.getTime()) / 86400000)
+  return days < 0 ? 'Deadline passed' : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due in ${days} days`
+}
 
 export function ProjectOverview() {
+  const { projectId } = useParams()
+  return <ProjectOverviewInner key={projectId} />
+}
+
+function ProjectOverviewInner() {
   const api = useApi()
   const navigate = useNavigate()
   const { projectId } = useParams()
-  const { data: project } = useProject(projectId)
-  const { data: chats, reload: reloadChats, loading } = useChats(projectId)
-  const knowledge = useProjectKnowledge(projectId, 1)
-  const [blankBusy, setBlankBusy] = useState(false)
-  const [blankError, setBlankError] = useState('')
-  const composerRef = useRef<ChatComposerHandle>(null)
-  useFocusComposerShortcut(composerRef)
-
-  async function createBlankChat() {
-    if (!projectId) return
-    setBlankBusy(true)
-    setBlankError('')
-    try {
-      const chat = await api.createChat(projectId, 'New chat')
-      reloadChats()
-      navigate(`/app/p/${projectId}/c/${chat.id}`)
-    } catch (reason) {
-      setBlankError((reason as Error).message)
-    } finally {
-      setBlankBusy(false)
-    }
-  }
-
+  const { refreshWorkspace } = useOutletContext<WorkspaceContext>()
+  const { data: loaded, loading: projectLoading, error: projectError, reload: reloadProject } = useProject(projectId)
+  const { data: chats, loading: chatsLoading, error: chatsError, reload: reloadChats } = useChats(projectId)
+  const [override, setOverride] = useState<Project | null>(null)
+  const [menu, setMenu] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [visible, setVisible] = useState(20)
+  const [error, setError] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [failed, setFailed] = useState<File[]>([])
+  const fileInput = useRef<HTMLInputElement>(null)
+  const composer = useRef<ChatComposerHandle>(null)
+  useFocusComposerShortcut(composer)
+  useEffect(() => {
+    if (!menu) return
+    const close = (event: MouseEvent) => { if (!(event.target as Element).closest('.project-menu-wrap')) setMenu(null) }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenu(null) }
+    document.addEventListener('click', close); document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', escape) }
+  }, [menu])
+  const project = override?.id === projectId ? override : loaded
+  const sorted = useMemo(() => [...(chats ?? [])].filter((chat) => chat.project_id === projectId && chat.title.toLocaleLowerCase().includes(search.toLocaleLowerCase())).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)), [chats, projectId, search])
   if (!projectId) return null
-
-  const confirmedCount = knowledge.data?.confirmed_requirements.length ?? 0
-  const unresolvedCount = knowledge.data?.unresolved_requirements.length ?? 0
-  const openQuestions = knowledge.data?.open_questions.length ?? 0
-  const latestBrief = knowledge.data?.latest_brief_markdown ?? ''
-
-  return (
-    <div className="content-wrap">
-      <header className="overview-hero">
-        <div>
-          <span className="page-eyebrow">Project</span>
-          <h1 className="page-title">{project?.name ?? 'Project'}</h1>
-          <p className="page-sub">Shared context, chats and briefs live here. Analyses keep their evidence trail.</p>
-        </div>
-        <div className="overview-metrics">
-          <span><strong>{chats?.length ?? 0}</strong>chats</span>
-          <span><strong>{confirmedCount}</strong>confirmed</span>
-          <span><strong>{unresolvedCount}</strong>unresolved</span>
-          <span><strong>{openQuestions}</strong>open questions</span>
-        </div>
-      </header>
-
-      <ChatComposer
-        ref={composerRef}
-        scope={{ kind: 'project', projectId }}
-        defaultProjectType={project?.project_type}
-        heading="New chat in this project"
-        subheading="Paste a client message — a chat is created automatically and the analysis runs."
-        onAfterSubmit={reloadChats}
-      />
-
-      <div className="overview-grid">
-        <section className="card overview-card">
-          <div className="card-head">
-            <h3>Conversations</h3>
-            <span className="card-count">{chats?.length ?? 0}</span>
-          </div>
-          <div className="chat-list-actions">
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={() => void createBlankChat()}
-              disabled={blankBusy}
-            >
-              <Plus size={13} aria-hidden /> {blankBusy ? 'Creating…' : 'New blank chat'}
-            </button>
-          </div>
-          {blankError && <div role="alert" className="message-banner error-banner inline">{blankError}</div>}
-          {loading && !chats ? <p className="muted-note">Loading…</p> : chats && chats.length === 0 ? (
-            <div className="empty-card inline"><h3>No chats yet</h3><p>Paste a message above to start one.</p></div>
-          ) : (
-            <ul className="chat-list">
-              {chats?.map((chat) => (
-                <li key={chat.id}>
-                  <Link to={`/app/p/${projectId}/c/${chat.id}`} className="run-card">
-                    <MessageSquare size={14} aria-hidden />
-                    <span className="run-card-copy"><strong>{chat.title}</strong><small>Open →</small></span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <div className="overview-aside">
-          <section className="card overview-card">
-            <div className="card-head"><h3>Settled decisions</h3><CheckCircle2 size={16} className="card-head-icon confirmed" aria-hidden /></div>
-            {confirmedCount === 0 ? <p className="muted-note">Nothing confirmed across chats yet.</p> : (
-              <ul className="knowledge-list">
-                {knowledge.data!.confirmed_requirements.slice(0, 4).map((item) => (
-                  <li key={item.id}><span className="status-dot status-dot-confirmed" />{item.statement}</li>
-                ))}
-              </ul>
-            )}
-            {confirmedCount > 4 && <small className="card-more">+{confirmedCount - 4} more in analyses</small>}
+  async function update(input: ProjectUpdate) {
+    if (!projectId) return
+    const result = await api.updateProject(projectId, input)
+    setOverride(result); reloadProject(); refreshWorkspace(); setError('')
+  }
+  async function renameProject() {
+    setMenu(null)
+    const name = window.prompt('Rename project', project?.name)?.trim()
+    if (!name || name === project?.name) return
+    try { await update({ name }) } catch (reason) { setError((reason as Error).message) }
+  }
+  async function deleteProject() {
+    setMenu(null)
+    if (!projectId || !window.confirm(`Delete ${project?.name ?? 'this project'} and its chats?`)) return
+    try { await api.deleteProject(projectId); refreshWorkspace(); navigate('/app/projects') } catch (reason) { setError((reason as Error).message) }
+  }
+  async function renameChat(chat: Chat) {
+    setMenu(null)
+    const title = window.prompt('Rename chat', chat.title)?.trim()
+    if (!title || title === chat.title || !projectId) return
+    try { await api.renameChat(projectId, chat.id, title); reloadChats(); refreshWorkspace() } catch (reason) { setError((reason as Error).message) }
+  }
+  async function deleteChat(chat: Chat) {
+    setMenu(null)
+    if (!projectId || !window.confirm(`Delete chat "${chat.title}"?`)) return
+    try { await api.deleteChat(projectId, chat.id); reloadChats(); refreshWorkspace() } catch (reason) { setError((reason as Error).message) }
+  }
+  async function addFiles(files: File[]) {
+    if (!project || !files.length) return
+    setUploading(true); setError(''); setFailed([])
+    try {
+      if (files.some((file) => !/\.(txt|md|markdown|csv)$/i.test(file.name))) throw new Error('Only .txt, .md, .markdown and .csv files are supported.')
+      if (files.some((file) => project.context_files?.some((item) => item.name === file.name))) throw new Error('A context file with this name already exists.')
+      if (new Set(files.map((file) => file.name)).size !== files.length) throw new Error('Select each context file only once.')
+      const contents = await Promise.all(files.map((file) => file.text()))
+      const blocks = files.map((file, index) => `File: ${file.name}\n${contents[index]}`).join('\n\n')
+      const shared_context = [project.shared_context ?? '', blocks].filter(Boolean).join('\n\n')
+      if (shared_context.length > MAX_CONTEXT) throw new Error('Combined file text exceeds the 20,000 character project context limit.')
+      await update({ shared_context, context_files: [...(project.context_files ?? []), ...files.map((file) => ({ name: file.name, size: file.size }))] })
+    } catch (reason) { setError((reason as Error).message); setFailed(files) }
+    finally { setUploading(false); if (fileInput.current) fileInput.current.value = '' }
+  }
+  async function removeFile(file: ProjectContextFile) {
+    if (!project || !window.confirm(`Remove ${file.name} from shared context?`)) return
+    try { await update({ context_files: (project.context_files ?? []).filter((item) => item.name !== file.name), shared_context: withoutFile(project.shared_context ?? '', file.name) }) }
+    catch (reason) { setError((reason as Error).message) }
+  }
+  function downloadFile(file: ProjectContextFile) {
+    const body = fileBody(project?.shared_context ?? '', file.name)
+    if (body === null) { setError('The stored text for this file is unavailable.'); return }
+    const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([body], { type: 'text/plain' })); link.download = file.name; link.click(); window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
+  return <div className="project-workspace" key={projectId}>
+    <nav className="project-breadcrumb" aria-label="Breadcrumb"><Link to="/app/projects">Projects</Link><span>/</span><span className="project-breadcrumb-current">{project?.name ?? 'Project'}</span><div className="project-menu-wrap"><button type="button" className="project-icon-button" aria-label="Project actions" aria-expanded={menu === 'project'} onClick={() => setMenu(menu === 'project' ? null : 'project')}><MoreHorizontal size={18} /></button>{menu === 'project' && <div className="project-action-menu"><button onClick={() => { setEditing(true); setMenu(null) }}>Edit project details</button><button onClick={() => void renameProject()}>Rename project</button><button className="danger" onClick={() => void deleteProject()}>Delete project</button></div>}</div></nav>
+    {projectLoading && !project && <p className="project-muted">Loading project…</p>}
+    {!projectLoading && !project && <p role="alert" className="message-banner error-banner">{projectError || 'Project not found or unavailable.'}</p>}
+    {project && <>
+      <div className="project-title-line"><h1>{project.name}</h1><button type="button" className="project-details-trigger" onClick={() => setDetailsOpen(true)}>Project Details</button></div>
+      {error && <div role="alert" className="message-banner error-banner project-error">{error}<button type="button" aria-label="Dismiss error" onClick={() => setError('')}><X size={14} /></button></div>}
+      <div className="project-columns">
+        <div className="project-primary">
+          <ChatComposer key={projectId} ref={composer} scope={{ kind: 'project', projectId }} projectName={project.name} defaultProjectType={project.project_type} compact onAddInput={() => fileInput.current?.click()} onAfterSubmit={() => { reloadChats(); refreshWorkspace() }} />
+          <section className="project-chats" aria-labelledby="project-chats-title"><div className="project-section-heading"><h2 id="project-chats-title">Chats</h2>{(chats?.length ?? 0) > 8 && <label className="project-chat-search"><Search size={15} /><input type="search" placeholder="Search chats" aria-label="Search project chats" value={search} onChange={(event) => { setSearch(event.target.value); setVisible(20) }} /></label>}</div>
+            {chatsError && <p role="alert" className="message-banner error-banner">{chatsError}</p>}
+            {chatsLoading && !chats && <p className="project-muted">Loading chats…</p>}
+            {!chatsLoading && chats?.length === 0 && <div className="project-empty"><strong>No chats yet</strong><p>Start your first chat above to turn a client request into a clear, actionable brief.</p></div>}
+            {chats && chats.length > 0 && sorted.length === 0 && <p className="project-muted">No chats match your search.</p>}
+            <ul className="project-chat-list">{sorted.slice(0, visible).map((chat, index) => <li key={chat.id} style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}><Link to={`/app/p/${projectId}/c/${chat.id}`} className="project-chat-link"><MessageSquare size={17} /><span title={chat.title}>{chat.title}</span><time dateTime={chat.updated_at}>{relativeTime(chat.updated_at)}</time></Link><div className="project-menu-wrap"><button type="button" className="project-icon-button project-row-menu-button" aria-label={`Actions for ${chat.title}`} aria-expanded={menu === chat.id} onClick={() => setMenu(menu === chat.id ? null : chat.id)}><MoreHorizontal size={17} /></button>{menu === chat.id && <div className="project-action-menu"><button onClick={() => void renameChat(chat)}>Rename chat</button><button className="danger" onClick={() => void deleteChat(chat)}>Delete chat</button></div>}</div></li>)}</ul>
+            {visible < sorted.length && <button type="button" className="project-load-more" onClick={() => setVisible((count) => count + 20)}>Load more</button>}
           </section>
-
-          <section className="card overview-card">
-            <div className="card-head"><h3>Still open</h3><AlertCircle size={16} className="card-head-icon unclear" aria-hidden /></div>
-            {unresolvedCount === 0 && openQuestions === 0 ? <p className="muted-note">Nothing left to ask.</p> : (
-              <ul className="knowledge-list">
-                {knowledge.data?.open_questions.slice(0, 3).map((item) => (
-                  <li key={item.id}><span className="status-dot status-dot-unclear" />{item.question}</li>
-                ))}
-                {knowledge.data?.unresolved_requirements.slice(0, 2).map((item) => (
-                  <li key={item.id}><span className="status-dot status-dot-missing" />{item.statement}</li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="card overview-card">
-            <div className="card-head"><h3>Latest brief</h3><FileText size={16} className="card-head-icon" aria-hidden /></div>
-            {latestBrief ? (
-              <pre className="latest-brief">{latestBrief.slice(0, 480)}{latestBrief.length > 480 ? '…' : ''}</pre>
-            ) : <p className="muted-note">No brief yet. Run an analysis to generate one.</p>}
-          </section>
-
-          <GmailCard />
         </div>
+        <aside className={`project-info ${detailsOpen ? 'is-open' : ''}`} aria-label="Project information"><div className="project-info-mobile-head"><strong>Project Details</strong><button type="button" className="project-icon-button" aria-label="Close project details" onClick={() => setDetailsOpen(false)}><X size={20} /></button></div><div className="project-info-inner"><section className="project-info-section"><div className="project-info-heading"><h2>Project Details</h2><button type="button" onClick={() => setEditing(true)}>Edit</button></div><dl><div><dt>Project name</dt><dd>{project.name}</dd></div><div><dt>Client name</dt><dd>{project.client_name || 'Not specified'}</dd></div><div><dt>Project type</dt><dd>{project.project_type && project.project_type !== 'unknown' ? project.project_type[0].toUpperCase() + project.project_type.slice(1) : 'Not specified'}</dd></div><div><dt><CalendarDays size={15} /> Deadline</dt><dd>{project.deadline ? <>{new Date(`${project.deadline}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}<small>{dueLabel(project.deadline)}</small></> : 'Not specified'}</dd></div></dl></section>
+          <section className="project-info-section project-context-section"><div className="project-info-heading"><h2>Shared Context <span>· {project.context_files?.length ?? 0} {(project.context_files?.length ?? 0) === 1 ? 'file' : 'files'}</span></h2><button type="button" onClick={() => fileInput.current?.click()} disabled={uploading}><Plus size={14} /> Add</button></div><p>Files added here provide shared context for all chats within this project.</p><input ref={fileInput} className="project-file-input" type="file" accept=".txt,.md,.markdown,.csv" multiple onChange={(event) => void addFiles(Array.from(event.target.files ?? []))} />{uploading && <p role="status" className="project-muted">Reading and saving files…</p>}{failed.length > 0 && <button type="button" className="project-retry" onClick={() => void addFiles(failed)}>Retry failed upload</button>}<ul className="project-file-list">{(project.context_files ?? []).map((file) => <li key={file.name}><FileText size={18} /><button type="button" className="project-file-open" onClick={() => downloadFile(file)} title={`Download ${file.name}`}><strong>{file.name}</strong><small>{file.size < 1024 ? `${file.size} B` : `${(file.size / 1024).toFixed(1)} KB`}</small></button><button type="button" className="project-icon-button" aria-label={`Remove ${file.name}`} title="Remove file" onClick={() => void removeFile(file)}><X size={15} /></button></li>)}</ul>{!(project.context_files?.length) && !uploading && <p className="project-muted">No context files added.</p>}</section></div></aside>
       </div>
-
-      <section className="overview-context">
-        <ProjectContextPanel projectId={projectId} refreshKey={`${projectId}-overview`} />
-      </section>
-    </div>
-  )
+      {detailsOpen && <div className="project-info-scrim" onClick={() => setDetailsOpen(false)} />}
+      {editing && <EditProjectDialog project={project} onClose={() => setEditing(false)} onSave={async (input) => { await update(input); setEditing(false) }} />}
+    </>}
+  </div>
 }
 
-function GmailCard() {
-  const api = useApi()
-  const [status, setStatus] = useState<GmailConnectionStatus | null>(null)
+function EditProjectDialog({ project, onClose, onSave }: { project: Project; onClose: () => void; onSave: (input: ProjectUpdate) => Promise<void> }) {
+  const [name, setName] = useState(project.name)
+  const [client, setClient] = useState(project.client_name ?? '')
+  const [type, setType] = useState<NonNullable<Project['project_type']>>(project.project_type ?? 'unknown')
+  const [deadline, setDeadline] = useState(project.deadline ?? '')
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    let active = true
-    api.gmailStatus()
-      .then((value) => { if (active) setStatus(value) })
-      .catch((reason: Error) => { if (active) setError(reason.message) })
-    return () => { active = false }
-  }, [api])
-
-  if (isMockMode) {
-    return (
-      <section className="card overview-card">
-        <div className="card-head"><h3>Gmail</h3><Mail size={16} className="card-head-icon" aria-hidden /></div>
-        <p className="muted-note">Gmail is available when the backend API is enabled. Mock mode stores everything locally.</p>
-      </section>
-    )
-  }
-
-  return (
-    <section className="card overview-card">
-      <div className="card-head"><h3>Gmail</h3><Mail size={16} className="card-head-icon" aria-hidden /></div>
-      {error && <p className="muted-note">Gmail unavailable: {error}</p>}
-      {!status && !error && <p className="muted-note">Checking Gmail connection…</p>}
-      {status && !status.connected && <p className="muted-note">Not connected. Open a chat and use the Gmail tab to connect.</p>}
-      {status?.connected && <p className="muted-note">Connected as <strong>{status.email}</strong>. Use the Gmail tab inside a chat to import messages.</p>}
-    </section>
-  )
+  useEffect(() => { const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }; document.addEventListener('keydown', escape); return () => document.removeEventListener('keydown', escape) }, [onClose])
+  async function submit(event: React.FormEvent) { event.preventDefault(); setBusy(true); setError(''); try { await onSave({ name: name.trim(), client_name: client.trim() || null, project_type: type, deadline: deadline || null }) } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) } }
+  return <div className="project-edit-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><form className="project-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="project-edit-title" onSubmit={(event) => void submit(event)}><div className="project-edit-head"><h2 id="project-edit-title">Edit project details</h2><button type="button" className="project-icon-button" aria-label="Close" onClick={onClose}><X size={18} /></button></div><label>Project name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required autoFocus /></label><label>Client name<input value={client} onChange={(event) => setClient(event.target.value)} maxLength={120} placeholder="Not specified" /></label><label>Project type<select value={type} onChange={(event) => setType(event.target.value as NonNullable<Project['project_type']>)}><option value="unknown">Not specified</option><option value="software">Software</option><option value="hardware">Hardware</option><option value="other">Other</option></select></label><label>Deadline<input type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>{error && <p role="alert" className="message-banner error-banner">{error}</p>}<div className="project-edit-actions"><button type="button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Save changes'}</button></div></form></div>
 }

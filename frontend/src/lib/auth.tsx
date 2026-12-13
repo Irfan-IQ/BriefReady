@@ -157,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       listProjects: async () => (await resolveAdapter()).listProjects(),
       createProject: async (input) => (await resolveAdapter()).createProject(input),
       renameProject: async (projectId, name) => (await resolveAdapter()).renameProject(projectId, name),
+      updateProject: async (projectId, input) => (await resolveAdapter()).updateProject(projectId, input),
       deleteProject: async (projectId) => (await resolveAdapter()).deleteProject(projectId),
       getProjectContext: async (projectId) => (await resolveAdapter()).getProjectContext(projectId),
       saveProjectContext: async (projectId, sharedContext) => (await resolveAdapter()).saveProjectContext(projectId, sharedContext),

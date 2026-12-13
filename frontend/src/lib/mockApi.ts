@@ -61,10 +61,10 @@ function mockResponse(input: ClientInput, runId: string): AnalysisResponse {
 }
 
 export const mockApi: BriefReadyApi = {
-  async listProjects() { return load().projects.slice().reverse() },
+  async listProjects() { const store = load(); return store.projects.slice().reverse().map((project) => ({ ...project, shared_context: store.contexts?.[project.id] ?? project.shared_context ?? '' })) },
   async createProject(input) {
     const store = load()
-    const project = { id: id(), name: input.name.trim(), description: '', client_name: input.client_name ?? null, project_type: input.project_type ?? 'unknown', deadline: input.deadline ?? null, context_files: input.context_files ?? [], created_at: now(), updated_at: now() }
+    const project = { id: id(), name: input.name.trim(), description: '', shared_context: input.shared_context ?? '', client_name: input.client_name ?? null, project_type: input.project_type ?? 'unknown', deadline: input.deadline ?? null, context_files: input.context_files ?? [], created_at: now(), updated_at: now() }
     if (!project.name) throw new Error('Project name is required')
     if ((input.shared_context ?? '').length > 20000) throw new Error('Project context must be at most 20,000 characters')
     store.projects.push(project)
@@ -78,6 +78,19 @@ export const mockApi: BriefReadyApi = {
     const project = requireItem(store.projects.find((item) => item.id === projectId), 'Project')
     if (!name.trim()) throw new Error('Project name is required')
     project.name = name.trim(); project.updated_at = now(); save(store)
+    return project
+  },
+  async updateProject(projectId, input) {
+    const store = load()
+    const project = requireItem(store.projects.find((item) => item.id === projectId), 'Project')
+    if (input.name !== undefined && !input.name.trim()) throw new Error('Project name is required')
+    if (input.shared_context !== undefined && input.shared_context.length > 20000) throw new Error('Project context must be at most 20,000 characters')
+    Object.assign(project, input, { updated_at: now() })
+    if (input.shared_context !== undefined) {
+      store.contexts ??= {}
+      store.contexts[projectId] = input.shared_context
+    }
+    save(store)
     return project
   },
   async deleteProject(projectId) {
