@@ -1,38 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, BarChart3, CheckCircle2, Copy, FileText, HelpCircle, Info, Layers3, MessageCircle, MoreVertical, Scale, Send, Sparkles, Star, Wallet, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, Copy, FileText, HelpCircle, Layers3, MessageCircle, MoreVertical, Send, Sparkles, Zap } from 'lucide-react'
 import { FloatingMenu } from '../components/FloatingMenu'
 import { BriefEditor } from '../components/BriefEditor'
 import { Modal } from '../components/Modal'
 import { RequirementReview } from '../components/RequirementReview'
 import { QuestionsPanel } from '../components/QuestionsPanel'
 import { ActionPlan } from '../components/ActionPlan'
+import { StackPanel } from '../components/StackPanel'
 import { useAnalysisLoading } from '../components/analysisLoadingContext'
-import { technologyPresets } from '../lib/technologyPresets'
 import { useApi, useProject, useRun } from '../lib/hooks'
-import type { BriefVersion, ClarificationQuestion, RequirementStatus, TechnologyStackCandidate } from '../types/api'
-import type { ActionBriefResult } from '../types/engines'
+import type { BriefVersion, ClarificationQuestion, RequirementStatus } from '../types/api'
 
 type ActionTab = 'plan' | 'stack'
-type Priority = 'speed' | 'scale' | 'budget'
-const criterionNames: Record<string, string> = {
-  dev_speed: 'Fast Setup', deployment_simplicity: 'Easy Deployment', scalability: 'Scalable',
-  cost_efficiency: 'Cost Efficient', maintainability: 'Maintainable', team_familiarity: 'Familiar',
-}
-const priorityItems: { key: Priority; label: string; icon: typeof Zap }[] = [
-  { key: 'speed', label: 'Fastest to Build', icon: Zap },
-  { key: 'scale', label: 'Scalable', icon: BarChart3 },
-  { key: 'budget', label: 'Budget-Friendly', icon: Wallet },
-]
 const actionItems: { key: ActionTab; title: string; subtitle: string; icon: typeof FileText }[] = [
   { key: 'plan', title: 'Actionable Draft', subtitle: 'Turn requirements into an ordered execution plan.', icon: FileText },
   { key: 'stack', title: 'Suggested Technical Specifications', subtitle: 'Explore and compare recommended technologies.', icon: Layers3 },
 ]
-const budgetWeights = technologyPresets.budget
-
-function scoreCandidate(candidate: TechnologyStackCandidate, weights: typeof budgetWeights) {
-  return Object.entries(weights).reduce((sum, [key, weight]) => sum + (candidate.criterion_scores[key] ?? 0) * weight, 0)
-}
 
 export function WorkspaceOverview() {
   const api = useApi()
@@ -48,10 +32,6 @@ export function WorkspaceOverview() {
     }
   }, [run.loading, run.data, run.error, projectId, chatId, runId, analysisLoading])
   const [openPane, setOpenPane] = useState<ActionTab | null>(null)
-  const [priority, setPriority] = useState<Priority>('speed')
-  const [ranked, setRanked] = useState<TechnologyStackCandidate[] | null>(null)
-  const [compareOpen, setCompareOpen] = useState(false)
-  const [plan, setPlan] = useState<ActionBriefResult | null>(null)
   const [followUp, setFollowUp] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -108,28 +88,7 @@ export function WorkspaceOverview() {
   const unclear = response?.requirements.filter((item) => item.status === 'unclear').length ?? 0
   const missing = response?.requirements.filter((item) => item.status === 'missing').length ?? 0
   const shownQuestions = response?.questions.slice(0, 3) ?? []
-  const candidates = priority === 'budget'
-    ? [...(response?.stack_candidates ?? [])].sort((a, b) => scoreCandidate(b, budgetWeights) - scoreCandidate(a, budgetWeights))
-    : ranked ?? response?.stack_candidates ?? []
-  const topCandidate = candidates[0]
-  const draftTasks = plan?.ordered_tasks.length ? plan.ordered_tasks : response?.tasks ?? []
-
-  useEffect(() => {
-    if (openPane !== 'stack' || !response || !projectId || !chatId || !runId) return
-    if (priority === 'budget') return
-    let active = true
-    api.rerankTechnology(projectId, chatId, runId, technologyPresets[priority])
-      .then((result) => { if (active) setRanked(result.ranked_candidates) })
-      .catch(() => { if (active) setRanked([...response.stack_candidates].sort((a, b) => scoreCandidate(b, technologyPresets[priority]) - scoreCandidate(a, technologyPresets[priority]))) })
-    return () => { active = false }
-  }, [api, openPane, priority, response, projectId, chatId, runId])
-
-  useEffect(() => {
-    if (openPane !== 'plan' || !projectId || !chatId || !runId) return
-    let active = true
-    api.getActionBrief(projectId, chatId, runId).then((result) => { if (active) setPlan(result) }).catch(() => {})
-    return () => { active = false }
-  }, [api, openPane, projectId, chatId, runId])
+  const draftTasks = response?.tasks ?? []
 
   async function copyText(value: string, success: string) {
     try { await navigator.clipboard.writeText(value); setNotice(success); setError('') }
@@ -284,16 +243,22 @@ export function WorkspaceOverview() {
       onClose={() => setOpenPane(null)}
       size="wide"
       title={<span><Sparkles size={18} aria-hidden /> Suggested Technical Specifications</span>}
-      subtitle="Recommended technology stacks based on your priorities."
+      subtitle={`Explore and compare recommended technologies.${response.stack_candidates.length ? ` · ${response.stack_candidates.length} candidate${response.stack_candidates.length === 1 ? '' : 's'}` : ''}`}
     >
       <div className="br-overlay-stack">
-        {response.input.project_type !== 'software' ? <p className="br-empty">Technology stacks apply to software projects. This request is marked as {response.input.project_type}.</p> : candidates.length === 0 ? <p className="br-empty">No stack candidates yet. Add more technical detail to compare options.</p> : <>
-          <div className="br-priority-row"><strong>Priority:</strong>{priorityItems.map((item) => <button type="button" key={item.key} className={priority === item.key ? 'active' : ''} aria-pressed={priority === item.key} onClick={() => { setRanked(null); setPriority(item.key) }}><item.icon size={14} />{item.label}</button>)}</div>
-          {topCandidate && <div className="br-stack-card"><div className="br-stack-head"><div className="br-stack-icon"><Layers3 size={24} /></div><div><strong>{topCandidate.name}</strong><small>{topCandidate.components.map((component) => component.name).join(' · ')}</small></div><span className="br-recommended"><Star size={12} /> Recommended</span></div><p>{topCandidate.rationale}</p><div className="br-stack-tags">{Object.entries(topCandidate.criterion_scores).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key]) => <span key={key}><Zap size={12} />{criterionNames[key] ?? key}</span>)}</div></div>}
-          {candidates.length > 1 && <><button type="button" className="br-compare" aria-expanded={compareOpen} onClick={() => setCompareOpen((value) => !value)}><Scale size={17} />{compareOpen ? 'Hide Other Options' : 'Compare Other Options'}</button>{compareOpen && <div className="br-compare-list">{candidates.slice(1).map((item) => <div key={item.id}><strong>{item.name}</strong><small>{item.components.map((component) => component.name).join(' · ')}</small><p>{item.rationale}</p></div>)}</div>}</>}
-          <p className="br-overlay-footnote"><Info size={13} aria-hidden /> Open the detailed view for adjustable weights and full comparison.</p>
-          <Link className="br-action-detail-link" to={`${base}/stack`}>Open detailed stack view <ArrowRight size={14} /></Link>
-        </>}
+        {response.input.project_type !== 'software' ? (
+          <p className="br-empty">Technology stacks apply to software projects. This request is marked as {response.input.project_type}.</p>
+        ) : (
+          <>
+            <StackPanel
+              projectId={projectId}
+              chatId={chatId}
+              runId={runId}
+              candidates={response.stack_candidates}
+            />
+            <Link className="br-action-detail-link" to={`${base}/stack`}>Open detailed stack page <ArrowRight size={14} /></Link>
+          </>
+        )}
       </div>
     </Modal>
   </div>
