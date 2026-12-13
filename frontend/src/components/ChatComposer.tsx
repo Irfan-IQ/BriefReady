@@ -4,6 +4,7 @@ import { FileText, Mail, FileUp, Mic, Sparkles } from 'lucide-react'
 import sample from '../../../shared/fixtures/analysis-full-pipeline.json'
 import { isMockMode } from '../lib/api'
 import { useApi } from '../lib/auth'
+import { useAnalysisLoading } from './analysisLoadingContext'
 import type { ClientInput } from '../types/api'
 
 type Source = 'paste' | 'gmail' | 'pdf' | 'voice'
@@ -29,6 +30,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 ) {
   const api = useApi()
   const navigate = useNavigate()
+  const analysisLoading = useAnalysisLoading()
   const [source, setSource] = useState<Source>('paste')
   const [requestText, setRequestText] = useState('')
   const [projectType, setProjectType] = useState<ClientInput['project_type']>('software')
@@ -76,6 +78,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     if (!requestText.trim()) return
     setBusy(true)
     setError('')
+    analysisLoading.start()
     try {
       const result = await api.quickAnalysis({
         project_id: scope.kind === 'project' ? scope.projectId : null,
@@ -84,12 +87,15 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         request_token: requestToken,
       })
       onAfterSubmit?.()
-      navigate(`/app/p/${result.project_id}/c/${result.chat_id}/r/${result.run.id}`)
+      const path = `/app/p/${result.project_id}/c/${result.chat_id}/r/${result.run.id}`
+      analysisLoading.complete(path)
+      navigate(path)
     } catch (reason) {
       setError((reason as Error).message)
       // Rotate token so a failed attempt doesn't replay on the next click
       setRequestToken(crypto.randomUUID())
       setBusy(false)
+      analysisLoading.fail()
     }
   }
 
@@ -149,7 +155,6 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
             </button>
           </div>
           {error && <div role="alert" className="message-banner error-banner inline">{error}</div>}
-          {busy && <AnalysingLanes />}
         </form>
       ) : (
         <ComingSoon
@@ -189,20 +194,6 @@ function ProjectTypeControl({
           {option === 'software' ? 'Software' : option === 'other' ? 'Other' : 'Unknown'}
         </button>
       ))}
-    </div>
-  )
-}
-
-function AnalysingLanes() {
-  return (
-    <div className="analysing" role="status" aria-live="polite">
-      <span className="analysing-label">Analysing…</span>
-      <div className="lanes">
-        <div className="lane"><span>LLM</span><div className="lane-bar" /></div>
-        <div className="lane"><span>NLP</span><div className="lane-bar" /></div>
-        <div className="lane"><span>Regex</span><div className="lane-bar" /></div>
-      </div>
-      <p className="analysing-stage">Cross-checking · Classifying</p>
     </div>
   )
 }

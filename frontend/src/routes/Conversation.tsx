@@ -5,6 +5,7 @@ import sample from '../../../shared/fixtures/analysis-full-pipeline.json'
 import { isMockMode } from '../lib/api'
 import { useApi, useProject, useRuns } from '../lib/hooks'
 import { GmailPanel } from '../components/GmailPanel'
+import { useAnalysisLoading } from '../components/analysisLoadingContext'
 import type { ClientInput } from '../types/api'
 
 type Source = 'paste' | 'gmail' | 'pdf' | 'voice'
@@ -15,6 +16,7 @@ export function Conversation() {
   const { data: project } = useProject(projectId)
   const { data: runs, reload: reloadRuns, loading } = useRuns(projectId, chatId)
   const navigate = useNavigate()
+  const analysisLoading = useAnalysisLoading()
   const [source, setSource] = useState<Source>('paste')
   const [requestText, setRequestText] = useState('')
   const [projectType, setProjectType] = useState<ClientInput['project_type']>('software')
@@ -24,12 +26,14 @@ export function Conversation() {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!projectId || !chatId || !requestText.trim()) return
-    setBusy(true); setError('')
+    setBusy(true); setError(''); analysisLoading.start()
     try {
       const created = await api.createAnalysis(projectId, chatId, { text: requestText, source_id: 'client_request', project_type: projectType })
       reloadRuns()
-      navigate(`/app/p/${projectId}/c/${chatId}/r/${created.id}`)
-    } catch (reason) { setError((reason as Error).message); setBusy(false) }
+      const path = `/app/p/${projectId}/c/${chatId}/r/${created.id}`
+      analysisLoading.complete(path)
+      navigate(path)
+    } catch (reason) { setError((reason as Error).message); setBusy(false); analysisLoading.fail() }
   }
 
   async function handleGmailImport(runId: string, importedChatId: string) {
@@ -97,7 +101,6 @@ export function Conversation() {
                 {busy ? 'Analysing…' : 'Analyse request'}
               </button>
             </div>
-            {busy && <AnalysingLanes />}
             {isMockMode && !busy && (
               <p className="sample-note">Sample mode: load the prefilled bakery request or paste your own — new text stays free of invented findings.</p>
             )}
@@ -150,20 +153,6 @@ function ProjectTypeControl({ value, onChange }: { value: ClientInput['project_t
           {option === 'software' ? 'Software' : option === 'other' ? 'Other' : 'Unknown'}
         </button>
       ))}
-    </div>
-  )
-}
-
-function AnalysingLanes() {
-  return (
-    <div className="analysing" role="status" aria-live="polite">
-      <span className="analysing-label">Analysing…</span>
-      <div className="lanes">
-        <div className="lane"><span>LLM</span><div className="lane-bar" /></div>
-        <div className="lane"><span>NLP</span><div className="lane-bar" /></div>
-        <div className="lane"><span>Regex</span><div className="lane-bar" /></div>
-      </div>
-      <p className="analysing-stage">Cross-checking · Classifying</p>
     </div>
   )
 }

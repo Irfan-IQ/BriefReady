@@ -9,6 +9,7 @@ import { LoginPage } from './routes/auth/LoginPage'
 import { SignupPage } from './routes/auth/SignupPage'
 import { SettingsPage } from './routes/auth/SettingsPage'
 import { AppLayout } from './layout/AppLayout'
+import { AnalysisLoadingProvider } from './components/AnalysisLoading'
 import { useGuestMigration } from './lib/auth'
 import { remapPathnameWithMigration } from './lib/guestStore'
 
@@ -36,23 +37,25 @@ function GuestMigrationRouteSync() {
 
 function App() {
   return (
-    <Suspense fallback={<RouteFallback />}>
-      <GuestMigrationRouteSync />
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignupPage />} />
-        <Route path="/app" element={<AppLayout />}>
-          <Route index element={<Dashboard />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route path="p/:projectId" element={<ProjectOverview />} />
-          <Route path="p/:projectId/c/:chatId" element={<Conversation />} />
-          <Route path="p/:projectId/c/:chatId/r/:runId" element={<WorkspaceOverview />} />
-          <Route path="p/:projectId/c/:chatId/r/:runId/:tab" element={<AnalysisWorkspace />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Suspense>
+    <AnalysisLoadingProvider>
+      <Suspense fallback={<RouteFallback />}>
+        <GuestMigrationRouteSync />
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/app" element={<AppLayout />}>
+            <Route index element={<Dashboard />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="p/:projectId" element={<ProjectOverview />} />
+            <Route path="p/:projectId/c/:chatId" element={<Conversation />} />
+            <Route path="p/:projectId/c/:chatId/r/:runId" element={<WorkspaceOverview />} />
+            <Route path="p/:projectId/c/:chatId/r/:runId/:tab" element={<AnalysisWorkspace />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </AnalysisLoadingProvider>
   )
 }
 

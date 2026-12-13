@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { isMockMode } from '../lib/api'
 import { useApi } from '../lib/hooks'
+import { useAnalysisLoading } from './analysisLoadingContext'
 import type { ClientInput } from '../types/api'
 import type { GmailConnectionStatus, GmailEmailDetail, GmailEmailPage, GmailEmailSummary, GmailReplyPreview, GmailThreadDetail } from '../types/gmail'
 
@@ -14,6 +15,7 @@ interface Props {
 
 export function GmailPanel({ projectId, chatId, runId, projectType, onImported }: Props) {
   const api = useApi()
+  const analysisLoading = useAnalysisLoading()
   const [status, setStatus] = useState<GmailConnectionStatus | null>(null)
   const [available, setAvailable] = useState(true)
   const [query, setQuery] = useState('')
@@ -71,12 +73,14 @@ export function GmailPanel({ projectId, chatId, runId, projectType, onImported }
 
   async function importSelection() {
     if (!selected || !chatId) return
-    setBusy('import'); setError(''); setNotice('')
+    setBusy('import'); setError(''); setNotice(''); analysisLoading.start()
     try {
       const result = await api.gmailImport({ project_id: projectId, chat_id: chatId, source_type: sourceType, source_id: sourceType === 'message' ? selected.id : selected.thread_id, project_type: projectType })
+      const path = `/app/p/${projectId}/c/${chatId}/r/${result.analysis.id}`
+      analysisLoading.complete(path)
       await onImported(result.analysis.id, chatId)
       setNotice(result.imported ? 'Email imported and analysed.' : 'This email was already imported. Opened its saved analysis.')
-    } catch (reason) { setError((reason as Error).message) }
+    } catch (reason) { setError((reason as Error).message); analysisLoading.fail() }
     finally { setBusy('') }
   }
 

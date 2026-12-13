@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, BarChart3, Check, CheckCircle2, ClipboardList, Copy, FileText, HelpCircle, Info, Layers3, Mail, MessageCircle, Mic, MoreVertical, Paperclip, Scale, Send, Sparkles, Star, Wallet, Zap } from 'lucide-react'
 import { GmailPanel } from '../components/GmailPanel'
+import { useAnalysisLoading } from '../components/analysisLoadingContext'
 import { technologyPresets } from '../lib/technologyPresets'
 import { useApi, useProject, useRun } from '../lib/hooks'
 import type { ClarificationQuestion, TechnologyStackCandidate } from '../types/api'
@@ -37,9 +38,15 @@ function selectedQuestionsMessage(questions: ClarificationQuestion[]) {
 export function WorkspaceOverview() {
   const api = useApi()
   const navigate = useNavigate()
+  const analysisLoading = useAnalysisLoading()
   const { projectId, chatId, runId } = useParams()
   const { data: project } = useProject(projectId)
   const { run } = useRun(projectId, chatId, runId)
+  useEffect(() => {
+    if (!run.loading && (run.data || run.error) && projectId && chatId && runId) {
+      analysisLoading.ready(`/app/p/${projectId}/c/${chatId}/r/${runId}`)
+    }
+  }, [run.loading, run.data, run.error, projectId, chatId, runId, analysisLoading])
   const [tab, setTab] = useState<ActionTab | null>(null)
   const [priority, setPriority] = useState<Priority>('speed')
   const [ranked, setRanked] = useState<TechnologyStackCandidate[] | null>(null)
@@ -101,12 +108,14 @@ export function WorkspaceOverview() {
   async function submitFollowUp(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!response || !projectId || !chatId || !followUp.trim()) return
-    setBusy(true); setError('')
+    setBusy(true); setError(''); analysisLoading.start()
     try {
       const result = await api.createAnalysis(projectId, chatId, { ...response.input, text: `${response.input.text.trim()}\n\nFollow-up: ${followUp.trim()}` })
-      navigate(`/app/p/${projectId}/c/${chatId}/r/${result.id}`)
+      const path = `/app/p/${projectId}/c/${chatId}/r/${result.id}`
+      analysisLoading.complete(path)
+      navigate(path)
       setFollowUp('')
-    } catch (reason) { setError((reason as Error).message) }
+    } catch (reason) { setError((reason as Error).message); analysisLoading.fail() }
     finally { setBusy(false) }
   }
 
