@@ -102,7 +102,7 @@ def set_session_cookie(response: Response, session_id: str, settings: Settings |
         value=session_id,
         max_age=cfg.session_lifetime_days * 86400,
         httponly=True,
-        samesite="lax",
+        samesite="none",
         secure=cfg.session_cookie_secure,
         path="/",
     )
