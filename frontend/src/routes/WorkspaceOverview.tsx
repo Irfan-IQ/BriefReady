@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, Copy, FileText, HelpCircle, History, Layers3, MessageCircle, MoreVertical, Send, Sparkles, Zap } from 'lucide-react'
 import { FloatingMenu } from '../components/FloatingMenu'
 import { BriefEditor } from '../components/BriefEditor'
+import { MustHaveFeatures } from '../components/MustHaveFeatures'
 import { Modal } from '../components/Modal'
 import { RequirementReview, requirementStatusCopy } from '../components/RequirementReview'
 import { QuestionsPanel } from '../components/QuestionsPanel'
@@ -11,7 +12,7 @@ import { StackPanel } from '../components/StackPanel'
 import { ChangesTab } from '../components/ChangesTab'
 import { useAnalysisLoading } from '../components/analysisLoadingContext'
 import { useApi, useProject, useRun, useRuns } from '../lib/hooks'
-import type { BriefVersion, ClarificationQuestion, RequirementStatus } from '../types/api'
+import type { ClarificationQuestion, RequirementStatus } from '../types/api'
 
 type ActionTab = 'plan' | 'stack'
 const actionItems: { key: ActionTab; title: string; subtitle: string; icon: typeof FileText }[] = [
@@ -52,22 +53,21 @@ export function WorkspaceOverview() {
   const openClarificationFromPlan = (questionId: string) => { setOpenPane(null); setFocusedQuestionId(questionId); setQuestionsOpen(true) }
   const firstVersion = versions.data?.[0]
   const briefResetKey = run.data ? `${run.data.id}:${firstVersion?.version ?? 0}` : ''
-  const [briefState, setBriefState] = useState<{ key: string; draft: string; version: number | null }>({ key: '', draft: '', version: null })
+  const [briefState, setBriefState] = useState<{ key: string; draft: string }>({ key: '', draft: '' })
   const [briefSaving, setBriefSaving] = useState(false)
   const [briefConflict, setBriefConflict] = useState(false)
 
   if (run.data && briefResetKey !== briefState.key) {
-    setBriefState({ key: briefResetKey, draft: firstVersion?.content ?? run.data.response.brief_markdown, version: firstVersion?.version ?? null })
+    setBriefState({ key: briefResetKey, draft: firstVersion?.content ?? run.data.response.brief_markdown })
   }
 
   async function saveBrief() {
     if (!projectId || !chatId || !runId || !versions.data?.[0]) return
     setBriefSaving(true); setError(''); setNotice(''); setBriefConflict(false)
     try {
-      const created = await api.saveBriefVersion(projectId, chatId, runId, briefState.draft, versions.data[0].version)
+      await api.saveBriefVersion(projectId, chatId, runId, briefState.draft, versions.data[0].version)
       versions.reload()
-      setBriefState((state) => ({ ...state, version: created.version }))
-      setNotice(`Saved brief version ${created.version}.`)
+      setNotice('Brief saved successfully.')
     } catch (reason) {
       const message = (reason as Error).message
       if (/409|stale|conflict|newer/i.test(message)) setBriefConflict(true)
@@ -84,17 +84,23 @@ export function WorkspaceOverview() {
 
   function reloadBrief() {
     versions.reload()
-    setBriefState({ key: '', draft: '', version: null })
+    setBriefState({ key: '', draft: '' })
     setBriefConflict(false)
-  }
-
-  function selectBriefVersion(version: BriefVersion) {
-    setBriefState((state) => ({ ...state, draft: version.content, version: version.version }))
   }
 
   const response = run.data?.response
   const analysisDate = run.data?.created_at ? new Date(run.data.created_at) : null
   const hasValidAnalysisDate = !!analysisDate && Number.isFinite(analysisDate.getTime())
+  const savedBriefContent = firstVersion?.content ?? response?.brief_markdown ?? ''
+  const mustHaveFeatures = useMemo(
+    () =>
+      response?.requirements.filter(
+        (requirement) =>
+          requirement.status === 'confirmed' &&
+          requirement.category === 'feature',
+      ) ?? [],
+    [response],
+  )
   const confirmedCount = useMemo(() => response?.requirements.filter((item) => item.status === 'confirmed').length ?? 0, [response])
   const unclear = response?.requirements.filter((item) => item.status === 'unclear').length ?? 0
   const missing = response?.requirements.filter((item) => item.status === 'missing').length ?? 0
@@ -142,21 +148,28 @@ export function WorkspaceOverview() {
       <section className="br-brief-section" aria-label="Overall Brief">
         <header className="br-brief-header">
           <Sparkles size={20} />
-          <div><h2>Overall Brief</h2><p>Comprehensive project brief with full version history.</p></div>
+          <div><h2>Overall Brief</h2><p>Your structured, actionable project brief.</p></div>
         </header>
         <div className="br-brief-body">
           <BriefEditor
             content={briefState.draft}
-            versions={versions.data ?? []}
-            selectedVersion={briefState.version}
+            savedContent={savedBriefContent}
             saving={briefSaving}
             conflict={briefConflict}
+            canSave={Boolean(versions.data?.[0])}
             onChange={(value) => setBriefState((state) => ({ ...state, draft: value }))}
             onSave={() => void saveBrief()}
-            onSelectVersion={selectBriefVersion}
             onCopy={() => void copyBrief()}
             onReload={reloadBrief}
             onDismissConflict={() => setBriefConflict(false)}
+            checklist={(
+              <MustHaveFeatures
+                requirements={mustHaveFeatures}
+                runId={runId}
+                projectId={projectId}
+                chatId={chatId}
+              />
+            )}
           />
         </div>
       </section>
@@ -286,8 +299,8 @@ export function WorkspaceOverview() {
       open={changesOpen}
       onClose={() => setChangesOpen(false)}
       size="wide"
-      title={<span><History size={18} aria-hidden /> Requirement &amp; Brief Changes</span>}
-      subtitle="Compare brief versions, inspect requirement changes across runs, and review activity history."
+      title={<span><History size={18} aria-hidden /> Requirement Changes</span>}
+      subtitle="Compare requirement changes across runs and review analysis activity."
     >
       {changesOpen && (
         <ChangesTab
@@ -296,7 +309,6 @@ export function WorkspaceOverview() {
           runId={runId}
           currentRun={run.data}
           runSummaries={runSummaries ?? []}
-          versions={versions.data ?? []}
         />
       )}
     </Modal>
