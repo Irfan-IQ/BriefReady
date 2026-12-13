@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { CheckCircle2, HelpCircle, AlertTriangle, Layers } from 'lucide-react'
 import type {
   AnalysisResponse, ExtractedRequirement, ExtractorResult, RequirementCategory,
   RequirementStatus, SourceEvidence,
@@ -8,11 +9,36 @@ type ExtractorName = ExtractorResult['extractor']
 const extractorLabels: Record<ExtractorName, string> = { gemini: 'LLM', spacy: 'NLP', regex: 'Regex' }
 const extractorOrder: ExtractorName[] = ['gemini', 'spacy', 'regex']
 
+type StatusKey = RequirementStatus | 'all'
+
 const statuses: { key: RequirementStatus; title: string; description: string }[] = [
   { key: 'confirmed', title: 'Confirmed', description: 'Supported by the client request.' },
   { key: 'unclear', title: 'Vague', description: 'Mentioned, but the decision is unsettled.' },
   { key: 'missing', title: 'Missing', description: 'No source statement to confirm yet.' },
 ]
+
+export const requirementStatusCopy: Record<StatusKey, { title: string; subtitle: string; short: string }> = {
+  all: {
+    title: 'All requirements',
+    subtitle: 'Review all identified requirements and their supporting evidence in one place.',
+    short: 'All',
+  },
+  confirmed: {
+    title: 'Confirmed requirements',
+    subtitle: 'Requirements explicitly supported by the original client request.',
+    short: 'Confirmed',
+  },
+  unclear: {
+    title: 'Vague requirements',
+    subtitle: 'Requirements mentioned by the client that need further clarification.',
+    short: 'Vague',
+  },
+  missing: {
+    title: 'Missing requirements',
+    subtitle: 'Important project details that have not been provided by the client.',
+    short: 'Missing',
+  },
+}
 
 const categoryOptions: ({ key: 'all' } | { key: RequirementCategory })[] = [
   { key: 'all' }, { key: 'deliverable' }, { key: 'feature' }, { key: 'constraint' },
@@ -66,12 +92,28 @@ function extractorsForRequirement(requirement: ExtractedRequirement, results: Ex
   return found
 }
 
-export function RequirementReview({ analysis, initialStatus }: { analysis: AnalysisResponse; initialStatus?: RequirementStatus }) {
+interface Props {
+  analysis: AnalysisResponse
+  status?: StatusKey
+  onStatusChange?: (status: StatusKey) => void
+  initialStatus?: StatusKey
+  showCategoryNav?: boolean
+}
+
+export function RequirementReview({ analysis, status, onStatusChange, initialStatus, showCategoryNav = true }: Props) {
   const [active, setActive] = useState<string | null>(null)
-  const [statusFilter, setStatusFilter] = useState<RequirementStatus | 'all'>(initialStatus ?? 'all')
+  const [internalStatus, setInternalStatus] = useState<StatusKey>(initialStatus ?? 'all')
+  const statusFilter: StatusKey = status ?? internalStatus
+  const setStatusFilter = (next: StatusKey) => {
+    if (onStatusChange) onStatusChange(next)
+    setInternalStatus(next)
+  }
   const [categoryFilter, setCategoryFilter] = useState<'all' | RequirementCategory>('all')
   const [onlyAskable, setOnlyAskable] = useState(false)
+  const [hiddenNotice, setHiddenNotice] = useState<RequirementStatus | null>(null)
   const findingRefs = useRef<Record<string, HTMLLIElement | null>>({})
+  const findingsPaneRef = useRef<HTMLDivElement | null>(null)
+  const requirementsById = useMemo(() => new Map(analysis.requirements.map((r) => [r.id, r])), [analysis.requirements])
 
   const segments = useMemo(
     () => buildSegments(analysis.input.text, analysis.requirements, analysis.input.source_id),
@@ -94,28 +136,100 @@ export function RequirementReview({ analysis, initialStatus }: { analysis: Analy
     return ids
   }, [analysis.questions])
 
-  const filtered = useMemo(() => analysis.requirements.filter((requirement) => {
-    if (statusFilter !== 'all' && requirement.status !== statusFilter) return false
+  const statusTotals = useMemo(() => {
+    const totals: Record<StatusKey, number> = { all: analysis.requirements.length, confirmed: 0, unclear: 0, missing: 0 }
+    for (const r of analysis.requirements) totals[r.status] += 1
+    return totals
+  }, [analysis.requirements])
+
+  const statusScoped = useMemo(
+    () => analysis.requirements.filter((r) => statusFilter === 'all' || r.status === statusFilter),
+    [analysis.requirements, statusFilter],
+  )
+
+  const filtered = useMemo(() => statusScoped.filter((requirement) => {
     if (categoryFilter !== 'all' && requirement.category !== categoryFilter) return false
     if (onlyAskable && !askableIds.has(requirement.id)) return false
     return true
-  }), [analysis.requirements, statusFilter, categoryFilter, onlyAskable, askableIds])
+  }), [statusScoped, categoryFilter, onlyAskable, askableIds])
+
+  const secondaryFiltersOn = categoryFilter !== 'all' || onlyAskable
 
   useEffect(() => {
     if (!active) return
+    if (!filtered.some((r) => r.id === active)) {
+      setActive(null)
+      return
+    }
     const node = findingRefs.current[active]
     if (node) node.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [active])
+  }, [active, filtered])
+
+  useEffect(() => {
+    if (findingsPaneRef.current) findingsPaneRef.current.scrollTop = 0
+    setHiddenNotice(null)
+  }, [statusFilter])
+
+  function handleSegmentActivate(segment: Segment) {
+    const firstId = segment.findingIds[0]
+    if (!firstId) { setActive(null); return }
+    if (filtered.some((r) => r.id === firstId)) {
+      setActive(firstId)
+      setHiddenNotice(null)
+      return
+    }
+    const requirement = requirementsById.get(firstId)
+    if (requirement) setHiddenNotice(requirement.status)
+    setActive(firstId)
+  }
+
+  function revealHidden() {
+    if (!hiddenNotice) return
+    setStatusFilter(hiddenNotice)
+    setCategoryFilter('all')
+    setOnlyAskable(false)
+    setHiddenNotice(null)
+  }
+
+  const resultsIndicator = (() => {
+    const total = statusScoped.length
+    const label = statusFilter === 'all' ? 'requirement' : requirementStatusCopy[statusFilter].short.toLowerCase()
+    const plural = (n: number) => n === 1 ? '' : 's'
+    if (secondaryFiltersOn) return `Showing ${filtered.length} of ${total} ${label} requirement${plural(total)}`
+    return `Showing ${filtered.length} ${label} requirement${plural(filtered.length)}`
+  })()
 
   return (
     <section className="requirement-review" aria-label="Requirement review">
-      <div className="review-toolbar">
-        <div className="filter-group" role="group" aria-label="Filter by status">
-          <button type="button" aria-pressed={statusFilter === 'all'} className={statusFilter === 'all' ? 'active' : ''} onClick={() => setStatusFilter('all')}>All</button>
-          <button type="button" aria-pressed={statusFilter === 'confirmed'} className={`status-chip confirmed ${statusFilter === 'confirmed' ? 'active' : ''}`} onClick={() => setStatusFilter(statusFilter === 'confirmed' ? 'all' : 'confirmed')}>Confirmed</button>
-          <button type="button" aria-pressed={statusFilter === 'unclear'} className={`status-chip unclear ${statusFilter === 'unclear' ? 'active' : ''}`} onClick={() => setStatusFilter(statusFilter === 'unclear' ? 'all' : 'unclear')}>Vague</button>
-          <button type="button" aria-pressed={statusFilter === 'missing'} className={`status-chip missing ${statusFilter === 'missing' ? 'active' : ''}`} onClick={() => setStatusFilter(statusFilter === 'missing' ? 'all' : 'missing')}>Missing</button>
-        </div>
+      {showCategoryNav && (
+        <nav className="rr-cat-nav" role="tablist" aria-label="Requirement status">
+          {(['all', 'confirmed', 'unclear', 'missing'] as StatusKey[]).map((key) => {
+            const info = requirementStatusCopy[key]
+            const count = statusTotals[key]
+            const selected = statusFilter === key
+            const icon = key === 'confirmed' ? <CheckCircle2 size={16} aria-hidden /> : key === 'unclear' ? <HelpCircle size={16} aria-hidden /> : key === 'missing' ? <AlertTriangle size={16} aria-hidden /> : <Layers size={16} aria-hidden />
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                className={`rr-cat ${key} ${selected ? 'is-selected' : ''}`}
+                onClick={() => setStatusFilter(key)}
+              >
+                <span className="rr-cat-icon">{icon}</span>
+                <span className="rr-cat-body">
+                  <span className="rr-cat-title">{info.short}</span>
+                  <span className="rr-cat-count">{count}</span>
+                </span>
+                {selected && <span className="rr-cat-indicator" aria-hidden />}
+              </button>
+            )
+          })}
+        </nav>
+      )}
+
+      <div className="review-toolbar rr-secondary-toolbar">
         <label className="filter-select">
           <span className="sr-only">Category</span>
           <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value as typeof categoryFilter)}>
@@ -128,7 +242,15 @@ export function RequirementReview({ analysis, initialStatus }: { analysis: Analy
           <input type="checkbox" checked={onlyAskable} onChange={(event) => setOnlyAskable(event.target.checked)} />
           <span>Only things I need to ask about</span>
         </label>
+        <span className="rr-results" aria-live="polite">{resultsIndicator}</span>
       </div>
+
+      {hiddenNotice && (
+        <div className="rr-hidden-notice" role="status">
+          <span>That source quotation belongs to a {requirementStatusCopy[hiddenNotice].short.toLowerCase()} requirement hidden by the current filters.</span>
+          <button type="button" onClick={revealHidden}>Show {requirementStatusCopy[hiddenNotice].short.toLowerCase()} requirements</button>
+        </div>
+      )}
 
       <div className="review-split">
         <article className="source-pane">
@@ -144,9 +266,9 @@ export function RequirementReview({ analysis, initialStatus }: { analysis: Analy
                   key={index}
                   data-active={segment.findingIds.includes(active ?? '') ? 'true' : undefined}
                   className={`source-mark ${segmentClass(segment, analysis.requirements)}`}
-                  onMouseEnter={() => setActive(segment.findingIds[0] ?? null)}
+                  onMouseEnter={() => handleSegmentActivate(segment)}
                   onMouseLeave={() => setActive(null)}
-                  onClick={() => setActive(segment.findingIds[0] ?? null)}
+                  onClick={() => handleSegmentActivate(segment)}
                 >
                   {segment.text}
                 </mark>
@@ -154,9 +276,12 @@ export function RequirementReview({ analysis, initialStatus }: { analysis: Analy
           </div>
         </article>
 
-        <div className="findings-pane">
+        <div className="findings-pane" ref={findingsPaneRef}>
           {filtered.length === 0 && (
-            <div className="findings-empty"><h5>No findings match these filters.</h5><p>Change a filter or clear them to see every finding.</p></div>
+            <div className="findings-empty">
+              <h5>{statusScoped.length === 0 ? `No ${statusFilter === 'all' ? '' : requirementStatusCopy[statusFilter].short.toLowerCase() + ' '}requirements in this analysis.` : 'No findings match these filters.'}</h5>
+              <p>{statusScoped.length === 0 ? 'Switch to another category to review other requirements.' : 'Change a secondary filter or clear it to see every finding in this category.'}</p>
+            </div>
           )}
           {statuses.map(({ key, title, description }) => {
             const items = filtered.filter((requirement) => requirement.status === key)

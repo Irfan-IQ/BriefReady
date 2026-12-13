@@ -653,6 +653,34 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .summary-chips em { color: var(--color-missing); font-style: normal; margin-left: 2px; font-weight: 500; }
 
 /* Review tab */
+.requirement-review { position: relative; }
+.rr-cat-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.rr-cat { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 52px; border: 1.5px solid var(--color-border); border-radius: 12px; background: var(--color-surface-raised); color: var(--color-ink); font: inherit; text-align: left; cursor: pointer; transition: border-color .16s, background .16s, box-shadow .16s, transform .16s; }
+.rr-cat:hover { border-color: var(--color-border-strong); background: var(--color-surface-soft); }
+.rr-cat:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.rr-cat-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--color-surface-soft); color: var(--color-muted); flex: none; }
+.rr-cat-body { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.rr-cat-title { font-weight: 600; font-size: 13px; color: var(--color-ink); letter-spacing: -.005em; }
+.rr-cat-count { font-size: 12px; font-weight: 500; color: var(--color-muted); }
+.rr-cat-indicator { position: absolute; top: 6px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .85; }
+.rr-cat.is-selected { background: var(--color-surface-raised); box-shadow: 0 2px 8px -4px rgba(55,23,97,.18); }
+.rr-cat.all.is-selected { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-soft); }
+.rr-cat.all.is-selected .rr-cat-icon { background: var(--color-primary-soft); color: var(--color-primary); }
+.rr-cat.all.is-selected .rr-cat-title, .rr-cat.all.is-selected .rr-cat-count { color: var(--color-primary); }
+.rr-cat.confirmed.is-selected { border-color: var(--color-confirmed); background: var(--color-confirmed-bg); color: var(--color-confirmed); }
+.rr-cat.confirmed.is-selected .rr-cat-icon { background: #ffffff; color: var(--color-confirmed); }
+.rr-cat.confirmed.is-selected .rr-cat-title, .rr-cat.confirmed.is-selected .rr-cat-count { color: var(--color-confirmed); }
+.rr-cat.unclear.is-selected { border-color: var(--color-unclear); background: var(--color-unclear-bg); color: var(--color-unclear); }
+.rr-cat.unclear.is-selected .rr-cat-icon { background: #ffffff; color: var(--color-unclear); }
+.rr-cat.unclear.is-selected .rr-cat-title, .rr-cat.unclear.is-selected .rr-cat-count { color: var(--color-unclear); }
+.rr-cat.missing.is-selected { border-color: var(--color-missing); background: var(--color-missing-bg); color: var(--color-missing); }
+.rr-cat.missing.is-selected .rr-cat-icon { background: #ffffff; color: var(--color-missing); }
+.rr-cat.missing.is-selected .rr-cat-title, .rr-cat.missing.is-selected .rr-cat-count { color: var(--color-missing); }
+.rr-results { margin-left: auto; color: var(--color-muted); font-size: 12px; font-weight: 500; }
+.rr-hidden-notice { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin-bottom: 10px; background: var(--color-unclear-bg); border: 1px solid #ecd49a; border-radius: 10px; color: var(--color-unclear); font-size: 12.5px; }
+.rr-hidden-notice button { margin-left: auto; background: #ffffff; border: 1px solid #ecd49a; color: var(--color-unclear); padding: 4px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; cursor: pointer; }
+.rr-hidden-notice button:hover { background: #fff6e8; }
+@media (max-width: 760px) { .rr-cat-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rr-results { width: 100%; margin-left: 0; } }
 .review-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 14px; background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; margin-bottom: 12px; }
 .filter-group { display: inline-flex; gap: 4px; }
 .filter-group button { border: 1px solid var(--color-border); background: var(--color-surface-raised); color: var(--color-muted); padding: 5px 11px; font-size: 12px; font-weight: 500; border-radius: var(--radius-pill); }

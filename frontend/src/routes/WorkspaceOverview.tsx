@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowRight, CheckCircle2, Copy, FileText, HelpCircle, La
 import { FloatingMenu } from '../components/FloatingMenu'
 import { BriefEditor } from '../components/BriefEditor'
 import { Modal } from '../components/Modal'
-import { RequirementReview } from '../components/RequirementReview'
+import { RequirementReview, requirementStatusCopy } from '../components/RequirementReview'
 import { QuestionsPanel } from '../components/QuestionsPanel'
 import { ActionPlan } from '../components/ActionPlan'
 import { StackPanel } from '../components/StackPanel'
@@ -38,7 +38,9 @@ export function WorkspaceOverview() {
   const [error, setError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
-  const [reviewStatus, setReviewStatus] = useState<RequirementStatus | null>(null)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [reviewStatus, setReviewStatus] = useState<RequirementStatus | 'all'>('all')
+  const openReview = (status: RequirementStatus | 'all') => { setReviewStatus(status); setReviewOpen(true) }
   const [questionsOpen, setQuestionsOpen] = useState(false)
   const firstVersion = versions.data?.[0]
   const briefResetKey = run.data ? `${run.data.id}:${firstVersion?.version ?? 0}` : ''
@@ -151,19 +153,31 @@ export function WorkspaceOverview() {
       </section>
 
       <div className="br-classification" aria-label="Requirement classifications">
-        <button type="button" className="br-status-card confirmed" aria-haspopup="dialog" onClick={() => setReviewStatus('confirmed')}>
+        <button type="button" className="br-status-card confirmed" aria-haspopup="dialog" onClick={() => openReview('confirmed')}>
           <CheckCircle2 size={22} fill="currentColor" />
-          <span><strong>Confirmed ({confirmedCount})</strong><small>Clearly specified requirements · tap to review evidence</small></span>
+          <span className="br-status-main">
+            <strong>Confirmed <span className="br-status-count">({confirmedCount})</span></strong>
+            <small>Requirements explicitly supported by the original client request.</small>
+            <span className="br-status-action">View requirements <ArrowRight size={12} aria-hidden /></span>
+          </span>
           <ArrowRight size={14} aria-hidden className="br-status-arrow" />
         </button>
-        <button type="button" className="br-status-card unclear" aria-haspopup="dialog" onClick={() => setReviewStatus('unclear')}>
+        <button type="button" className="br-status-card unclear" aria-haspopup="dialog" onClick={() => openReview('unclear')}>
           <HelpCircle size={22} fill="currentColor" />
-          <span><strong>Vague ({unclear})</strong><small>Details that need clarification · tap to review</small></span>
+          <span className="br-status-main">
+            <strong>Vague <span className="br-status-count">({unclear})</span></strong>
+            <small>Requirements mentioned by the client that need further clarification.</small>
+            <span className="br-status-action">View requirements <ArrowRight size={12} aria-hidden /></span>
+          </span>
           <ArrowRight size={14} aria-hidden className="br-status-arrow" />
         </button>
-        <button type="button" className="br-status-card missing" aria-haspopup="dialog" onClick={() => setReviewStatus('missing')}>
+        <button type="button" className="br-status-card missing" aria-haspopup="dialog" onClick={() => openReview('missing')}>
           <AlertTriangle size={22} />
-          <span><strong>Missing ({missing})</strong><small>Information not provided · tap to review</small></span>
+          <span className="br-status-main">
+            <strong>Missing <span className="br-status-count">({missing})</span></strong>
+            <small>Important project details that have not been provided by the client.</small>
+            <span className="br-status-action">View requirements <ArrowRight size={12} aria-hidden /></span>
+          </span>
           <ArrowRight size={14} aria-hidden className="br-status-arrow" />
         </button>
       </div>
@@ -195,13 +209,13 @@ export function WorkspaceOverview() {
     </aside>
 
     <Modal
-      open={reviewStatus !== null}
-      onClose={() => setReviewStatus(null)}
+      open={reviewOpen}
+      onClose={() => setReviewOpen(false)}
       size="wide"
-      title={reviewStatus === 'confirmed' ? 'Confirmed requirements' : reviewStatus === 'unclear' ? 'Vague requirements' : reviewStatus === 'missing' ? 'Missing requirements' : 'Requirements'}
-      subtitle={reviewStatus === 'missing' ? 'These details were not provided by the client.' : 'Each finding links to the exact source quotation that supports it.'}
+      title={requirementStatusCopy[reviewStatus].title}
+      subtitle={requirementStatusCopy[reviewStatus].subtitle}
     >
-      {reviewStatus && <RequirementReview analysis={response} initialStatus={reviewStatus} />}
+      {reviewOpen && <RequirementReview analysis={response} status={reviewStatus} onStatusChange={setReviewStatus} />}
     </Modal>
 
     <Modal

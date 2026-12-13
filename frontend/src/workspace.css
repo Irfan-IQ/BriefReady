@@ -176,10 +176,19 @@
 .br-expand-link:focus-visible { outline:2px solid #8b45db; outline-offset:2px; }
 .br-see-all-btn { background:transparent; border:0; cursor:pointer; }
 .br-classification { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; margin-top:12px; }
-.br-classification .br-status-card { width:100%; text-align:left; cursor:pointer; font:inherit; border-style:solid; }
-.br-classification .br-status-card:hover { transform:translateY(-1px); box-shadow:0 6px 14px rgba(55,23,97,.12); }
+.br-classification .br-status-card { width:100%; text-align:left; cursor:pointer; font:inherit; border-style:solid; border-width:1.5px; transition:transform .18s, box-shadow .18s, border-color .18s, background .18s; }
+.br-classification .br-status-card:hover { transform:translateY(-2px); box-shadow:0 8px 18px rgba(55,23,97,.14); }
+.br-classification .br-status-card.confirmed:hover { border-color:#8ad2a5; background:#e2f5ea; }
+.br-classification .br-status-card.unclear:hover { border-color:#e6c47d; background:#fff5db; }
+.br-classification .br-status-card.missing:hover { border-color:#ec9eb0; background:#ffe6eb; }
+.br-classification .br-status-card:hover .br-status-arrow { transform:translateX(3px); opacity:1; }
 .br-classification .br-status-card:focus-visible { outline:2px solid #8b45db; outline-offset:2px; }
-.br-status-arrow { margin-left:auto; color:inherit; opacity:.75; flex:none; align-self:center; }
+.br-status-arrow { margin-left:auto; color:inherit; opacity:.75; flex:none; align-self:center; transition:transform .18s, opacity .18s; }
+.br-status-main { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.br-status-count { font-weight:500; opacity:.8; }
+.br-status-action { display:inline-flex; align-items:center; gap:4px; margin-top:4px; font-size:11px; font-weight:600; color:inherit; opacity:.85; letter-spacing:.01em; text-transform:uppercase; }
+.br-status-action svg { transition:transform .18s; }
+.br-classification .br-status-card:hover .br-status-action svg { transform:translateX(2px); }
 .br-modal-backdrop { position:fixed; inset:0; z-index:100; background:rgba(26,20,70,.38); backdrop-filter:blur(2px); display:grid; place-items:center; padding:clamp(10px,3vh,32px); animation:br-modal-fade .14s ease-out; }
 @keyframes br-modal-fade { from { opacity:0; } to { opacity:1; } }
 .br-modal { width:min(88vw,1180px); max-width:88vw; max-height:88vh; background:#fff; border:1px solid #dcc9ef; border-radius:16px; box-shadow:0 24px 60px rgba(29,13,65,.28); display:flex; flex-direction:column; overflow:hidden; }
@@ -221,12 +230,11 @@
 .br-overall h2 { font-size:14px; margin:0 0 1px; line-height:1.3; font-weight:760; }
 .br-overall p { font-size:13px; line-height:1.38; margin:0; color:#291f4d; }
 .br-status-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; margin-top:12px; }
-.br-status-card { display:flex; align-items:flex-start; gap:12px; min-height:53px; padding:9px 13px; border:1px solid; border-radius:11px; text-decoration:none; box-shadow:0 2px 7px #5c28790c; }
+.br-status-card { display:flex; align-items:flex-start; gap:12px; min-height:88px; padding:12px 14px; border:1px solid; border-radius:11px; text-decoration:none; box-shadow:0 2px 7px #5c28790c; }
 .br-status-card svg { flex:none; margin-top:1px; }
-.br-status-card span { min-width:0; }
-.br-status-card strong,.br-status-card small { display:block; }
-.br-status-card strong { color:var(--br-ink); font-size:14px; line-height:1.3; }
-.br-status-card small { color:#4d4761; font-size:11px; line-height:1.4; }
+.br-status-card > span { min-width:0; }
+.br-status-card strong { display:block; color:var(--br-ink); font-size:14px; line-height:1.3; }
+.br-status-card small { display:block; color:#4d4761; font-size:11.5px; line-height:1.45; }
 .br-status-card.confirmed { background:#e8f8ee; border-color:#b2e2c3; color:#51b979; }
 .br-status-card.confirmed svg path { stroke:#fff; }
 .br-status-card.unclear { background:#fffaea; border-color:#f2dfac; color:#edbe42; }
