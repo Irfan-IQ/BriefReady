@@ -22,7 +22,7 @@ The complete request and response schemas, error codes, offset mapping, examples
 
 ## Authentication and guest mode
 
-Account endpoints are mounted at `/auth` (`signup`, `verify-email`, `login`, `logout`, `me`, `resend-verification`, `password-reset/request`, `password-reset/confirm`, `google/start`, `google/callback`, and `migrate-guest`). Authenticated sessions use an `HttpOnly`, `SameSite=Lax` opaque session cookie (`briefready_session`) backed by the `sessions` table. If `AUTH_TOKEN_SECRET` is unset, `/auth/*` returns `503`.
+Account endpoints are mounted at `/auth` (`signup`, `login`, `logout`, `me`, and `migrate-guest`). `signup` opens a session directly and returns `{ user }` — there is no email verification, Google OAuth sign-in, or password reset flow. Authenticated sessions use an `HttpOnly`, `SameSite=Lax` opaque session cookie (`briefready_session`) backed by the `sessions` table.
 
 Guests browse without an account using browser `localStorage` (`briefready:guest:v1`) and call only the stateless `POST /api/v1/analyze` endpoint; guest data is never persisted on the server until sign-in, when `POST /auth/migrate-guest` replays the local snapshot idempotently per `migration_token`. See [`backend/README.md`](../backend/README.md) for environment variables and Google OAuth setup.
 

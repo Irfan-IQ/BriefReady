@@ -1,5 +1,11 @@
 # BriefReady — Authentication & guest mode build prompt
 
+> **Historical note (2026-12):** Google OAuth sign-in, email verification, and password reset
+> described in this document have since been removed. Identity is email + password only; signup
+> opens a session directly. See `backend/README.md` and `docs/API_CONTRACTS.md` for the current
+> `/auth/*` surface.
+
+
 You are adding authentication to the existing BriefReady app. The product already works end-to-end; this is a scoped change, **not** a rebuild. Work in the existing repo at `/Users/irfanulhaq/Desktop/Projects/BriefReady`.
 
 Read `AGENTS.md` first — module boundaries and the Python/TS conventions it lists are non-negotiable.

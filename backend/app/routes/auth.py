@@ -1,37 +1,25 @@
-"""Authentication, email verification, password reset, Google OAuth, and guest migration routes."""
+"""Authentication, logout, current user, and guest migration routes."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import logging
 from typing import Any, Literal
 
-from authlib.integrations.httpx_client import AsyncOAuth2Client
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session as DbSession
 
-from app import email as email_service
 from app.auth import (
-    OAUTH_STATE_COOKIE,
     check_rate_limit,
     clear_session_cookie,
     create_session,
     current_user_required,
     hash_password,
-    require_auth_configured,
     set_session_cookie,
-    sign_email_verification_token,
-    sign_oauth_state,
-    sign_password_reset_token,
-    user_version_stamp,
     verify_dummy_password,
-    verify_email_verification_token,
-    verify_oauth_state,
     verify_password,
-    verify_password_reset_token,
 )
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.db import get_db
 from app.models import (
     AnalysisRun,
@@ -39,7 +27,6 @@ from app.models import (
     Chat,
     GuestMigration,
     Message,
-    OAuthIdentity,
     Project,
     Session as AuthSession,
     User,
@@ -50,15 +37,7 @@ from app.schemas import AnalysisResponse, ClientInput
 
 logger = logging.getLogger("briefready.auth")
 
-GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
-GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
-GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
-
-router = APIRouter(
-    prefix="/auth",
-    tags=["auth"],
-    dependencies=[Depends(require_auth_configured)],
-)
+router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class UserOut(BaseModel):
@@ -87,27 +66,9 @@ class SignupRequest(BaseModel):
         return stripped or None
 
 
-class SignupResponse(BaseModel):
-    user_id: str
-    verification_required: Literal[True] = True
-
-
-class VerifyEmailRequest(BaseModel):
-    token: str = Field(min_length=1, max_length=2048)
-
-
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
-
-
-class EmailOnlyRequest(BaseModel):
-    email: EmailStr
-
-
-class PasswordResetConfirmRequest(BaseModel):
-    token: str = Field(min_length=1, max_length=2048)
-    new_password: str = Field(min_length=8, max_length=128)
 
 
 class GuestProjectItem(BaseModel):
@@ -183,54 +144,14 @@ def _ensure_tz(value: datetime | None) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
 
 
-def _send_verification_email(user: User, settings: Settings) -> None:
-    assert settings.auth_token_secret is not None
-    token = sign_email_verification_token(user.id, user.email, settings.auth_token_secret)
-    verify_url = f"{settings.frontend_url.rstrip('/')}/verify?token={token}"
-    body = (
-        "Welcome to BriefReady.\n\n"
-        f"Verify your email address by opening this link:\n{verify_url}\n\n"
-        f"This link expires in {settings.email_verification_token_lifetime_hours} hours."
-    )
-    email_service.send_email(user.email, "Verify your BriefReady email", body)
-
-
-def _require_google_oauth(settings: Settings) -> None:
-    if not (
-        settings.google_oauth_client_id
-        and settings.google_oauth_client_secret
-        and settings.google_oauth_redirect_uri
-    ):
-        raise HTTPException(status_code=503, detail="Google OAuth is not configured")
-
-
-async def exchange_google_code(code: str, settings: Settings) -> dict[str, Any]:
-    async with AsyncOAuth2Client(
-        client_id=settings.google_oauth_client_id,
-        client_secret=settings.google_oauth_client_secret,
-        redirect_uri=settings.google_oauth_redirect_uri,
-    ) as client:
-        token = await client.fetch_token(
-            GOOGLE_TOKEN_URL,
-            code=code,
-            grant_type="authorization_code",
-        )
-        resp = await client.get(
-            GOOGLE_USERINFO_URL,
-            headers={"Authorization": f"Bearer {token['access_token']}"},
-        )
-    if resp.status_code != 200:
-        raise HTTPException(status_code=502, detail="Could not retrieve Google account profile")
-    return resp.json()
-
-
-@router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/signup", response_model=AuthUserResponse, status_code=status.HTTP_201_CREATED)
 def signup(
     payload: SignupRequest,
     request: Request,
+    response: Response,
     db: DbSession = Depends(get_db),
-    settings: Settings = Depends(require_auth_configured),
-) -> SignupResponse:
+    settings: Settings = Depends(get_settings),
+) -> AuthUserResponse:
     check_rate_limit(request, bucket="signup")
     email = _normalize_email(str(payload.email))
     existing = db.scalar(select(User).where(User.email == email))
@@ -241,40 +162,10 @@ def signup(
         email=email,
         password_hash=hash_password(payload.password),
         display_name=payload.display_name,
-        email_verified_at=None,
     )
     db.add(user)
     db.commit()
     db.refresh(user)
-
-    _send_verification_email(user, settings)
-    return SignupResponse(user_id=user.id, verification_required=True)
-
-
-@router.post("/verify-email", response_model=AuthUserResponse)
-def verify_email(
-    payload: VerifyEmailRequest,
-    request: Request,
-    response: Response,
-    db: DbSession = Depends(get_db),
-    settings: Settings = Depends(require_auth_configured),
-) -> AuthUserResponse:
-    assert settings.auth_token_secret is not None
-    uid, email = verify_email_verification_token(
-        payload.token,
-        settings.auth_token_secret,
-        settings.email_verification_token_lifetime_hours,
-    )
-    user = db.get(User, uid)
-    if user is None or user.email != _normalize_email(email):
-        raise HTTPException(status_code=400, detail="Invalid or expired verification token")
-
-    now = utc_now()
-    if user.email_verified_at is None:
-        user.email_verified_at = now
-        user.updated_at = now
-        db.commit()
-        db.refresh(user)
 
     session = create_session(db, user.id, request, settings)
     set_session_cookie(response, session.id, settings)
@@ -287,7 +178,7 @@ def login(
     request: Request,
     response: Response,
     db: DbSession = Depends(get_db),
-    settings: Settings = Depends(require_auth_configured),
+    settings: Settings = Depends(get_settings),
 ) -> AuthUserResponse:
     check_rate_limit(request, bucket="login")
     email = _normalize_email(str(payload.email))
@@ -297,8 +188,6 @@ def login(
         raise HTTPException(status_code=401, detail="Invalid email or password")
     if not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    if user.email_verified_at is None:
-        raise HTTPException(status_code=403, detail="Please verify your email before signing in")
 
     session = create_session(db, user.id, request, settings)
     set_session_cookie(response, session.id, settings)
@@ -309,7 +198,7 @@ def login(
 def logout(
     request: Request,
     db: DbSession = Depends(get_db),
-    settings: Settings = Depends(require_auth_configured),
+    settings: Settings = Depends(get_settings),
 ) -> Response:
     session_id = request.cookies.get(settings.session_cookie_name)
     if session_id:
@@ -323,200 +212,6 @@ def logout(
 @router.get("/me", response_model=AuthUserResponse)
 def me(user: User = Depends(current_user_required)) -> AuthUserResponse:
     return AuthUserResponse(user=UserOut.model_validate(user))
-
-
-@router.post("/password-reset/request", status_code=status.HTTP_204_NO_CONTENT)
-def request_password_reset(
-    payload: EmailOnlyRequest,
-    request: Request,
-    db: DbSession = Depends(get_db),
-    settings: Settings = Depends(require_auth_configured),
-) -> Response:
-    check_rate_limit(request, bucket="password_reset")
-    email = _normalize_email(str(payload.email))
-    user = db.scalar(select(User).where(User.email == email))
-    if user is not None:
-        assert settings.auth_token_secret is not None
-        token = sign_password_reset_token(user, settings.auth_token_secret)
-        reset_url = f"{settings.frontend_url.rstrip('/')}/reset-password?token={token}"
-        body = (
-            "A password reset was requested for your BriefReady account.\n\n"
-            f"Choose a new password here:\n{reset_url}\n\n"
-            f"This link expires in {settings.password_reset_token_lifetime_hours} hour(s). "
-            "If you did not request this, you can ignore this email."
-        )
-        email_service.send_email(user.email, "Reset your BriefReady password", body)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
-def confirm_password_reset(
-    payload: PasswordResetConfirmRequest,
-    request: Request,
-    db: DbSession = Depends(get_db),
-    settings: Settings = Depends(require_auth_configured),
-) -> Response:
-    check_rate_limit(request, bucket="password_reset")
-    assert settings.auth_token_secret is not None
-    uid, token_ts = verify_password_reset_token(
-        payload.token,
-        settings.auth_token_secret,
-        settings.password_reset_token_lifetime_hours,
-    )
-    user = db.get(User, uid)
-    if user is None or user_version_stamp(user) != token_ts:
-        raise HTTPException(status_code=400, detail="Invalid or expired password reset token")
-
-    now = utc_now()
-    next_updated = max(now, _ensure_tz(user.updated_at) + timedelta(seconds=1))
-    user.password_hash = hash_password(payload.new_password)
-    if user.email_verified_at is None:
-        user.email_verified_at = now
-    user.updated_at = next_updated
-
-    current_cookie = request.cookies.get(settings.session_cookie_name)
-    if current_cookie:
-        db.execute(
-            delete(AuthSession).where(
-                AuthSession.user_id == user.id,
-                AuthSession.id != current_cookie,
-            )
-        )
-    else:
-        db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
-    db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.post("/resend-verification", status_code=status.HTTP_204_NO_CONTENT)
-def resend_verification(
-    payload: EmailOnlyRequest,
-    request: Request,
-    db: DbSession = Depends(get_db),
-    settings: Settings = Depends(require_auth_configured),
-) -> Response:
-    check_rate_limit(request, bucket="signup")
-    email = _normalize_email(str(payload.email))
-    user = db.scalar(select(User).where(User.email == email))
-    if user is not None and user.email_verified_at is None:
-        _send_verification_email(user, settings)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.get("/google/start")
-def google_start(settings: Settings = Depends(require_auth_configured)) -> RedirectResponse:
-    _require_google_oauth(settings)
-    assert settings.auth_token_secret is not None
-    client = AsyncOAuth2Client(
-        client_id=settings.google_oauth_client_id,
-        client_secret=settings.google_oauth_client_secret,
-        redirect_uri=settings.google_oauth_redirect_uri,
-    )
-    authorization_url, state = client.create_authorization_url(
-        GOOGLE_AUTHORIZE_URL,
-        scope="openid email profile",
-        prompt="select_account",
-    )
-    signed_state = sign_oauth_state(state, settings.auth_token_secret)
-    redirect = RedirectResponse(authorization_url, status_code=status.HTTP_302_FOUND)
-    redirect.set_cookie(
-        key=OAUTH_STATE_COOKIE,
-        value=signed_state,
-        max_age=600,
-        httponly=True,
-        samesite="lax",
-        secure=settings.session_cookie_secure,
-        path="/",
-    )
-    return redirect
-
-
-@router.get("/google/callback")
-async def google_callback(
-    request: Request,
-    state: str = "",
-    code: str = "",
-    error: str = "",
-    db: DbSession = Depends(get_db),
-    settings: Settings = Depends(require_auth_configured),
-) -> RedirectResponse:
-    _require_google_oauth(settings)
-    assert settings.auth_token_secret is not None
-    signed_cookie = request.cookies.get(OAUTH_STATE_COOKIE, "")
-    if not state or not signed_cookie:
-        raise HTTPException(status_code=400, detail="Invalid or expired OAuth state")
-    expected_state = verify_oauth_state(signed_cookie, settings.auth_token_secret)
-    if state != expected_state:
-        raise HTTPException(status_code=400, detail="Invalid or expired OAuth state")
-
-    if error or not code:
-        denied = RedirectResponse(
-            f"{settings.frontend_url.rstrip('/')}/login?error=google_denied",
-            status_code=status.HTTP_302_FOUND,
-        )
-        denied.delete_cookie(key=OAUTH_STATE_COOKIE, path="/")
-        return denied
-
-    profile = await exchange_google_code(code, settings)
-    subject = str(profile.get("sub") or "").strip()
-    raw_email = str(profile.get("email") or "").strip()
-    if not subject or not raw_email or profile.get("email_verified") is False:
-        raise HTTPException(status_code=400, detail="Google account did not supply a verified email")
-
-    email = _normalize_email(raw_email)
-    display_name = (str(profile.get("name") or "").strip()[:120]) or None
-    now = utc_now()
-
-    identity = db.scalar(
-        select(OAuthIdentity).where(
-            OAuthIdentity.provider == "google",
-            OAuthIdentity.subject == subject,
-        )
-    )
-    if identity is not None:
-        user = db.get(User, identity.user_id)
-        if user is None:
-            raise HTTPException(status_code=400, detail="Linked user account was not found")
-        if user.email_verified_at is None:
-            user.email_verified_at = now
-            user.updated_at = now
-    else:
-        user = db.scalar(select(User).where(User.email == email))
-        if user is None:
-            user = User(
-                email=email,
-                password_hash=None,
-                display_name=display_name,
-                email_verified_at=now,
-            )
-            db.add(user)
-            db.flush()
-        else:
-            if user.email_verified_at is None:
-                user.email_verified_at = now
-                user.updated_at = now
-            if not user.display_name and display_name:
-                user.display_name = display_name
-                user.updated_at = now
-        db.add(
-            OAuthIdentity(
-                user_id=user.id,
-                provider="google",
-                subject=subject,
-                email=email,
-            )
-        )
-    db.commit()
-    db.refresh(user)
-
-    session = create_session(db, user.id, request, settings)
-    redirect = RedirectResponse(
-        f"{settings.frontend_url.rstrip('/')}/app",
-        status_code=status.HTTP_302_FOUND,
-    )
-    set_session_cookie(redirect, session.id, settings)
-    redirect.delete_cookie(key=OAUTH_STATE_COOKIE, path="/")
-    return redirect
 
 
 @router.post("/migrate-guest", response_model=GuestMigrateResponse)

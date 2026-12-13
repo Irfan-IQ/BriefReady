@@ -14,14 +14,9 @@ type SettledAuthState = Exclude<AuthState, { kind: 'loading' }>
 
 export interface AuthContext {
   state: AuthState
-  signup: (email: string, password: string, displayName?: string) => Promise<{ verification_required: true }>
+  signup: (email: string, password: string, displayName?: string) => Promise<void>
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
-  requestPasswordReset: (email: string) => Promise<void>
-  confirmPasswordReset: (token: string, newPassword: string) => Promise<void>
-  resendVerification: (email: string) => Promise<void>
-  loginWithGoogle: () => void
-  verifyEmail: (token: string) => Promise<void>
 }
 
 export interface GuestMigrationState {
@@ -88,7 +83,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return idMap
       })
       .catch(() => {
-        // Keep the guest snapshot intact in localStorage so the next user session entry retries.
         setMigrationError(MIGRATION_FAILURE_BANNER)
         return null
       })
@@ -197,27 +191,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [resolveAdapter])
 
-  const signup = useCallback(async (email: string, password: string, displayName?: string) => {
-    const res = await authApi.signup({
-      email,
-      password,
-      display_name: displayName?.trim() ? displayName.trim() : null,
-    })
-    return { verification_required: res.verification_required }
-  }, [])
-
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const res = await authApi.login({ email, password })
+  const signup = useCallback(
+    async (email: string, password: string, displayName?: string) => {
+      const res = await authApi.signup({
+        email,
+        password,
+        display_name: displayName?.trim() ? displayName.trim() : null,
+      })
       applyState({ kind: 'user', user: res.user })
       await migratePendingGuestSnapshot(res.user.id)
     },
     [applyState, migratePendingGuestSnapshot],
   )
 
-  const verifyEmail = useCallback(
-    async (token: string) => {
-      const res = await authApi.verifyEmail({ token })
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const res = await authApi.login({ email, password })
       applyState({ kind: 'user', user: res.user })
       await migratePendingGuestSnapshot(res.user.id)
     },
@@ -233,49 +222,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [applyState])
 
-  const requestPasswordReset = useCallback(async (email: string) => {
-    await authApi.requestPasswordReset({ email })
-  }, [])
-
-  const confirmPasswordReset = useCallback(async (token: string, newPassword: string) => {
-    await authApi.confirmPasswordReset({ token, new_password: newPassword })
-  }, [])
-
-  const resendVerification = useCallback(async (email: string) => {
-    await authApi.resendVerification({ email })
-  }, [])
-
-  const loginWithGoogle = useCallback(() => {
-    window.location.assign(authApi.googleStartUrl())
-  }, [])
-
   const dismissMigrationError = useCallback(() => {
     setMigrationError('')
   }, [])
 
   const value = useMemo<AuthContext>(
-    () => ({
-      state,
-      signup,
-      login,
-      logout,
-      requestPasswordReset,
-      confirmPasswordReset,
-      resendVerification,
-      loginWithGoogle,
-      verifyEmail,
-    }),
-    [
-      state,
-      signup,
-      login,
-      logout,
-      requestPasswordReset,
-      confirmPasswordReset,
-      resendVerification,
-      loginWithGoogle,
-      verifyEmail,
-    ],
+    () => ({ state, signup, login, logout }),
+    [state, signup, login, logout],
   )
 
   const migrationValue = useMemo<GuestMigrationState>(

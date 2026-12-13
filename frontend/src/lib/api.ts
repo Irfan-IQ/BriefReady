@@ -120,13 +120,8 @@ export function createHttpApi(onUnauthorized?: () => void): BriefReadyApi {
 export const authApi: AuthApi = {
   me: () => rawRequest('/auth/me'),
   signup: (payload) => rawRequest('/auth/signup', { method: 'POST', body: JSON.stringify(payload) }),
-  verifyEmail: (payload) => rawRequest('/auth/verify-email', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) => rawRequest('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   logout: () => rawRequest('/auth/logout', { method: 'POST' }),
-  requestPasswordReset: (payload) => rawRequest('/auth/password-reset/request', { method: 'POST', body: JSON.stringify(payload) }),
-  confirmPasswordReset: (payload) => rawRequest('/auth/password-reset/confirm', { method: 'POST', body: JSON.stringify(payload) }),
-  resendVerification: (payload) => rawRequest('/auth/resend-verification', { method: 'POST', body: JSON.stringify(payload) }),
-  googleStartUrl: () => `${baseUrl}/auth/google/start`,
   migrateGuest: (snapshot) => rawRequest('/auth/migrate-guest', { method: 'POST', body: JSON.stringify(snapshot) }),
 }
 

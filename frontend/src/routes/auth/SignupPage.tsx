@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
 
 function passwordStrength(value: string): { label: string; tone: 'weak' | 'fair' | 'strong' } | null {
@@ -11,15 +11,14 @@ function passwordStrength(value: string): { label: string; tone: 'weak' | 'fair'
 }
 
 export function SignupPage() {
-  const { signup, loginWithGoogle, resendVerification } = useAuth()
+  const { signup } = useAuth()
+  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [verificationSent, setVerificationSent] = useState(false)
-  const [resentNotice, setResentNotice] = useState('')
 
   const strength = passwordStrength(password)
 
@@ -40,22 +39,10 @@ export function SignupPage() {
     setSubmitting(true)
     try {
       await signup(email.trim(), password, displayName.trim() || undefined)
-      setVerificationSent(true)
+      navigate('/app', { replace: true })
     } catch (err) {
       setFormError((err as Error).message)
-    } finally {
       setSubmitting(false)
-    }
-  }
-
-  async function handleResend() {
-    setFormError('')
-    setResentNotice('')
-    try {
-      await resendVerification(email.trim())
-      setResentNotice('Sent another verification link.')
-    } catch (err) {
-      setFormError((err as Error).message)
     }
   }
 
@@ -67,81 +54,58 @@ export function SignupPage() {
 
         {formError && <div role="alert" className="message-banner error-banner">{formError}</div>}
 
-        {verificationSent ? (
-          <div className="auth-status-block">
-            <div role="status" className="message-banner success-banner">
-              Check <strong>{email.trim()}</strong> for a verification link to finish signing up.
-            </div>
-            {resentNotice && <p className="muted-note">{resentNotice}</p>}
-            <div className="auth-status-actions">
-              <button type="button" className="secondary-button" onClick={() => void handleResend()}>
-                Resend link
-              </button>
-              <Link to="/login" className="primary-button auth-cta-link">Go to login</Link>
-            </div>
+        <form onSubmit={handleSubmit} className="auth-form" noValidate>
+          <div className="field">
+            <label htmlFor="signup-email">Email</label>
+            <input
+              id="signup-email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              aria-invalid={!!fieldErrors.email}
+            />
+            {fieldErrors.email && <small className="field-error">{fieldErrors.email}</small>}
           </div>
-        ) : (
-          <>
-            <form onSubmit={handleSubmit} className="auth-form" noValidate>
-              <div className="field">
-                <label htmlFor="signup-email">Email</label>
-                <input
-                  id="signup-email"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  aria-invalid={!!fieldErrors.email}
-                />
-                {fieldErrors.email && <small className="field-error">{fieldErrors.email}</small>}
-              </div>
 
-              <div className="field">
-                <label htmlFor="signup-password">Password</label>
-                <input
-                  id="signup-password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  aria-invalid={!!fieldErrors.password}
-                />
-                {fieldErrors.password ? (
-                  <small className="field-error">{fieldErrors.password}</small>
-                ) : (
-                  strength && <small className={`password-hint tone-${strength.tone}`}>{strength.label}</small>
-                )}
-              </div>
+          <div className="field">
+            <label htmlFor="signup-password">Password</label>
+            <input
+              id="signup-password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              aria-invalid={!!fieldErrors.password}
+            />
+            {fieldErrors.password ? (
+              <small className="field-error">{fieldErrors.password}</small>
+            ) : (
+              strength && <small className={`password-hint tone-${strength.tone}`}>{strength.label}</small>
+            )}
+          </div>
 
-              <div className="field">
-                <label htmlFor="signup-name">Display name <span className="field-optional">(optional)</span></label>
-                <input
-                  id="signup-name"
-                  type="text"
-                  autoComplete="name"
-                  maxLength={120}
-                  value={displayName}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                />
-              </div>
+          <div className="field">
+            <label htmlFor="signup-name">Display name <span className="field-optional">(optional)</span></label>
+            <input
+              id="signup-name"
+              type="text"
+              autoComplete="name"
+              maxLength={120}
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+            />
+          </div>
 
-              <button type="submit" className="primary-button auth-submit" disabled={submitting}>
-                {submitting && <span className="button-spinner" />}
-                {submitting ? 'Creating account…' : 'Sign up'}
-              </button>
-            </form>
+          <button type="submit" className="primary-button auth-submit" disabled={submitting}>
+            {submitting && <span className="button-spinner" />}
+            {submitting ? 'Creating account…' : 'Sign up'}
+          </button>
+        </form>
 
-            <div className="auth-divider"><span>or</span></div>
-
-            <button type="button" className="secondary-button auth-google" onClick={loginWithGoogle} disabled={submitting}>
-              Continue with Google
-            </button>
-
-            <p className="auth-footer">
-              Already have an account? <Link to="/login">Log in</Link>
-            </p>
-          </>
-        )}
+        <p className="auth-footer">
+          Already have an account? <Link to="/login">Log in</Link>
+        </p>
       </div>
     </main>
   )

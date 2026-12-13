@@ -30,7 +30,7 @@ def _auth_cookie(client: TestClient, engine, cookie_name: str, email: str) -> No
     now = utc_now()
     sid = secrets.token_urlsafe(32)
     with Session(engine) as db:
-        user = User(email=email, email_verified_at=now)
+        user = User(email=email, password_hash="$2b$12$abcdefghijklmnopqrstuvabcdefghijklmnopqrstuvabcdefghij")
         db.add(user)
         db.flush()
         db.add(AuthSession(id=sid, user_id=user.id, created_at=now, expires_at=now + timedelta(days=30), last_seen_at=now))

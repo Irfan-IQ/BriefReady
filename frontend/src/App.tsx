@@ -7,9 +7,6 @@ import { AnalysisWorkspace } from './routes/AnalysisWorkspace'
 import { WorkspaceOverview } from './routes/WorkspaceOverview'
 import { LoginPage } from './routes/auth/LoginPage'
 import { SignupPage } from './routes/auth/SignupPage'
-import { VerifyEmailPage } from './routes/auth/VerifyEmailPage'
-import { ForgotPasswordPage } from './routes/auth/ForgotPasswordPage'
-import { ResetPasswordPage } from './routes/auth/ResetPasswordPage'
 import { SettingsPage } from './routes/auth/SettingsPage'
 import { AppLayout } from './layout/AppLayout'
 import { useGuestMigration } from './lib/auth'
@@ -45,9 +42,6 @@ function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
-        <Route path="/verify" element={<VerifyEmailPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/app" element={<AppLayout />}>
           <Route index element={<Dashboard />} />
           <Route path="settings" element={<SettingsPage />} />

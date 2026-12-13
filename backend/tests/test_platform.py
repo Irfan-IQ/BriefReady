@@ -20,7 +20,7 @@ def _authenticate(client: TestClient, engine: Engine, email: str = "tester@examp
     now = utc_now()
     session_id = secrets.token_urlsafe(32)
     with Session(engine) as db:
-        user = User(email=email, display_name="Tester", email_verified_at=now)
+        user = User(email=email, display_name="Tester", password_hash="$2b$12$abcdefghijklmnopqrstuvabcdefghijklmnopqrstuvabcdefghij")
         db.add(user)
         db.flush()
         user_id = user.id

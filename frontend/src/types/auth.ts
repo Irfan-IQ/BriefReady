@@ -16,31 +16,9 @@ export interface SignupRequest {
   display_name?: string | null
 }
 
-export interface SignupResponse {
-  user_id: string
-  verification_required: true
-}
-
-export interface VerifyEmailRequest {
-  token: string
-}
-
 export interface LoginRequest {
   email: string
   password: string
-}
-
-export interface PasswordResetRequest {
-  email: string
-}
-
-export interface PasswordResetConfirmRequest {
-  token: string
-  new_password: string
-}
-
-export interface ResendVerificationRequest {
-  email: string
 }
 
 export interface GuestAnalysisRun extends AnalysisRun {
@@ -69,13 +47,8 @@ export interface GuestMigrateResponse {
 
 export interface AuthApi {
   me(): Promise<AuthUserResponse>
-  signup(payload: SignupRequest): Promise<SignupResponse>
-  verifyEmail(payload: VerifyEmailRequest): Promise<AuthUserResponse>
+  signup(payload: SignupRequest): Promise<AuthUserResponse>
   login(payload: LoginRequest): Promise<AuthUserResponse>
   logout(): Promise<void>
-  requestPasswordReset(payload: PasswordResetRequest): Promise<void>
-  confirmPasswordReset(payload: PasswordResetConfirmRequest): Promise<void>
-  resendVerification(payload: ResendVerificationRequest): Promise<void>
-  googleStartUrl(): string
   migrateGuest(snapshot: GuestSnapshot): Promise<GuestMigrateResponse>
 }
