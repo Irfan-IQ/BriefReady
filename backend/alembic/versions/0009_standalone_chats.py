@@ -1,13 +1,13 @@
 """Allow user-owned chats without projects.
 
 Revision ID: 0009_standalone_chats
-Revises: 0008_project_metadata_state
+Revises: 0008_project_metadata
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = "0009_standalone_chats"
-down_revision = "0008_project_metadata_state"
+down_revision = "0008_project_metadata"
 branch_labels = None
 depends_on = None
 
