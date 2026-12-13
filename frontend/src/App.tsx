@@ -1,9 +1,8 @@
 import { Suspense, useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Dashboard } from './routes/Dashboard'
 import { ProjectOverview } from './routes/ProjectOverview'
 import { Conversation } from './routes/Conversation'
-import { AnalysisWorkspace } from './routes/AnalysisWorkspace'
 import { WorkspaceOverview } from './routes/WorkspaceOverview'
 import { LoginPage } from './routes/auth/LoginPage'
 import { SignupPage } from './routes/auth/SignupPage'
@@ -36,6 +35,16 @@ function GuestMigrationRouteSync() {
   return null
 }
 
+function LegacyAnalysisRedirect() {
+  const { projectId, chatId, runId } = useParams()
+  const location = useLocation()
+  if (!chatId || !runId) return <Navigate to="/" replace />
+  const canonical = projectId
+    ? `/app/p/${projectId}/c/${chatId}/r/${runId}`
+    : `/app/c/${chatId}/r/${runId}`
+  return <Navigate to={`${canonical}${location.search}`} replace />
+}
+
 function App() {
   return (
     <AnalysisLoadingProvider>
@@ -58,8 +67,10 @@ function App() {
             <Route path="app/c/:chatId" element={<Conversation />} />
             <Route path="app/p/:projectId/c/:chatId/r/:runId" element={<WorkspaceOverview />} />
             <Route path="app/c/:chatId/r/:runId" element={<WorkspaceOverview />} />
-            <Route path="app/p/:projectId/c/:chatId/r/:runId/:tab" element={<AnalysisWorkspace />} />
-            <Route path="app/c/:chatId/r/:runId/:tab" element={<AnalysisWorkspace />} />
+            <Route path="app/p/:projectId/c/:chatId/r/:runId/:tab" element={<LegacyAnalysisRedirect />} />
+            <Route path="app/p/:projectId/c/:chatId/r/:runId/:tab/*" element={<LegacyAnalysisRedirect />} />
+            <Route path="app/c/:chatId/r/:runId/:tab" element={<LegacyAnalysisRedirect />} />
+            <Route path="app/c/:chatId/r/:runId/:tab/*" element={<LegacyAnalysisRedirect />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

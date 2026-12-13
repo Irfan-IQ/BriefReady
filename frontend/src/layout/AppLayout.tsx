@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Bell, ChevronDown, Folder, House, Info, Layers3, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, UserRound, X } from 'lucide-react'
+import { ArrowRight, Bell, ChevronDown, Folder, House, Info, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, UserRound, X } from 'lucide-react'
+import { BrandMark } from '../components/BrandMark'
 import { useAuth, useGuestMigration } from '../lib/auth'
 import { useApi, useProjects } from '../lib/hooks'
 import type { Chat } from '../types/api'
@@ -85,7 +86,7 @@ export function AppLayout() {
   return <div className={`app-shell br-shell ${collapsed ? 'br-collapsed' : ''} ${mobileOpen ? 'sidebar-open' : ''}`}>
     <header className="br-topbar">
       <button type="button" className="br-mobile-toggle" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={22} /></button>
-      <Link to="/" className="br-brand"><Layers3 size={29} fill="currentColor" strokeWidth={1.5} /><span>BriefReady</span></Link>
+      <Link to="/" className="br-brand"><BrandMark size={28} /><span>BriefReady</span></Link>
       <nav className="br-topnav" aria-label="Main navigation">
         <NavLink to="/" end className={({ isActive }) => `br-toplink ${isActive ? 'active' : ''}`}><House size={19} />Workspace</NavLink>
         <NavLink to="/about" className={({ isActive }) => `br-toplink ${isActive ? 'active' : ''}`}><Info size={19} />About Us</NavLink>

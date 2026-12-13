@@ -120,23 +120,23 @@ function _clearGuestSnapshotInner(): void {
 }
 
 export function remapPathnameWithMigration(pathname: string, idMap: GuestMigrateResponse): string {
-  const standalone = /^\/app\/c\/([^/]+)(?:\/r\/([^/]+)(\/.*)?)?$/.exec(pathname)
+  const standalone = /^\/app\/c\/([^/]+)(?:\/r\/([^/]+)(?:\/.*)?)?$/.exec(pathname)
   if (standalone) {
-    const [, chatId, runId, rest = ''] = standalone
-    return `/app/c/${idMap.chats[chatId] ?? chatId}${runId ? `/r/${idMap.analyses[runId] ?? runId}${rest}` : ''}`
+    const [, chatId, runId] = standalone
+    const nextChat = idMap.chats[chatId] ?? chatId
+    if (!runId) return `/app/c/${nextChat}`
+    const nextRun = idMap.analyses[runId] ?? runId
+    return `/app/c/${nextChat}/r/${nextRun}`
   }
-  const match = /^\/app\/p\/([^/]+)(?:\/c\/([^/]+)(?:\/r\/([^/]+)(\/.*)?)?)?$/.exec(pathname)
+  const match = /^\/app\/p\/([^/]+)(?:\/c\/([^/]+)(?:\/r\/([^/]+)(?:\/.*)?)?)?$/.exec(pathname)
   if (!match) return pathname
-  const [, projId, chatId, runId, rest = ''] = match
+  const [, projId, chatId, runId] = match
   const nextProj = idMap.projects[projId] ?? projId
   const nextChat = chatId ? (idMap.chats[chatId] ?? chatId) : undefined
   const nextRun = runId ? (idMap.analyses[runId] ?? runId) : undefined
-  if (nextProj === projId && nextChat === chatId && nextRun === runId) {
-    return pathname
-  }
   let remapped = `/app/p/${nextProj}`
   if (nextChat) remapped += `/c/${nextChat}`
-  if (nextRun) remapped += `/r/${nextRun}${rest}`
+  if (nextRun) remapped += `/r/${nextRun}`
   return remapped
 }
 

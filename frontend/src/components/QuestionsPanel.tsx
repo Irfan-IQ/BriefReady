@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
 import { Check, Copy, Mail, Pencil, Sparkles } from 'lucide-react'
 import { useApi } from '../lib/hooks'
 import { clarificationPresets, type ClarificationPreset } from '../lib/clarificationPresets'
@@ -11,6 +10,7 @@ interface Props {
   chatId: string
   runId: string
   questions: ClarificationQuestion[]
+  focusQuestionId?: string | null
 }
 
 const criterionLabels: Record<string, string> = {
@@ -33,7 +33,7 @@ const ambiguityLabel: Record<ClarificationQuestion['ambiguity'], string> = {
   conflict: 'Conflicting detail',
 }
 
-export function QuestionsPanel({ projectId, chatId, runId, questions }: Props) {
+export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuestionId }: Props) {
   const api = useApi()
   const [preset, setPreset] = useState<ClarificationPreset>('balanced')
   const [ranking, setRanking] = useState<ClarificationRankingResult | null>(null)
@@ -45,21 +45,22 @@ export function QuestionsPanel({ projectId, chatId, runId, questions }: Props) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const sequence = useRef(0)
-  const location = useLocation()
-  const focusId = (location.state as { focusQuestionId?: string } | null)?.focusQuestionId ?? null
+  const validFocusId = focusQuestionId && questions.some((item) => item.id === focusQuestionId)
+    ? focusQuestionId
+    : null
   const [lastFocusId, setLastFocusId] = useState<string | null>(null)
   const rowRefs = useRef<Record<string, HTMLLIElement | null>>({})
 
-  if (focusId && focusId !== lastFocusId) {
-    setLastFocusId(focusId)
-    setExpandedId(focusId)
+  if (validFocusId !== lastFocusId) {
+    setLastFocusId(validFocusId)
+    if (validFocusId) setExpandedId(validFocusId)
   }
 
   useEffect(() => {
     if (!lastFocusId) return
     const node = rowRefs.current[lastFocusId]
     if (node) node.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [lastFocusId])
+  }, [lastFocusId, ranking])
 
   useEffect(() => {
     if (questions.length === 0) return
@@ -125,7 +126,7 @@ export function QuestionsPanel({ projectId, chatId, runId, questions }: Props) {
         <div className="questions-success">
           <Check size={28} aria-hidden />
           <h4>Nothing to ask. You can start.</h4>
-          <p>Every requirement in this analysis is Confirmed. Jump into the Brief tab to review it.</p>
+          <p>Every requirement in this analysis is Confirmed. Review the Overall Brief to get started.</p>
         </div>
       </section>
     )

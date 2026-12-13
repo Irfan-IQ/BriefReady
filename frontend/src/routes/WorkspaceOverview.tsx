@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, CheckCircle2, Copy, FileText, HelpCircle, Layers3, MessageCircle, MoreVertical, Send, Sparkles, Zap } from 'lucide-react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { AlertTriangle, ArrowRight, CheckCircle2, Copy, FileText, HelpCircle, History, Layers3, MessageCircle, MoreVertical, Send, Sparkles, Zap } from 'lucide-react'
 import { FloatingMenu } from '../components/FloatingMenu'
 import { BriefEditor } from '../components/BriefEditor'
 import { Modal } from '../components/Modal'
@@ -8,8 +8,9 @@ import { RequirementReview, requirementStatusCopy } from '../components/Requirem
 import { QuestionsPanel } from '../components/QuestionsPanel'
 import { ActionPlan } from '../components/ActionPlan'
 import { StackPanel } from '../components/StackPanel'
+import { ChangesTab } from '../components/ChangesTab'
 import { useAnalysisLoading } from '../components/analysisLoadingContext'
-import { useApi, useProject, useRun } from '../lib/hooks'
+import { useApi, useProject, useRun, useRuns } from '../lib/hooks'
 import type { BriefVersion, ClarificationQuestion, RequirementStatus } from '../types/api'
 
 type ActionTab = 'plan' | 'stack'
@@ -25,6 +26,7 @@ export function WorkspaceOverview() {
   const { projectId: routeProjectId, chatId, runId } = useParams()
   const projectId = routeProjectId ?? 'standalone'
   const { data: project } = useProject(projectId)
+  const { data: runSummaries } = useRuns(projectId, chatId)
   const { run, versions } = useRun(projectId, chatId, runId)
   useEffect(() => {
     if (!run.loading && (run.data || run.error) && projectId && chatId && runId) {
@@ -42,6 +44,11 @@ export function WorkspaceOverview() {
   const [reviewStatus, setReviewStatus] = useState<RequirementStatus | 'all'>('all')
   const openReview = (status: RequirementStatus | 'all') => { setReviewStatus(status); setReviewOpen(true) }
   const [questionsOpen, setQuestionsOpen] = useState(false)
+  const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null)
+  const [changesOpen, setChangesOpen] = useState(false)
+  const openQuestions = (questionId: string | null = null) => { setFocusedQuestionId(questionId); setQuestionsOpen(true) }
+  const closeQuestions = () => { setQuestionsOpen(false); setFocusedQuestionId(null) }
+  const openClarificationFromPlan = (questionId: string) => { setOpenPane(null); setFocusedQuestionId(questionId); setQuestionsOpen(true) }
   const firstVersion = versions.data?.[0]
   const briefResetKey = run.data ? `${run.data.id}:${firstVersion?.version ?? 0}` : ''
   const [briefState, setBriefState] = useState<{ key: string; draft: string; version: number | null }>({ key: '', draft: '', version: null })
@@ -85,7 +92,6 @@ export function WorkspaceOverview() {
   }
 
   const response = run.data?.response
-  const base = chatId && runId ? projectId === 'standalone' ? `/app/c/${chatId}/r/${runId}` : `/app/p/${projectId}/c/${chatId}/r/${runId}` : ''
   const confirmedCount = useMemo(() => response?.requirements.filter((item) => item.status === 'confirmed').length ?? 0, [response])
   const unclear = response?.requirements.filter((item) => item.status === 'unclear').length ?? 0
   const missing = response?.requirements.filter((item) => item.status === 'missing').length ?? 0
@@ -126,7 +132,7 @@ export function WorkspaceOverview() {
         <MessageCircle size={25} className="br-purple" />
         <h1>{project?.name ?? response.chat_title ?? 'Chat'} – Requirement Analysis</h1>
         <time dateTime={run.data.created_at}>{new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(run.data.created_at))}</time>
-        <div className="br-menu-wrap"><button type="button" className="br-plain-icon" aria-label="Analysis menu" aria-expanded={menuOpen} onClick={(event) => { setMenuAnchor(event.currentTarget); setMenuOpen((value) => !value) }}><MoreVertical size={19} /></button>{menuOpen && menuAnchor && <FloatingMenu anchor={menuAnchor} onClose={() => setMenuOpen(false)} className="br-menu"><Link onClick={() => setMenuOpen(false)} to={`${base}/review`}>Detailed view</Link><Link onClick={() => setMenuOpen(false)} to={`${base}/brief`}>Edit brief</Link><Link onClick={() => setMenuOpen(false)} to={`${base}/changes`}>Changes</Link></FloatingMenu>}</div>
+        <div className="br-menu-wrap"><button type="button" className="br-plain-icon" aria-label="Analysis menu" aria-expanded={menuOpen} onClick={(event) => { setMenuAnchor(event.currentTarget); setMenuOpen((value) => !value) }}><MoreVertical size={19} /></button>{menuOpen && menuAnchor && <FloatingMenu anchor={menuAnchor} onClose={() => setMenuOpen(false)} className="br-menu"><button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setChangesOpen(true) }}>Changes</button></FloatingMenu>}</div>
       </header>
       {response.analysis_status === 'degraded' && <div className="br-warning" role="status"><AlertTriangle size={16} /> Analysis needs review. Some findings may be unavailable.</div>}
 
@@ -185,10 +191,10 @@ export function WorkspaceOverview() {
       <section className="br-info-card br-questions-card">
         <div className="br-questions-head">
           <h2><MessageCircle size={20} />Suggested Questions <span className="br-count-chip">{response.questions.length}</span></h2>
-          <button type="button" className="br-expand-link" aria-haspopup="dialog" onClick={() => setQuestionsOpen(true)}>Expand Questions <ArrowRight size={14} aria-hidden /></button>
+          <button type="button" className="br-expand-link" aria-haspopup="dialog" onClick={() => openQuestions(null)}>Expand Questions <ArrowRight size={14} aria-hidden /></button>
         </div>
-        {shownQuestions.length ? <div className="br-question-list">{shownQuestions.map((item) => <div className="br-question-row" key={item.id}><span>{item.question}</span><button type="button" aria-label={`Copy question: ${item.question}`} title="Copy question" onClick={() => void copyQuestion(item)}><Copy size={16} /></button><button type="button" aria-label={`Open all questions`} title="Open full question panel" onClick={() => setQuestionsOpen(true)}><Send size={16} /></button></div>)}</div> : <p className="br-empty">No clarification questions for this request.</p>}
-        {response.questions.length > 3 && <button type="button" className="br-see-all br-see-all-btn" onClick={() => setQuestionsOpen(true)}>View All Questions <ArrowRight size={14} /></button>}
+        {shownQuestions.length ? <div className="br-question-list">{shownQuestions.map((item) => <div className="br-question-row" key={item.id}><span>{item.question}</span><button type="button" aria-label={`Copy question: ${item.question}`} title="Copy question" onClick={() => void copyQuestion(item)}><Copy size={16} /></button><button type="button" aria-label="Open all questions" title="Open full question panel" onClick={() => openQuestions(item.id)}><Send size={16} /></button></div>)}</div> : <p className="br-empty">No clarification questions for this request.</p>}
+        {response.questions.length > 3 && <button type="button" className="br-see-all br-see-all-btn" onClick={() => openQuestions(null)}>View All Questions <ArrowRight size={14} /></button>}
       </section>
 
       <form className="br-composer" onSubmit={(event) => void submitFollowUp(event)}><input aria-label="Follow-up details" placeholder="Ask a follow-up or add more details..." value={followUp} onChange={(event) => setFollowUp(event.target.value)} /><button type="submit" aria-label="Analyze follow-up" className="br-send" disabled={busy || !followUp.trim()}><ArrowRight size={19} /></button></form>
@@ -220,12 +226,12 @@ export function WorkspaceOverview() {
 
     <Modal
       open={questionsOpen}
-      onClose={() => setQuestionsOpen(false)}
+      onClose={closeQuestions}
       size="wide"
       title="Suggested clarification questions"
       subtitle="Adjust priorities, re-rank, and draft clarification messages."
     >
-      <QuestionsPanel projectId={projectId} chatId={chatId} runId={runId} questions={response.questions} />
+      <QuestionsPanel projectId={projectId} chatId={chatId} runId={runId} questions={response.questions} focusQuestionId={focusedQuestionId} />
     </Modal>
 
     <Modal
@@ -242,11 +248,11 @@ export function WorkspaceOverview() {
           runId={runId}
           tasks={response.tasks}
           questions={response.questions}
+          onOpenClarification={openClarificationFromPlan}
         />
         {response.tasks.length > 0 && (
           <div className="br-overlay-actions">
             <button type="button" className="br-compare" onClick={() => void copyText(draftTasks.map((task, index) => `${index + 1}. ${task.title}\n${task.description}`).join('\n\n'), 'Draft copied.')}><Copy size={16} />Copy draft</button>
-            <Link className="br-action-detail-link" to={`${base}/plan`}>Open detailed plan page <ArrowRight size={14} /></Link>
           </div>
         )}
       </div>
@@ -263,17 +269,33 @@ export function WorkspaceOverview() {
         {response.input.project_type !== 'software' ? (
           <p className="br-empty">Technology stacks apply to software projects. This request is marked as {response.input.project_type}.</p>
         ) : (
-          <>
-            <StackPanel
-              projectId={projectId}
-              chatId={chatId}
-              runId={runId}
-              candidates={response.stack_candidates}
-            />
-            <Link className="br-action-detail-link" to={`${base}/stack`}>Open detailed stack page <ArrowRight size={14} /></Link>
-          </>
+          <StackPanel
+            projectId={projectId}
+            chatId={chatId}
+            runId={runId}
+            candidates={response.stack_candidates}
+          />
         )}
       </div>
+    </Modal>
+
+    <Modal
+      open={changesOpen}
+      onClose={() => setChangesOpen(false)}
+      size="wide"
+      title={<span><History size={18} aria-hidden /> Requirement &amp; Brief Changes</span>}
+      subtitle="Compare brief versions, inspect requirement changes across runs, and review activity history."
+    >
+      {changesOpen && (
+        <ChangesTab
+          projectId={projectId}
+          chatId={chatId}
+          runId={runId}
+          currentRun={run.data}
+          runSummaries={runSummaries ?? []}
+          versions={versions.data ?? []}
+        />
+      )}
     </Modal>
   </div>
 }
