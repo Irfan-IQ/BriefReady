@@ -15,6 +15,8 @@ export interface QuickAnalysisResult {
 export interface BriefReadyApi {
   listProjects(): Promise<Project[]>
   createProject(input: ProjectCreate): Promise<Project>
+  renameProject(projectId: string, name: string): Promise<Project>
+  deleteProject(projectId: string): Promise<void>
   quickAnalysis(input: {
     project_id?: string | null
     chat_id?: string | null
@@ -26,6 +28,8 @@ export interface BriefReadyApi {
   getProjectKnowledge(projectId: string): Promise<ProjectKnowledge>
   listChats(projectId: string): Promise<Chat[]>
   createChat(projectId: string, title: string): Promise<Chat>
+  renameChat(projectId: string, chatId: string, title: string): Promise<Chat>
+  deleteChat(projectId: string, chatId: string): Promise<void>
   listAnalyses(projectId: string, chatId: string): Promise<AnalysisRunSummary[]>
   createAnalysis(projectId: string, chatId: string, input: ClientInput): Promise<AnalysisRun>
   getAnalysis(projectId: string, chatId: string, runId: string): Promise<AnalysisRun>
@@ -104,12 +108,16 @@ export function createHttpApi(onUnauthorized?: () => void): BriefReadyApi {
   return {
     listProjects: () => request('/api/v1/projects'),
     createProject: (input) => request('/api/v1/projects', { method: 'POST', body: JSON.stringify(input) }),
+    renameProject: (projectId, name) => request(`/api/v1/projects/${projectId}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+    deleteProject: (projectId) => request(`/api/v1/projects/${projectId}`, { method: 'DELETE' }),
     quickAnalysis: (body) => request('/api/v1/analyses/quick', { method: 'POST', body: JSON.stringify(body) }),
     getProjectContext: (projectId) => request(`/api/v1/projects/${projectId}/context`),
     saveProjectContext: (projectId, shared_context) => request(`/api/v1/projects/${projectId}/context`, { method: 'PUT', body: JSON.stringify({ shared_context }) }),
     getProjectKnowledge: (projectId) => request(`/api/v1/projects/${projectId}/knowledge`),
     listChats: (projectId) => request(`/api/v1/projects/${projectId}/chats`),
     createChat: (projectId, title) => request(`/api/v1/projects/${projectId}/chats`, { method: 'POST', body: JSON.stringify({ title }) }),
+    renameChat: (projectId, chatId, title) => request(chatPath(projectId, chatId), { method: 'PATCH', body: JSON.stringify({ title }) }),
+    deleteChat: (projectId, chatId) => request(chatPath(projectId, chatId), { method: 'DELETE' }),
     listAnalyses: (projectId, chatId) => request(`${chatPath(projectId, chatId)}/analyses`),
     createAnalysis: (projectId, chatId, input) => request(`${chatPath(projectId, chatId)}/analyses`, { method: 'POST', body: JSON.stringify(input) }),
     getAnalysis: (projectId, chatId, runId) => request(`${chatPath(projectId, chatId)}/analyses/${runId}`),

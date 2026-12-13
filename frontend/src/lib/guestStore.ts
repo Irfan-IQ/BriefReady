@@ -520,6 +520,24 @@ export const guestStore: BriefReadyApi = {
     saveSnapshot(snapshot)
     return project
   },
+  async renameProject(projectId, name) {
+    const snapshot = loadSnapshot()
+    const project = requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
+    if (!name.trim()) throw new Error('Project name is required')
+    project.name = name.trim(); project.updated_at = now(); saveSnapshot(snapshot)
+    return project
+  },
+  async deleteProject(projectId) {
+    const snapshot = loadSnapshot()
+    requireItem(snapshot.projects.find((item) => item.id === projectId), 'Project')
+    for (const chat of snapshot.chats[projectId] ?? []) {
+      for (const run of snapshot.analyses[chat.id] ?? []) delete snapshot.briefs[run.id]
+      delete snapshot.analyses[chat.id]
+    }
+    snapshot.projects = snapshot.projects.filter((item) => item.id !== projectId)
+    delete snapshot.chats[projectId]; delete snapshot.knowledge[projectId]; delete snapshot.shared_context[projectId]
+    saveSnapshot(snapshot)
+  },
 
   async getProjectContext(projectId) {
     const snapshot = loadSnapshot()
@@ -573,6 +591,22 @@ export const guestStore: BriefReadyApi = {
     snapshot.analyses[chat.id] = []
     saveSnapshot(snapshot)
     return chat
+  },
+  async renameChat(projectId, chatId, title) {
+    const snapshot = loadSnapshot()
+    const chat = requireItem((snapshot.chats[projectId] ?? []).find((item) => item.id === chatId), 'Chat')
+    if (!title.trim()) throw new Error('Chat title is required')
+    chat.title = title.trim(); chat.updated_at = now(); saveSnapshot(snapshot)
+    return chat
+  },
+  async deleteChat(projectId, chatId) {
+    const snapshot = loadSnapshot()
+    requireItem((snapshot.chats[projectId] ?? []).find((item) => item.id === chatId), 'Chat')
+    for (const run of snapshot.analyses[chatId] ?? []) delete snapshot.briefs[run.id]
+    snapshot.chats[projectId] = (snapshot.chats[projectId] ?? []).filter((item) => item.id !== chatId)
+    delete snapshot.analyses[chatId]
+    snapshot.knowledge[projectId] = computeKnowledge(snapshot, projectId)
+    saveSnapshot(snapshot)
   },
 
   async listAnalyses(projectId, chatId) {

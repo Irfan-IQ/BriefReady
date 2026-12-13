@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, ChevronDown, ChevronLeft, ChevronRight, Folder, House, Info, Layers3, LogOut, Menu, MessageCircle, Plus, Settings, UserRound, X } from 'lucide-react'
+import { ArrowRight, Bell, ChevronDown, Folder, House, Info, Layers3, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, UserRound, X } from 'lucide-react'
 import { useAuth, useGuestMigration } from '../lib/auth'
 import { useApi, useProjects } from '../lib/hooks'
 import type { Chat } from '../types/api'
 import type { ProjectCreate } from '../types/api'
 import { CreateProjectModal } from '../components/CreateProjectModal'
-import { relativeTime, type WorkspaceContext } from './workspaceContext'
+import { projectActivityAt, relativeTime, type WorkspaceContext } from './workspaceContext'
 
 
 function readCollapsed() {
@@ -21,11 +21,13 @@ export function AppLayout() {
   const { migrationError, dismissMigrationError } = useGuestMigration()
   const { data: projects, error: projectsError, loading, reload } = useProjects()
   const [allChats, setAllChats] = useState<Record<string, Chat[]>>({})
+  const [chatRevision, setChatRevision] = useState(0)
   const [chatError, setChatError] = useState('')
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [projectsOpen, setProjectsOpen] = useState(true)
   const [chatsOpen, setChatsOpen] = useState(true)
+  const [visibleChats, setVisibleChats] = useState(10)
   const [menu, setMenu] = useState<'new' | 'notifications' | 'profile' | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [projectNotice, setProjectNotice] = useState('')
@@ -35,7 +37,7 @@ export function AppLayout() {
   useEffect(() => {
     if (previousPath.current === location.pathname) return
     previousPath.current = location.pathname
-    setMobileOpen(false); setMenu(null); reload()
+    setMobileOpen(false); setMenu(null); reload(); setChatRevision((value) => value + 1)
   }, [location.pathname, reload])
   useEffect(() => {
     let active = true
@@ -43,7 +45,7 @@ export function AppLayout() {
       .then((pairs) => { if (active) { setAllChats(Object.fromEntries(pairs)); setChatError('') } })
       .catch((reason: Error) => { if (active) setChatError(reason.message) })
     return () => { active = false }
-  }, [api, projects])
+  }, [api, projects, chatRevision])
   useEffect(() => {
     if (!menu) return
     function close(event: MouseEvent) {
@@ -56,8 +58,8 @@ export function AppLayout() {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', escape) }
   }, [menu, newRef, notificationRef, profileRef])
 
-  const sortedProjects = useMemo(() => [...(projects ?? [])].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)), [projects])
   const chats = useMemo(() => Object.values(allChats).flat().sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)), [allChats])
+  const sortedProjects = useMemo(() => [...(projects ?? [])].sort((a, b) => Date.parse(projectActivityAt(b, chats)) - Date.parse(projectActivityAt(a, chats))), [projects, chats])
   const userName = authState.kind === 'user' ? authState.user.display_name?.trim() || authState.user.email.split('@')[0] : ''
   const initials = userName.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')
   function toggleSidebar() {
@@ -67,9 +69,10 @@ export function AppLayout() {
     })
   }
   function openProjectCreate() { setMenu(null); setMobileOpen(false); setCreateOpen(true) }
+  function refreshWorkspace() { reload(); setChatRevision((value) => value + 1) }
   async function createProject(input: ProjectCreate) {
     const project = await api.createProject(input)
-    reload()
+    refreshWorkspace()
     setProjectNotice('Project created')
     navigate(`/app/p/${project.id}`)
     window.setTimeout(() => setProjectNotice(''), 3500)
@@ -100,21 +103,21 @@ export function AppLayout() {
     </header>
     <div className={`sidebar-scrim ${mobileOpen ? 'open' : ''}`} onClick={() => setMobileOpen(false)} aria-hidden={!mobileOpen} />
     <aside className="sidebar br-sidebar" aria-label="Workspace navigation">
-      <div className="br-sidebar-controls"><button type="button" className="br-collapse-control" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleSidebar}>{collapsed ? <ChevronRight size={19} /> : <ChevronLeft size={19} />}</button><button type="button" className="br-drawer-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
+      <div className="br-sidebar-controls"><button type="button" className="br-collapse-control" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleSidebar}>{collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}</button><button type="button" className="br-drawer-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
       <div className="br-new-anchor" ref={newRef}><button type="button" className="br-new-project" aria-label="New" aria-expanded={menu === 'new'} title="New" onClick={() => setMenu(menu === 'new' ? null : 'new')}><Plus size={19} /><span>New</span></button>
         {menu === 'new' && <div className="br-dropdown br-new-menu"><button type="button" onClick={openProjectCreate}><Folder size={19} /><span><b>New Project</b><small>Create a project and organise work.</small></span></button><Link to="/app/new" onClick={() => setMenu(null)}><MessageCircle size={19} /><span><b>New Chat</b><small>Analyse a new client request.</small></span></Link></div>}
       </div>
       <section className="br-sidebar-section"><button type="button" className="br-sidebar-heading" aria-expanded={projectsOpen} title="Projects" onClick={() => setProjectsOpen(!projectsOpen)}><span>Projects</span><ChevronDown size={17} className={projectsOpen ? 'open' : ''} /></button>
-        {projectsOpen && <div className="br-project-list">{sortedProjects.slice(0, 8).map((item) => <NavLink key={item.id} to={`/app/p/${item.id}`} title={item.name} className="br-project-row"><Folder size={19} /><span><strong>{item.name}</strong><small>{(allChats[item.id] ?? []).length} {(allChats[item.id] ?? []).length === 1 ? 'chat' : 'chats'} · {relativeTime(item.updated_at)}</small></span></NavLink>)}{!loading && sortedProjects.length === 0 && <p className="br-empty-side">No projects yet.</p>}</div>}
+        {projectsOpen && <div className="br-project-list">{sortedProjects.slice(0, 3).map((item) => <NavLink key={item.id} to={`/app/p/${item.id}`} title={item.name} className="br-project-row"><Folder size={19} /><span><strong>{item.name}</strong><small>{(allChats[item.id] ?? []).length} {(allChats[item.id] ?? []).length === 1 ? 'chat' : 'chats'} · {relativeTime(projectActivityAt(item, chats))}</small></span></NavLink>)}{!loading && sortedProjects.length === 0 && <p className="br-empty-side">No projects yet.</p>}<Link to="/app/projects" className="br-sidebar-view-all">View all projects <ArrowRight size={14} /></Link></div>}
       </section>
       <section className="br-sidebar-section br-recent-section"><button type="button" className="br-sidebar-heading" aria-expanded={chatsOpen} title="Recent chats" onClick={() => setChatsOpen(!chatsOpen)}><span>Recent Chats</span><ChevronDown size={17} className={chatsOpen ? 'open' : ''} /></button>
-        {chatsOpen && <div className="br-recent-list">{chats.slice(0, 8).map((item) => <Link key={item.id} to={`/app/p/${item.project_id}/c/${item.id}`} title={item.title} className="br-recent-row"><MessageCircle size={18} /><span>{item.title}</span></Link>)}{!loading && chats.length === 0 && <p className="br-empty-side">No chats yet.</p>}</div>}
+        {chatsOpen && <div className="br-recent-list">{chats.slice(0, visibleChats).map((item, index) => <Link key={item.id} to={`/app/p/${item.project_id}/c/${item.id}`} title={item.title} className={`br-recent-row ${index >= visibleChats - 10 && visibleChats > 10 ? 'br-revealed' : ''}`}><MessageCircle size={18} /><span>{item.title}</span></Link>)}{!loading && chats.length === 0 && <p className="br-empty-side">No chats yet.</p>}{visibleChats < chats.length && <button type="button" className="br-sidebar-view-all" onClick={() => setVisibleChats((count) => count + 10)}>Load more</button>}<Link to="/app/chats" className="br-sidebar-view-all">View all chats <ArrowRight size={14} /></Link></div>}
       </section>
     </aside>
     <main className="main-content br-main">
       {migrationError && <div role="status" className="migration-banner">{migrationError}<button type="button" aria-label="Dismiss migration notice" onClick={dismissMigrationError}><X size={14} /></button></div>}
       {chatError && <div role="alert" className="message-banner error-banner br-shell-error">{chatError}<button type="button" aria-label="Dismiss error" onClick={() => setChatError('')}><X size={14} /></button></div>}
-      <Outlet context={{ projects: sortedProjects, chats, loading, error: projectsError || chatError, openProjectCreate } satisfies WorkspaceContext} />
+      <Outlet context={{ projects: sortedProjects, chats, loading, error: projectsError || chatError, openProjectCreate, refreshWorkspace } satisfies WorkspaceContext} />
     </main>
     {createOpen && <CreateProjectModal onCreate={createProject} onClose={() => setCreateOpen(false)} />}
     {projectNotice && <div className="create-project-toast" role="status">{projectNotice}</div>}

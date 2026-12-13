@@ -73,6 +73,25 @@ export const mockApi: BriefReadyApi = {
     save(store)
     return project
   },
+  async renameProject(projectId, name) {
+    const store = load()
+    const project = requireItem(store.projects.find((item) => item.id === projectId), 'Project')
+    if (!name.trim()) throw new Error('Project name is required')
+    project.name = name.trim(); project.updated_at = now(); save(store)
+    return project
+  },
+  async deleteProject(projectId) {
+    const store = load()
+    requireItem(store.projects.find((item) => item.id === projectId), 'Project')
+    const chatIds = new Set(store.chats.filter((item) => item.project_id === projectId).map((item) => item.id))
+    const runIds = new Set(store.runs.filter((item) => chatIds.has(item.chat_id)).map((item) => item.id))
+    store.projects = store.projects.filter((item) => item.id !== projectId)
+    store.chats = store.chats.filter((item) => item.project_id !== projectId)
+    store.runs = store.runs.filter((item) => !chatIds.has(item.chat_id))
+    store.versions = store.versions.filter((item) => !runIds.has(item.analysis_run_id))
+    if (store.contexts) delete store.contexts[projectId]
+    save(store)
+  },
   async getProjectContext(projectId) {
     const store = load()
     requireItem(store.projects.find((item) => item.id === projectId), 'Project')
@@ -121,6 +140,22 @@ export const mockApi: BriefReadyApi = {
     store.chats.push(chat)
     save(store)
     return chat
+  },
+  async renameChat(projectId, chatId, title) {
+    const store = load()
+    const chat = requireItem(store.chats.find((item) => item.project_id === projectId && item.id === chatId), 'Chat')
+    if (!title.trim()) throw new Error('Chat title is required')
+    chat.title = title.trim(); chat.updated_at = now(); save(store)
+    return chat
+  },
+  async deleteChat(projectId, chatId) {
+    const store = load()
+    requireItem(store.chats.find((item) => item.project_id === projectId && item.id === chatId), 'Chat')
+    const runIds = new Set(store.runs.filter((item) => item.chat_id === chatId).map((item) => item.id))
+    store.chats = store.chats.filter((item) => item.id !== chatId)
+    store.runs = store.runs.filter((item) => item.chat_id !== chatId)
+    store.versions = store.versions.filter((item) => !runIds.has(item.analysis_run_id))
+    save(store)
   },
   async listAnalyses(projectId, chatId) {
     const store = load()

@@ -11,6 +11,7 @@ import { SettingsPage } from './routes/auth/SettingsPage'
 import { AppLayout } from './layout/AppLayout'
 import { AboutPage } from './routes/AboutPage'
 import { NewChatPage } from './routes/NewChatPage'
+import { LibraryPage } from './routes/LibraryPage'
 import { AnalysisLoadingProvider } from './components/AnalysisLoading'
 import { useGuestMigration } from './lib/auth'
 import { remapPathnameWithMigration } from './lib/guestStore'
@@ -48,8 +49,8 @@ function App() {
             <Route path="about" element={<AboutPage />} />
             <Route path="app" element={<Navigate to="/" replace />} />
             <Route path="app/new" element={<NewChatPage />} />
-            <Route path="app/projects" element={<Dashboard listing="projects" />} />
-            <Route path="app/chats" element={<Dashboard listing="chats" />} />
+            <Route path="app/projects" element={<LibraryPage key="projects" kind="projects" />} />
+            <Route path="app/chats" element={<LibraryPage key="chats" kind="chats" />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="app/settings" element={<SettingsPage />} />
             <Route path="app/p/:projectId" element={<ProjectOverview />} />

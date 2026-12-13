@@ -6,6 +6,7 @@ export interface WorkspaceContext {
   loading: boolean
   error: string
   openProjectCreate: () => void
+  refreshWorkspace: () => void
 }
 
 export function relativeTime(value: string) {
@@ -17,4 +18,8 @@ export function relativeTime(value: string) {
   if (hours < 24) return `${hours} hr ago`
   const days = Math.floor(hours / 24)
   return `${days} ${days === 1 ? 'day' : 'days'} ago`
+}
+
+export function projectActivityAt(project: Project, chats: Chat[]) {
+  return chats.reduce((latest, chat) => chat.project_id === project.id && Date.parse(chat.updated_at) > Date.parse(latest) ? chat.updated_at : latest, project.updated_at)
 }
