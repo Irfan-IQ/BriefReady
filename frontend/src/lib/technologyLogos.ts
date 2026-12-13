@@ -121,6 +121,14 @@ const ALIASES: Record<string, string> = {
   vuedotjs: 'vue',
   vue3: 'vue',
   vue2: 'vue',
+  nuxt3: 'nuxt',
+  postgresql16: 'postgresql',
+  postgresql15: 'postgresql',
+  postgres16: 'postgresql',
+  postgres15: 'postgresql',
+  python3: 'python',
+  html: 'html5',
+  css: 'css3',
   angularjs: 'angular',
   nuxtjs: 'nuxt',
   nuxt3: 'nuxt',
@@ -166,7 +174,6 @@ export function normalizeName(raw: string): string {
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[^a-z0-9]+/g, '')
-    .replace(/\d+$/, (m) => (m.length <= 2 ? '' : m))
 }
 
 export function resolveLogo(name: string): LogoAsset | null {

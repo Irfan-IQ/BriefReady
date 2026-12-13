@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import { Sparkles, Trophy } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Check, Sparkles, Trophy } from 'lucide-react'
 import { useApi } from '../lib/hooks'
 import { technologyPresets, type TechnologyPreset } from '../lib/technologyPresets'
-import type { TechnologyStackCandidate } from '../types/api'
+import { TechnologyLogo } from './TechnologyLogo'
+import type { TechnologyComponent, TechnologyRole, TechnologyStackCandidate } from '../types/api'
 import type { TechnologyRecommendationResult } from '../types/engines'
 
 interface Props {
@@ -26,6 +27,42 @@ const criterionLabels: Record<string, string> = {
   cost_efficiency: 'Cost',
   maintainability: 'Maintainability',
   team_familiarity: 'Team familiarity',
+}
+
+const roleLabels: Record<string, string> = {
+  frontend: 'Frontend',
+  backend: 'Backend',
+  database: 'Database',
+  auth: 'Authentication',
+  deployment: 'Deployment',
+  realtime: 'Realtime',
+  storage: 'Storage',
+  ai: 'AI service',
+}
+
+const ROLE_ORDER: TechnologyRole[] = [
+  'frontend',
+  'backend',
+  'database',
+  'auth',
+  'storage',
+  'realtime',
+  'ai',
+  'deployment',
+]
+
+function orderComponents(components: TechnologyComponent[]): TechnologyComponent[] {
+  const rank = new Map<string, number>()
+  ROLE_ORDER.forEach((role, index) => rank.set(role, index))
+  return [...components].sort((a, b) => {
+    const ra = rank.get(a.role) ?? 99
+    const rb = rank.get(b.role) ?? 99
+    return ra - rb
+  })
+}
+
+function roleLabel(role: string): string {
+  return roleLabels[role] ?? role.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 export function StackPanel({ projectId, chatId, runId, candidates }: Props) {
@@ -55,7 +92,10 @@ export function StackPanel({ projectId, chatId, runId, candidates }: Props) {
     finally { if (sequence.current === current) setLoading(false) }
   }
 
-  const shown = result?.ranked_candidates ?? [...candidates].sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+  const shown = useMemo(
+    () => result?.ranked_candidates ?? [...candidates].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)),
+    [result, candidates],
+  )
 
   if (candidates.length === 0) {
     return (
@@ -94,40 +134,64 @@ export function StackPanel({ projectId, chatId, runId, candidates }: Props) {
 
       <ul className="stack-list">{shown.map((candidate, index) => {
         const top = index === 0
+        const components = orderComponents(candidate.components)
         return (
           <li key={candidate.id} className={`stack-card-v2 ${top ? 'top' : ''}`} style={{ order: index }}>
             <header className="stack-card-head">
               <div className="stack-card-title">
-                {top && <span className="stack-top-badge"><Trophy size={13} /> Best match</span>}
+                <div className="stack-card-title-row">
+                  {top && <span className="stack-top-badge"><Trophy size={13} /> Best match</span>}
+                  <span className={`source-badge source-${candidate.source}`}>{candidate.source === 'rule' ? 'Rule-based' : 'AI'}</span>
+                </div>
                 <h5>{candidate.name}</h5>
-                <span className={`source-badge source-${candidate.source}`}>{candidate.source === 'rule' ? 'Rule-based' : 'AI'}</span>
               </div>
-              <div className="stack-score-pill">
+              <div className="stack-score-pill" aria-label={candidate.score === null ? 'Unscored' : `Score ${Math.round(candidate.score)} out of 100`}>
                 <strong>{candidate.score === null ? '—' : Math.round(candidate.score)}</strong>
                 <small>/ 100</small>
               </div>
             </header>
-            <p className="stack-rationale">{candidate.rationale}</p>
 
-            {candidate.components.length > 0 && (
-              <div className="stack-components-v2">
-                {candidate.components.map((component, componentIndex) => (
-                  <div key={`${component.role}-${componentIndex}`}>
-                    <span>{component.role}</span>
-                    <strong>{component.name}</strong>
-                  </div>
-                ))}
+            {candidate.rationale && <p className="stack-rationale">{candidate.rationale}</p>}
+
+            {components.length > 0 && (
+              <div className="stack-components-section">
+                <h6 className="stack-section-heading">Technology components</h6>
+                <ul className="tech-tile-grid">
+                  {components.map((component, componentIndex) => (
+                    <li
+                      key={`${component.role}-${componentIndex}`}
+                      className="tech-tile"
+                      title={component.description || undefined}
+                    >
+                      <TechnologyLogo name={component.name} size={40} />
+                      <span className="tech-tile-name">{component.name}</span>
+                      <span className="tech-tile-role">{roleLabel(component.role)}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 
             <div className="stack-details-v2">
-              <div>
+              <div className="stack-advantages">
                 <strong>Advantages</strong>
-                {candidate.advantages.length ? <ul>{candidate.advantages.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p className="muted-note">None listed.</p>}
+                {candidate.advantages.length ? (
+                  <ul>
+                    {candidate.advantages.map((item, i) => (
+                      <li key={i}><Check size={12} aria-hidden /><span>{item}</span></li>
+                    ))}
+                  </ul>
+                ) : <p className="muted-note">None listed.</p>}
               </div>
-              <div>
+              <div className="stack-tradeoffs">
                 <strong>Tradeoffs</strong>
-                {candidate.tradeoffs.length ? <ul>{candidate.tradeoffs.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p className="muted-note">None listed.</p>}
+                {candidate.tradeoffs.length ? (
+                  <ul>
+                    {candidate.tradeoffs.map((item, i) => (
+                      <li key={i}><AlertTriangle size={12} aria-hidden /><span>{item}</span></li>
+                    ))}
+                  </ul>
+                ) : <p className="muted-note">None listed.</p>}
               </div>
             </div>
 
@@ -144,7 +208,10 @@ export function StackPanel({ projectId, chatId, runId, candidates }: Props) {
             )}
 
             {candidate.compatibility_warnings.length > 0 && (
-              <div className="stack-warning"><strong>Check compatibility</strong><ul>{candidate.compatibility_warnings.map((item, index) => <li key={index}>{item}</li>)}</ul></div>
+              <div className="stack-warning">
+                <strong><AlertTriangle size={13} aria-hidden /> Check compatibility</strong>
+                <ul>{candidate.compatibility_warnings.map((item, i) => <li key={i}>{item}</li>)}</ul>
+              </div>
             )}
           </li>
         )
