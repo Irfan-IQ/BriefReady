@@ -102,7 +102,7 @@ def set_session_cookie(response: Response, session_id: str, settings: Settings |
         value=session_id,
         max_age=cfg.session_lifetime_days * 86400,
         httponly=True,
-        samesite="none",
+        samesite="none" if cfg.session_cookie_secure else "lax",
         secure=cfg.session_cookie_secure,
         path="/",
     )
@@ -113,7 +113,7 @@ def clear_session_cookie(response: Response, settings: Settings | None = None) -
     response.delete_cookie(
         key=cfg.session_cookie_name,
         httponly=True,
-        samesite="none",
+        samesite="none" if cfg.session_cookie_secure else "lax",
         secure=cfg.session_cookie_secure,
         path="/",
     )

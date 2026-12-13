@@ -124,6 +124,8 @@ def test_login_round_trip_after_signup(auth_env) -> None:
     assert client.get("/auth/me").status_code == 401
 
     res = client.post("/auth/login", json={"email": "login@example.com", "password": "password123"})
+    assert "samesite=lax" in res.headers["set-cookie"].lower()
+    assert "secure" not in res.headers["set-cookie"].lower()
     assert res.status_code == 200
     assert client.get("/auth/me").status_code == 200
 
