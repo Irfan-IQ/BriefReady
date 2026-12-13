@@ -30,7 +30,7 @@ def _authenticate(client: TestClient, engine: Engine, email: str = "tester@examp
     return user_id
 
 
-def test_complete_mock_project_analysis_and_brief_history() -> None:
+def test_complete_mock_project_analysis_and_brief_history(brief_response) -> None:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
 
@@ -59,11 +59,14 @@ def test_complete_mock_project_analysis_and_brief_history() -> None:
             assert client.get(f"{prefix}/messages").json() == []
 
             original = "Build a modern website quickly."
+            output = brief_response(original)
+            app.dependency_overrides[get_analysis_provider] = lambda: MockGeminiProvider(output)
             run_response = client.post(f"{prefix}/analyses", json={"text": original, "project_type": "software"})
             assert run_response.status_code == 201, run_response.text
             run = run_response.json()
             assert run["response"]["input"]["text"] == original
             assert run["response"]["requirements"]
+            assert run["response"]["brief_markdown"] == output.brief_markdown
             run_id = run["id"]
 
             assert client.get(f"{prefix}/messages").json()[0]["content"] == original
@@ -137,7 +140,7 @@ def test_project_creation_metadata_and_context_are_persisted_together() -> None:
         engine.dispose()
 
 
-def test_project_metadata_inference_and_manual_clear() -> None:
+def test_project_metadata_inference_and_manual_clear(brief_response) -> None:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
 
@@ -146,7 +149,7 @@ def test_project_metadata_inference_and_manual_clear() -> None:
             yield session
 
     app.dependency_overrides[get_db] = test_db
-    app.dependency_overrides[get_analysis_provider] = lambda: MockGeminiProvider()
+    app.dependency_overrides[get_analysis_provider] = lambda: MockGeminiProvider(brief_response("March 15, 2027", statement="Deliver by March 15, 2027.", category="deadline"))
     try:
         with TestClient(app) as client:
             _authenticate(client, engine)
@@ -165,6 +168,7 @@ def test_project_metadata_inference_and_manual_clear() -> None:
             assert updated["metadata_state"]["deadline"]["source"] == "inferred"
             cleared = client.patch(f"/api/v1/projects/{project_id}", json={"deadline": None}).json()
             assert cleared["metadata_state"]["deadline"]["locked"] is True
+            app.dependency_overrides[get_analysis_provider] = lambda: MockGeminiProvider(brief_response("April 15, 2027", statement="Deliver by April 15, 2027.", category="deadline"))
             later = client.post("/api/v1/analyses/quick", json={
                 "project_id": project_id, "request_token": "metadata-two",
                 "input": {"text": "Complete the web application by April 15, 2027."},
@@ -206,7 +210,7 @@ def test_validation_and_missing_project_use_consistent_errors() -> None:
         engine.dispose()
 
 
-def test_project_context_and_knowledge_endpoints() -> None:
+def test_project_context_and_knowledge_endpoints(brief_response) -> None:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
 
@@ -235,6 +239,15 @@ def test_project_context_and_knowledge_endpoints() -> None:
                 f"/api/v1/projects/{project_id}/chats", json={"title": "Round 1"},
             ).json()["id"]
             prefix = f"/api/v1/projects/{project_id}/chats/{chat_id}/analyses"
+            class RecordingProvider(MockGeminiProvider):
+                contexts = []
+
+                async def extract(self, markdown, project_context=""):
+                    self.contexts.append(project_context)
+                    return await super().extract(markdown, project_context)
+
+            provider = RecordingProvider(brief_response("5 pages", statement="Build 5 pages."))
+            app.dependency_overrides[get_analysis_provider] = lambda: provider
             first = client.post(prefix, json={"text": "Build 5 pages within 2 weeks for $5,000 by March 15, 2027.", "project_type": "software"})
             assert first.status_code == 201
 
@@ -242,6 +255,7 @@ def test_project_context_and_knowledge_endpoints() -> None:
             second_chat_id = client.post(
                 f"/api/v1/projects/{project_id}/chats", json={"title": "Round 2"},
             ).json()["id"]
+            provider.extraction = brief_response("contact page", statement="Include a contact page.")
             follow_up = client.post(
                 f"/api/v1/projects/{project_id}/chats/{second_chat_id}/analyses",
                 json={"text": "Also include a contact page.", "project_type": "software"},
@@ -249,10 +263,10 @@ def test_project_context_and_knowledge_endpoints() -> None:
             assert follow_up.status_code == 201
             response = follow_up.json()["response"]
             carried = [req for req in response["requirements"] if req["id"].startswith("carry-")]
-            assert carried, "earlier confirmed requirements should carry over"
-            assert all(req["status"] == "missing" for req in carried)
-            assert all(req["statement"].startswith("Previously confirmed:") for req in carried)
-            assert any("Carried" in warning for warning in response["warnings"])
+            assert carried == [], "code must not append or reclassify the model's requirements"
+            assert "Build 5 pages." in provider.contexts[-1]
+            assert response["brief_markdown"] == provider.extraction.brief_markdown
+            assert not any("Carried" in warning for warning in response["warnings"])
 
             knowledge = client.get(f"/api/v1/projects/{project_id}/knowledge").json()
             assert knowledge["confirmed_requirements"]

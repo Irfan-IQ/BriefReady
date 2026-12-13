@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.schemas import RequirementCategory
+from app.schemas import ClarificationQuestion, RequirementCategory, RequirementStatus
 
 
 class Finding(BaseModel):
@@ -23,6 +23,24 @@ class Finding(BaseModel):
 class GeminiExtraction(BaseModel):
     title: str = Field(default="", description="Short title summarizing the client's request")
     findings: list[Finding] = Field(default_factory=list)
+
+
+class BriefRequirement(BaseModel):
+    """An LLM-authored requirement; code does not infer its status or wording."""
+
+    id: str = Field(min_length=1)
+    category: RequirementCategory
+    statement: str = Field(min_length=1)
+    status: RequirementStatus
+    confidence: float = Field(default=0.8, ge=0, le=1)
+    evidence_quotes: list[str] = Field(default_factory=list)
+
+
+class GeminiBrief(BaseModel):
+    title: str = ""
+    brief_markdown: str = Field(min_length=1, description="The final client-specific Markdown brief displayed verbatim to the user")
+    requirements: list[BriefRequirement]
+    questions: list[ClarificationQuestion]
 
 
 class Reconciliation(BaseModel):

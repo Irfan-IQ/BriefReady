@@ -10,7 +10,7 @@ from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.analysis.context import build_knowledge, merge_with_knowledge
+from app.analysis.context import build_knowledge, knowledge_context
 from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
 from app.analysis.project_metadata import apply_candidates, resolve_input_type
@@ -22,7 +22,7 @@ from app.integrations.gmail.oauth import session_hash
 from app.integrations.gmail.schemas import ImportRequest, ImportResponse, ReplyPreview, ReplyPreviewRequest, DraftCreateRequest, DraftResponse
 from app.models import AnalysisRun, BriefVersion, GmailConnection, GmailDraft, GmailImport, Message, utc_now
 from app.platform_schemas import AnalysisRunRead
-from app.routes.platform import require_chat, require_project, _collect_project_responses, _latest_brief_markdown
+from app.routes.platform import require_chat, require_project, _collect_project_responses, _latest_brief_markdown, _project_analysis_context
 from app.schemas import AnalysisResponse, ClientInput, RequirementStatus
 
 
@@ -66,12 +66,12 @@ async def import_source(request: Request, db: Session, settings: Settings, provi
     if project_type == "unknown" and re.search(r"\b(?:website|web app|mobile app|software|web platform|dashboard)\b", original_text, re.I):
         project_type = "software"
     client_input = resolve_input_type(ClientInput(text=original_text, source_id=source_key, project_type=project_type))
-    response = await analyze(client_input, provider)
-    metadata_response = response
+    context = _project_analysis_context(project)
     previous = _collect_project_responses(db, project.id)
     if previous:
-        knowledge = build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id))
-        response = merge_with_knowledge(response, knowledge)
+        context += "\nPrior project knowledge:\n" + knowledge_context(build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id)))
+    response = await analyze(client_input, provider, context)
+    metadata_response = response
     if imported:
         source_message = db.get(Message, imported.source_message_id)
     else:

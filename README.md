@@ -98,7 +98,7 @@ Client request
 Text normalization and project context
       |
       v
-Hybrid analysis: Gemini + NLP + Regex
+LLM-authored brief, requirements, and questions
       |
       v
 Confirmed / Vague / Missing requirements
@@ -125,9 +125,9 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 ### Main analysis pipeline
 
 1. Normalize the client request and any shared project context.
-2. Extract candidate requirements using a combination of Gemini, NLP, and regex-based signals.
-3. Preserve source evidence and classify each requirement by certainty.
-4. Generate an editable Markdown brief.
+2. Ask Gemini to write the final Markdown brief, classify requirements, and propose clarification questions in one structured response.
+3. Check provider availability, response format, source quote integrity, and references. No NLP or lexical rules override the model's wording or classifications.
+4. Display the LLM's Markdown unchanged as the editable brief. Failed model calls return an error rather than a generated fallback. Explicit mock mode displays a labeled preview.
 5. Rank clarifications, generate an actionable draft, and recommend technology stacks when requested.
 
 ## Technology stack
@@ -137,7 +137,7 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 | Frontend | React 19, TypeScript, Vite, React Router, Tailwind CSS, Lucide React |
 | Backend | Python, FastAPI, Pydantic, Uvicorn |
 | AI | Google Gemini via `google-genai` |
-| Analysis | Hybrid LLM, NLP, and regex extraction; TOPSIS; MCDA; DAG/Kahn task ordering |
+| Analysis | LLM-authored briefs and classifications; TOPSIS; MCDA; DAG/Kahn task ordering |
 | Data | PostgreSQL, SQLAlchemy, Alembic |
 | Authentication | Cookie-based sessions, password hashing, optional Gmail OAuth integration |
 | Deployment | Vercel frontend, Render backend |

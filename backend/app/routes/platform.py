@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session
 
-from app.analysis.context import build_knowledge, merge_with_knowledge
+from app.analysis.context import build_knowledge, knowledge_context
 from app.analysis.project_metadata import apply_candidates, resolve_input_type
 from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
@@ -391,14 +391,14 @@ async def quick_analysis(
         chat = require_chat(db, project.id if project else "standalone", payload.chat_id, current_user.id)
 
     analysis_input = resolve_input_type(payload.input)
-    response = await analyze(analysis_input, provider, _project_analysis_context(project))
-    metadata_response = response
+    context = _project_analysis_context(project)
     previous = _collect_project_responses(db, project.id) if project else []
     if project and (previous or project.shared_context):
-        knowledge = build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id))
-        response = merge_with_knowledge(response, knowledge)
+        context += "\nPrior project knowledge:\n" + knowledge_context(build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id)))
     elif not project and payload.chat_id:
-        response = merge_with_knowledge(response, _chat_knowledge(db, chat.id))
+        context += "\nPrior chat knowledge:\n" + knowledge_context(_chat_knowledge(db, chat.id))
+    response = await analyze(analysis_input, provider, context)
+    metadata_response = response
 
     message = Message(chat_id=chat.id, role="client", content=payload.input.text)
     db.add(message)
@@ -478,14 +478,14 @@ async def create_analysis(
     if not payload.text.strip():
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
     analysis_input = resolve_input_type(payload)
-    response = await analyze(analysis_input, provider, _project_analysis_context(project))
-    metadata_response = response
+    context = _project_analysis_context(project)
     previous = _collect_project_responses(db, project_id) if project else []
     if project and (previous or project.shared_context):
-        knowledge = build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project_id))
-        response = merge_with_knowledge(response, knowledge)
+        context += "\nPrior project knowledge:\n" + knowledge_context(build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project_id)))
     elif not project:
-        response = merge_with_knowledge(response, _chat_knowledge(db, chat_id))
+        context += "\nPrior chat knowledge:\n" + knowledge_context(_chat_knowledge(db, chat_id))
+    response = await analyze(analysis_input, provider, context)
+    metadata_response = response
     message = Message(chat_id=chat_id, role="client", content=payload.text)
     db.add(message)
     db.flush()

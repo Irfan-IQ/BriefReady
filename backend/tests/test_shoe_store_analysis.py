@@ -6,11 +6,11 @@ import spacy
 
 from app.analysis.comparison import compare_findings
 from app.analysis.gemini_provider import MockGeminiProvider
-from app.analysis.models import Finding, GeminiExtraction, NormalizedInput
+from app.analysis.models import BriefRequirement, Finding, GeminiBrief, NormalizedInput
 from app.analysis.pipeline import analyze
 from app.analysis.spacy_extractor import extract_spacy
 from app.analysis.support import assess_support
-from app.schemas import ClientInput, RequirementCategory, RequirementStatus
+from app.schemas import ClarificationQuestion, ClientInput, RequirementCategory, RequirementStatus
 
 
 SHOE_STORE_REQUEST = """Hi,
@@ -51,18 +51,40 @@ def extracted_capabilities() -> list[Finding]:
     ]
 
 
-def test_shoe_store_confirms_capabilities_and_only_asks_for_open_decisions(monkeypatch):
-    import app.analysis.pipeline as pipeline
-
-    # Exercise reduced mode explicitly, regardless of installed language models.
-    nlp = spacy.blank("en")
-    nlp.add_pipe("sentencizer")
-    monkeypatch.setattr(pipeline, "extract_spacy", lambda text: extract_spacy(text, nlp))
+def test_shoe_store_displays_llm_brief_and_classifications_verbatim():
     capabilities = extracted_capabilities()
+    authored_brief = """# Shoe Store Website
+
+Create an online storefront for the shoe store, with product and stock management.
+
+## Customer experience
+- Browse shoe collections and view prices.
+- Place orders online.
+
+## Store management
+- Add new products.
+- Update available stock.
+
+## Open decisions
+- How should payment and order fulfillment work?
+- What is the project budget?
+"""
+    output = GeminiBrief(
+        title="Shoe Store Website", brief_markdown=authored_brief,
+        requirements=[BriefRequirement(
+            id=f"r{index}", category=item.category, statement=item.statement,
+            status="confirmed", evidence_quotes=[item.evidence_quote],
+        ) for index, item in enumerate(capabilities, 1)] + [
+            BriefRequirement(id="r7", category="feature", statement="The ordering and payment flow is not specified.", status="missing"),
+            BriefRequirement(id="r8", category="constraint", statement="The budget has not been specified.", status="missing"),
+        ],
+        questions=[ClarificationQuestion(id="q1", question="What is the budget?", priority=1, requirement_ids=["r8"])],
+    )
     response = asyncio.run(analyze(
         ClientInput(text=SHOE_STORE_REQUEST, project_type="software"),
-        MockGeminiProvider(GeminiExtraction(findings=capabilities)),
+        MockGeminiProvider(output),
     ))
+    assert response.brief_markdown == authored_brief
     confirmed = [item for item in response.requirements if item.status == RequirementStatus.CONFIRMED]
     assert {item.statement for item in confirmed} == {item.statement for item in capabilities}
     assert not any(item.status == RequirementStatus.UNCLEAR for item in response.requirements)

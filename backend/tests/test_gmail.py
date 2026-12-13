@@ -18,6 +18,7 @@ from sqlalchemy.pool import StaticPool
 from app.config import Settings, get_settings
 from app.db import Base, get_db
 from app.dependencies import get_analysis_provider
+from app.analysis.gemini_provider import MockGeminiProvider
 from app.integrations.gmail import client as gmail_client
 from app.integrations.gmail import oauth
 from app.integrations.gmail.normalizer import analysis_text, html_to_text, normalize_message, normalize_thread
@@ -168,8 +169,9 @@ def test_oauth_state_encryption_disconnect_and_session_isolation(gmail_env):
     assert any(str(call.url).endswith("/revoke") for call in calls)
 
 
-def test_search_detail_thread_import_reply_and_drafts(gmail_env):
+def test_search_detail_thread_import_reply_and_drafts(gmail_env, brief_response):
     api, engine, _, calls = gmail_env
+    app.dependency_overrides[get_analysis_provider] = lambda: MockGeminiProvider(brief_response("Please build a website with 4 pages and a $2,000 budget."))
     connect(api)
     listing = api.get("/api/v1/gmail/messages", params={"q": "from:ada@example.com", "page_size": 1}).json()
     assert listing["next_page_token"] == "next-1"
@@ -372,20 +374,19 @@ def test_inbox_pagination_validation_and_no_body_fetch(gmail_env):
     assert api.get("/api/v1/gmail/messages/bad.id").status_code == 422
 
 
-def test_import_degrades_when_gemini_provider_fails(gmail_env):
+def test_import_returns_service_error_when_gemini_provider_fails(gmail_env):
     api, _, _, _ = gmail_env
     connect(api)
     project = api.post("/api/v1/projects", json={"name": "Website"}).json()
     chat = api.post(f"/api/v1/projects/{project['id']}/chats", json={"title": "Email"}).json()
 
     class FailingProvider:
-        async def extract(self, _: str):
+        async def extract(self, _: str, project_context: str = ""):
             raise RuntimeError("simulated provider outage")
 
     app.dependency_overrides[get_analysis_provider] = lambda: FailingProvider()
     result = api.post("/api/v1/gmail/imports", json={"project_id": project["id"], "chat_id": chat["id"],
                                                     "source_type": "message", "source_id": "m1"})
-    assert result.status_code == 201, result.text
-    response = result.json()["analysis"]["response"]
-    assert response["analysis_status"] == "degraded"
-    assert any("extractors failed" in warning for warning in response["warnings"])
+    assert result.status_code == 503, result.text
+    assert result.json()["error"]["code"] == "gemini_unavailable"
+    assert api.get(f"/api/v1/projects/{project['id']}/chats/{chat['id']}/analyses").json() == []
