@@ -6,7 +6,7 @@ BriefReady is an AI-assisted requirements workspace for developers and project t
 
 <p align="center">
   <a href="https://brief-ready-dev.vercel.app/">
-    <img src="screenshots/ss5.jpeg" alt="BriefReady project workspace" width="900">
+    <img src="screenshots/hero.jpeg" alt="BriefReady hero workspace" width="900">
   </a>
 </p>
 
@@ -143,10 +143,6 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 | Data | PostgreSQL, SQLAlchemy, Alembic |
 | Authentication | Cookie-based sessions, password hashing, optional Gmail OAuth integration |
 | Deployment | Vercel frontend, Render backend |
-
-## Screenshots
-
-The README uses four focused product screenshots from [`screenshots/`](screenshots/): the main workspace, the overall brief, ranked clarification questions, and the actionable draft.
 
 ## Local development
 
