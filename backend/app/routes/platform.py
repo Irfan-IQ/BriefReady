@@ -6,6 +6,7 @@ from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session
 
 from app.analysis.context import build_knowledge, merge_with_knowledge
+from app.analysis.project_metadata import apply_candidates, resolve_input_type
 from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
 from app.db import get_db
@@ -137,10 +138,21 @@ def update_project(
     db: Session = Depends(get_db),
 ) -> Project:
     project = require_project(db, project_id, current_user.id)
+    state = dict(project.metadata_state or {})
     for key, value in payload.model_dump(exclude_unset=True).items():
+        if key == "rejected_metadata":
+            for field in value or []:
+                entry = dict(state.get(field) or {})
+                entry.pop("suggestion", None)
+                entry["locked"] = True
+                state[field] = entry
+            continue
         if value is None and key not in {"client_name", "deadline"}:
             raise HTTPException(status_code=422, detail=f"{key} cannot be null")
         setattr(project, key, value)
+        if key in {"client_name", "project_type", "deadline"}:
+            state[key] = {"source": "manual", "locked": True}
+    project.metadata_state = state
     project.updated_at = utc_now()
     db.commit()
     db.refresh(project)
@@ -356,7 +368,9 @@ async def quick_analysis(
     else:
         chat = require_chat(db, project.id, payload.chat_id, current_user.id)
 
-    response = await analyze(payload.input, provider)
+    analysis_input = resolve_input_type(payload.input)
+    response = await analyze(analysis_input, provider)
+    metadata_response = response
     previous = _collect_project_responses(db, project.id)
     if previous:
         knowledge = build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id))
@@ -369,12 +383,13 @@ async def quick_analysis(
         id=response.analysis_id,
         chat_id=chat.id,
         source_message_id=message.id,
-        input_json=payload.input.model_dump(mode="json"),
+        input_json=analysis_input.model_dump(mode="json"),
         response_json=response.model_dump(mode="json"),
     )
     db.add(run)
     db.flush()
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
+    apply_candidates(project, metadata_response, run.id)
     chat.updated_at = utc_now()
 
     # Use the title generated during extraction for newly created items.
@@ -439,7 +454,9 @@ async def create_analysis(
     project = require_project(db, project_id, current_user.id)
     if not payload.text.strip():
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
-    response = await analyze(payload, provider)
+    analysis_input = resolve_input_type(payload)
+    response = await analyze(analysis_input, provider)
+    metadata_response = response
     previous = _collect_project_responses(db, project_id)
     if previous:
         knowledge = build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project_id))
@@ -449,11 +466,12 @@ async def create_analysis(
     db.flush()
     run = AnalysisRun(
         id=response.analysis_id, chat_id=chat_id, source_message_id=message.id,
-        input_json=payload.model_dump(mode="json"), response_json=response.model_dump(mode="json"),
+        input_json=analysis_input.model_dump(mode="json"), response_json=response.model_dump(mode="json"),
     )
     db.add(run)
     db.flush()
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
+    apply_candidates(project, metadata_response, run.id)
     if chat.title == "New chat" and not db.scalar(select(AnalysisRun.id).where(AnalysisRun.chat_id == chat_id, AnalysisRun.id != run.id)):
         chat.title = response.chat_title[:120]
     chat.updated_at = utc_now()

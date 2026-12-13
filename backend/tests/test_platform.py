@@ -137,6 +137,45 @@ def test_project_creation_metadata_and_context_are_persisted_together() -> None:
         engine.dispose()
 
 
+def test_project_metadata_inference_and_manual_clear() -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+
+    def test_db() -> Iterator[Session]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = test_db
+    app.dependency_overrides[get_analysis_provider] = lambda: MockGeminiProvider()
+    try:
+        with TestClient(app) as client:
+            _authenticate(client, engine)
+            project = client.post("/api/v1/projects", json={"name": "Inventory"}).json()
+            project_id = project["id"]
+            assert project["project_type"] == "unknown" and project["metadata_state"] == {}
+            first = client.post("/api/v1/analyses/quick", json={
+                "project_id": project_id, "request_token": "metadata-one",
+                "input": {"text": "We at Acme Technologies need a web application completed by March 15, 2027."},
+            })
+            assert first.status_code == 201, first.text
+            updated = client.get(f"/api/v1/projects/{project_id}").json()
+            assert updated["client_name"] == "Acme Technologies"
+            assert updated["project_type"] == "software"
+            assert updated["deadline"] == "2027-03-15"
+            assert updated["metadata_state"]["deadline"]["source"] == "inferred"
+            cleared = client.patch(f"/api/v1/projects/{project_id}", json={"deadline": None}).json()
+            assert cleared["metadata_state"]["deadline"]["locked"] is True
+            later = client.post("/api/v1/analyses/quick", json={
+                "project_id": project_id, "request_token": "metadata-two",
+                "input": {"text": "Complete the web application by April 15, 2027."},
+            })
+            assert later.status_code == 201, later.text
+            assert client.get(f"/api/v1/projects/{project_id}").json()["deadline"] is None
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
 def test_validation_and_missing_project_use_consistent_errors() -> None:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)

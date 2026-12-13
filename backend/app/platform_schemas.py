@@ -37,6 +37,7 @@ class ProjectUpdate(BaseModel):
     project_type: Literal["software", "hardware", "unknown", "other"] | None = None
     deadline: date | None = None
     context_files: list[ProjectContextFile] | None = None
+    rejected_metadata: list[Literal["client_name", "project_type", "deadline"]] | None = None
 
     @field_validator("name")
     @classmethod
@@ -56,6 +57,7 @@ class ProjectRead(BaseModel):
     project_type: Literal["software", "hardware", "unknown", "other"] = "unknown"
     deadline: date | None = None
     context_files: list[ProjectContextFile] = Field(default_factory=list)
+    metadata_state: dict = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
 

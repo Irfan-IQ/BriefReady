@@ -58,6 +58,14 @@
   line-height: 1.55;
 }
 * { box-sizing: border-box; }
+* { scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
+*::-webkit-scrollbar { width: 7px; height: 7px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--color-border-strong) 70%, var(--color-workspace-accent)); }
+*::-webkit-scrollbar-thumb:active { background: var(--color-workspace-accent); }
+*::-webkit-scrollbar-corner { background: transparent; }
+html { scrollbar-gutter: stable; }
 body { margin: 0; min-width: 320px; background: var(--bg); }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -1027,6 +1035,13 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .create-project-close:hover { background: var(--surface-soft); color: var(--text); }
 .create-project-form { min-height: 0; display: flex; flex-direction: column; }
 .create-project-body { min-height: 0; overflow-y: auto; padding: 4px 27px 18px; display: grid; gap: 16px; animation: project-content-in .5s ease-out .35s both; }
+.composer-add-file { display:inline-flex; align-items:center; gap:7px; padding:6px 9px; border:0; border-radius:var(--radius-sm); background:transparent; color:var(--color-primary); font-size:12px; font-weight:650; }
+.composer-add-file:hover { background:var(--color-primary-soft); }
+.composer-attachments { display:flex; flex-wrap:wrap; gap:7px; margin:4px 0; padding:0; list-style:none; }
+.composer-attachments li { display:inline-flex; align-items:center; gap:5px; max-width:100%; padding:3px 5px 3px 9px; border:1px solid var(--color-border); border-radius:var(--radius-pill); background:var(--color-surface-soft); color:var(--color-workspace-ink); font-size:11px; }
+.composer-attachments li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.composer-attachments button { display:grid; place-items:center; width:20px; height:20px; padding:0; border:0; border-radius:50%; background:transparent; }
+.composer-attachments button:hover { background:var(--color-primary-soft); }
 .create-project-field { position: relative; display: grid; gap: 7px; min-width: 0; }
 .create-project-field label { color: var(--color-ink); font-size: 13px; font-weight: 700; }
 .create-project-field label span { color: var(--muted); font-size: 11px; font-weight: 500; margin-left: 4px; }

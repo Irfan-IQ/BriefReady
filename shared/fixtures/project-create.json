@@ -1,8 +1,4 @@
 {
   "name": "E-commerce Website Redesign",
-  "client_name": "Acme Technologies",
-  "project_type": "software",
-  "deadline": "2027-03-15",
-  "shared_context": "File: requirements.md\nThe client requests a responsive storefront.",
-  "context_files": [{ "name": "requirements.md", "size": 60 }]
+  "client_name": "Acme Technologies"
 }

@@ -60,11 +60,31 @@ function mockResponse(input: ClientInput, runId: string): AnalysisResponse {
   }
 }
 
+function applyMockMetadata(project: Project, run: AnalysisRun) {
+  // Offline mode has evidence only for the shared fixture. Other requests stay unclassified.
+  if (run.response.input.text !== fixture.input.text) return
+  project.metadata_state ??= {}
+  const type = /\bwebsite\b/i.exec(run.response.input.text)
+  if (type && (!project.project_type || project.project_type === 'unknown') && !project.metadata_state.project_type?.locked) {
+    project.project_type = 'software'
+    project.metadata_state.project_type = { source: 'inferred', quote: type[0], run_id: run.id }
+  }
+  const deadline = run.response.requirements.find((requirement) => requirement.category === 'deadline' && requirement.status === 'confirmed')?.evidence[0]
+  if (deadline && !project.deadline && !project.metadata_state.deadline?.locked && /\b(?:build|complete|deliver|launch)\b[^.!?]*\bby\s*$/i.test(run.response.input.text.slice(0, deadline.start))) {
+    const match = /^(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2}),? (\d{4})$/i.exec(deadline.quote)
+    if (match) {
+      const month = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'].indexOf(match[1].toLowerCase()) + 1
+      project.deadline = `${match[3]}-${String(month).padStart(2, '0')}-${match[2].padStart(2, '0')}`
+      project.metadata_state.deadline = { source: 'inferred', quote: deadline.quote, run_id: run.id }
+    }
+  }
+}
+
 export const mockApi: BriefReadyApi = {
   async listProjects() { const store = load(); return store.projects.slice().reverse().map((project) => ({ ...project, shared_context: store.contexts?.[project.id] ?? project.shared_context ?? '' })) },
   async createProject(input) {
     const store = load()
-    const project = { id: id(), name: input.name.trim(), description: '', shared_context: input.shared_context ?? '', client_name: input.client_name ?? null, project_type: input.project_type ?? 'unknown', deadline: input.deadline ?? null, context_files: input.context_files ?? [], created_at: now(), updated_at: now() }
+    const project = { id: id(), name: input.name.trim(), description: '', shared_context: input.shared_context ?? '', client_name: input.client_name ?? null, project_type: input.project_type ?? 'unknown', deadline: input.deadline ?? null, context_files: input.context_files ?? [], metadata_state: {}, created_at: now(), updated_at: now() }
     if (!project.name) throw new Error('Project name is required')
     if ((input.shared_context ?? '').length > 20000) throw new Error('Project context must be at most 20,000 characters')
     store.projects.push(project)
@@ -85,7 +105,12 @@ export const mockApi: BriefReadyApi = {
     const project = requireItem(store.projects.find((item) => item.id === projectId), 'Project')
     if (input.name !== undefined && !input.name.trim()) throw new Error('Project name is required')
     if (input.shared_context !== undefined && input.shared_context.length > 20000) throw new Error('Project context must be at most 20,000 characters')
-    Object.assign(project, input, { updated_at: now() })
+    const { rejected_metadata, ...fields } = input
+    Object.assign(project, fields, { updated_at: now() })
+    project.metadata_state ??= {}
+    for (const field of ['client_name', 'project_type', 'deadline'] as const) {
+      if (input[field] !== undefined || rejected_metadata?.includes(field)) project.metadata_state[field] = { source: 'manual', locked: true }
+    }
     if (input.shared_context !== undefined) {
       store.contexts ??= {}
       store.contexts[projectId] = input.shared_context
@@ -184,6 +209,8 @@ export const mockApi: BriefReadyApi = {
     if (!input.text.trim()) throw new Error('Client request is required')
     const runId = id()
     const run = { id: runId, chat_id: chatId, source_message_id: id(), created_at: now(), response: mockResponse(input, runId) }
+    const project = requireItem(store.projects.find((item) => item.id === projectId), 'Project')
+    applyMockMetadata(project, run)
     if (chat.title === 'New chat' && !store.runs.some((item) => item.chat_id === chatId)) chat.title = run.response.chat_title
     store.runs.push(run)
     store.versions.push({ id: id(), analysis_run_id: runId, version: 1, content: run.response.brief_markdown, created_at: now() })
@@ -212,7 +239,7 @@ export const mockApi: BriefReadyApi = {
     let project = project_id ? store.projects.find((p) => p.id === project_id) : undefined
     if (project_id && !project) throw new Error('This project is no longer available. Choose another project or remove the selection.')
     if (!project) {
-      project = { id: id(), name: deriveProjectTitle(input.text), description: '', created_at: now(), updated_at: now() }
+      project = { id: id(), name: deriveProjectTitle(input.text), description: '', project_type: 'unknown', metadata_state: {}, created_at: now(), updated_at: now() }
       store.projects.push(project)
       createdProject = true
     }
@@ -227,6 +254,7 @@ export const mockApi: BriefReadyApi = {
 
     const runId = id()
     const run: AnalysisRun = { id: runId, chat_id: chat.id, source_message_id: id(), created_at: now(), response: mockResponse(input, runId) }
+    applyMockMetadata(project, run)
     if (createdChat) chat.title = run.response.chat_title
     if (createdProject) project.name = run.response.chat_title
     store.runs.push(run)

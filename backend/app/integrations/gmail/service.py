@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.analysis.context import build_knowledge, merge_with_knowledge
 from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
+from app.analysis.project_metadata import apply_candidates, resolve_input_type
 from app.config import Settings
 from app.integrations.gmail.client import api_request, get_message, get_thread
 from app.integrations.gmail.exceptions import gmail_error
@@ -64,8 +65,9 @@ async def import_source(request: Request, db: Session, settings: Settings, provi
     project_type = payload.project_type
     if project_type == "unknown" and re.search(r"\b(?:website|web app|mobile app|software|web platform|dashboard)\b", original_text, re.I):
         project_type = "software"
-    client_input = ClientInput(text=original_text, source_id=source_key, project_type=project_type)
+    client_input = resolve_input_type(ClientInput(text=original_text, source_id=source_key, project_type=project_type))
     response = await analyze(client_input, provider)
+    metadata_response = response
     previous = _collect_project_responses(db, project.id)
     if previous:
         knowledge = build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id))
@@ -81,6 +83,7 @@ async def import_source(request: Request, db: Session, settings: Settings, provi
     db.add(run)
     db.flush()
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
+    apply_candidates(project, metadata_response, run.id)
     if chat.title == "New chat" and not db.scalar(select(AnalysisRun.id).where(AnalysisRun.chat_id == chat.id, AnalysisRun.id != run.id)):
         chat.title = response.chat_title[:120]
     if imported:

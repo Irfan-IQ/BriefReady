@@ -33,6 +33,7 @@ class Project(Base):
     project_type: Mapped[str] = mapped_column(String(20), nullable=False, default="unknown")
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     context_files: Mapped[list] = mapped_column(JsonData, nullable=False, default=list)
+    metadata_state: Mapped[dict] = mapped_column(JsonData, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
     chats: Mapped[list["Chat"]] = relationship(back_populates="project", cascade="all, delete-orphan")

@@ -101,8 +101,17 @@ export interface Project {
   project_type?: 'software' | 'hardware' | 'unknown' | 'other'
   deadline?: string | null
   context_files?: ProjectContextFile[]
+  metadata_state?: Partial<Record<'client_name' | 'project_type' | 'deadline', ProjectMetadataState>>
   created_at: string
   updated_at: string
+}
+
+export interface ProjectMetadataState {
+  source?: 'manual' | 'inferred'
+  quote?: string
+  run_id?: string
+  locked?: boolean
+  suggestion?: { value: string; quote: string; run_id: string }
 }
 
 export interface ProjectContextFile { name: string; size: number }
@@ -121,6 +130,7 @@ export interface ProjectUpdate {
   deadline?: string | null
   shared_context?: string
   context_files?: ProjectContextFile[]
+  rejected_metadata?: ('client_name' | 'project_type' | 'deadline')[]
 }
 
 export interface ProjectContext { project_id: string; shared_context: string }

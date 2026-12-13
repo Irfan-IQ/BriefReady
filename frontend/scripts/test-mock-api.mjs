@@ -64,6 +64,14 @@ const input = {
   project_type: 'software',
 }
 const run = await mockApi.createAnalysis(project.id, chat.id, input)
+const inferred = (await mockApi.listProjects()).find((item) => item.id === project.id)
+assert.equal(inferred.project_type, 'software')
+assert.equal(inferred.deadline, '2027-03-15')
+assert.equal(inferred.metadata_state.deadline.source, 'inferred')
+await mockApi.updateProject(project.id, { deadline: null })
+assert.equal((await mockApi.listProjects()).find((item) => item.id === project.id).metadata_state.deadline.locked, true)
+await mockApi.quickAnalysis({ project_id: project.id, input, request_token: 'manual-clear' })
+assert.equal((await mockApi.listProjects()).find((item) => item.id === project.id).deadline, null)
 assert.equal(run.response.chat_title, fixture.chat_title)
 assert.equal((await mockApi.getAnalysis(project.id, chat.id, run.id)).response.input.text, input.text)
 assert.ok(run.response.requirements.some((item) => item.status === 'confirmed'))
