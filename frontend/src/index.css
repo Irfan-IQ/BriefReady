@@ -990,3 +990,24 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .guest-banner-close:hover { background: rgba(22, 72, 125, 0.1); }
 .migration-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 24px; background: var(--color-unclear-bg); border-bottom: 1px solid #edd6a3; color: var(--color-unclear); font-size: 13px; line-height: 1.45; }
 .migration-banner .guest-banner-close { color: var(--color-unclear); }
+
+/* ChatComposer (Claude-style) */
+.composer-shell { padding: 0; overflow: hidden; margin-bottom: 20px; }
+.composer-header { padding: 18px 20px 0; }
+.composer-heading { margin: 0 0 4px; font-size: 18px; font-weight: 650; color: var(--color-ink); }
+.composer-sub { margin: 0 0 14px; color: var(--color-muted); font-size: 13px; }
+.composer-shell .intake-tabs { padding-top: 0; }
+.message-banner.inline { margin-top: 10px; }
+
+/* Recent projects section */
+.recent-projects-section { margin-top: 24px; }
+.recent-projects-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.recent-projects-head h3 { margin: 0; }
+
+/* Modal for "new empty project" */
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: grid; place-items: center; padding: 20px; z-index: 50; }
+.modal-card { width: min(480px, 100%); padding: 20px 20px 18px; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.modal-head h3 { margin: 0; font-size: 16px; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 8px; color: var(--color-muted); }
+.icon-button:hover { background: var(--color-surface-muted, #f4f4f5); }

@@ -39,6 +39,7 @@ All paths below begin with `/api/v1` and require an authenticated `briefready_se
 | `GET` / `POST` | `/projects/{project_id}/chats` | `POST`: `{title}` | Chat list / created `Chat` (201) |
 | `GET` / `PATCH` / `DELETE` | `/projects/{project_id}/chats/{chat_id}` | `PATCH`: `{title}` | Chat / updated Chat / 204 |
 | `GET` | `/projects/{project_id}/chats/{chat_id}/messages` | — | Original client messages in creation order |
+| `POST` | `/analyses/quick` | `{project_id?, chat_id?, input: ClientInput, request_token}` | Creates project and/or chat if missing, runs analysis, persists brief v1, returns `{project_id, chat_id, created_project, created_chat, run}` (201). Idempotent per `(user_id, request_token)` within 24h. |
 | `GET` / `POST` | `/projects/{project_id}/chats/{chat_id}/analyses` | `POST`: `ClientInput` | Analysis summaries / created `AnalysisRun` (201) |
 | `GET` | `/projects/{project_id}/chats/{chat_id}/analyses/{run_id}` | — | Saved `AnalysisRun` with `AnalysisResponse` |
 | `GET` / `POST` | `/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/brief-versions` | `POST`: `{content, base_version}` | Brief versions / created `BriefVersion` (201) |

@@ -6,7 +6,16 @@ import type { AnalysisResponse, AnalysisRun, AnalysisRunSummary, BriefVersion, C
 import type { ActionBriefResult, ClarificationRankingResult, TechnologyRecommendationResult } from '../types/engines'
 import { clarificationPresets } from './clarificationPresets'
 import { technologyPresets } from './technologyPresets'
-import type { BriefReadyApi } from './api'
+import { deriveChatTitle, deriveProjectTitle } from './titles'
+import type { BriefReadyApi, QuickAnalysisResult } from './api'
+
+interface MockQuickToken {
+  token: string
+  project_id: string
+  chat_id: string
+  run_id: string
+  created_at: string
+}
 
 interface MockStore {
   projects: Project[]
@@ -14,6 +23,7 @@ interface MockStore {
   runs: AnalysisRun[]
   versions: BriefVersion[]
   contexts?: Record<string, string>
+  quickTokens?: MockQuickToken[]
 }
 
 const key = 'briefready.mock.v1'
@@ -127,6 +137,52 @@ export const mockApi: BriefReadyApi = {
     store.versions.push({ id: id(), analysis_run_id: runId, version: 1, content: run.response.brief_markdown, created_at: now() })
     save(store)
     return run
+  },
+  async quickAnalysis({ project_id, chat_id, input, request_token }): Promise<QuickAnalysisResult> {
+    if (!input.text.trim()) throw new Error('Client request is required')
+    const store = load()
+    store.quickTokens ??= []
+    const existing = store.quickTokens.find((t) => t.token === request_token)
+    if (existing) {
+      const run = store.runs.find((r) => r.id === existing.run_id)
+      if (run) {
+        return {
+          project_id: existing.project_id,
+          chat_id: existing.chat_id,
+          created_project: false,
+          created_chat: false,
+          run,
+        }
+      }
+    }
+
+    let createdProject = false
+    let project = project_id ? store.projects.find((p) => p.id === project_id) : undefined
+    if (!project) {
+      project = { id: id(), name: deriveProjectTitle(input.text), description: '', created_at: now(), updated_at: now() }
+      store.projects.push(project)
+      createdProject = true
+    }
+
+    let createdChat = false
+    let chat = chat_id ? store.chats.find((c) => c.id === chat_id && c.project_id === project!.id) : undefined
+    if (!chat) {
+      chat = { id: id(), project_id: project.id, title: deriveChatTitle(input.text), created_at: now(), updated_at: now() }
+      store.chats.push(chat)
+      createdChat = true
+    }
+
+    const runId = id()
+    const run: AnalysisRun = { id: runId, chat_id: chat.id, source_message_id: id(), created_at: now(), response: mockResponse(input, runId) }
+    store.runs.push(run)
+    store.versions.push({ id: id(), analysis_run_id: runId, version: 1, content: run.response.brief_markdown, created_at: now() })
+    store.quickTokens.push({ token: request_token, project_id: project.id, chat_id: chat.id, run_id: run.id, created_at: now() })
+
+    const stale = Date.now() - 24 * 60 * 60 * 1000
+    store.quickTokens = store.quickTokens.filter((t) => new Date(t.created_at).getTime() >= stale)
+
+    save(store)
+    return { project_id: project.id, chat_id: chat.id, created_project: createdProject, created_chat: createdChat, run }
   },
   async getAnalysis(projectId, chatId, runId) {
     const store = load()

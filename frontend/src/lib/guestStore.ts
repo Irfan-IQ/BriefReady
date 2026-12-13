@@ -23,9 +23,39 @@ import type {
   TechnologyRecommendationResult,
   TechnologyWeights,
 } from '../types/engines'
-import type { BriefReadyApi } from './api'
+import { deriveChatTitle, deriveProjectTitle } from './titles'
+import type { BriefReadyApi, QuickAnalysisResult } from './api'
 
 export const GUEST_STORAGE_KEY = 'briefready:guest:v1'
+const QUICK_TOKEN_STORAGE_KEY = 'briefready:guest:quick-tokens:v1'
+const QUICK_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
+
+interface GuestQuickToken {
+  token: string
+  project_id: string
+  chat_id: string
+  run_id: string
+  created_at: string
+}
+
+function loadQuickTokens(): GuestQuickToken[] {
+  try {
+    const raw = localStorage.getItem(QUICK_TOKEN_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as GuestQuickToken[]
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function saveQuickTokens(tokens: GuestQuickToken[]): void {
+  try {
+    localStorage.setItem(QUICK_TOKEN_STORAGE_KEY, JSON.stringify(tokens))
+  } catch {
+    // ignore quota errors
+  }
+}
 const MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024
 const TRUNCATION_WARNING = 'Older run data was trimmed to save space — sign up to keep full history.'
 
@@ -75,7 +105,16 @@ export function readGuestSnapshot(): GuestSnapshot | null {
   return snapshot
 }
 
+function clearGuestQuickTokens(): void {
+  try { localStorage.removeItem(QUICK_TOKEN_STORAGE_KEY) } catch { /* ignore */ }
+}
+
 export function clearGuestSnapshot(): void {
+  clearGuestQuickTokens()
+  return _clearGuestSnapshotInner()
+}
+
+function _clearGuestSnapshotInner(): void {
   localStorage.removeItem(GUEST_STORAGE_KEY)
 }
 
@@ -593,6 +632,58 @@ export const guestStore: BriefReadyApi = {
     requireItem(chats.find((item) => item.id === chatId), 'Chat')
     const runs = snapshot.analyses[chatId] ?? []
     return requireItem(runs.find((item) => item.id === runId), 'Analysis')
+  },
+
+  async quickAnalysis({ project_id, chat_id, input, request_token }): Promise<QuickAnalysisResult> {
+    if (!input.text.trim()) throw new Error('Client request is required')
+
+    const tokens = loadQuickTokens()
+    const existing = tokens.find((t) => t.token === request_token)
+    if (existing) {
+      const snap = loadSnapshot()
+      const chats = snap.chats[existing.project_id] ?? []
+      const chat = chats.find((c) => c.id === existing.chat_id)
+      const runs = chat ? snap.analyses[chat.id] ?? [] : []
+      const run = runs.find((r) => r.id === existing.run_id)
+      if (run) {
+        return {
+          project_id: existing.project_id,
+          chat_id: existing.chat_id,
+          created_project: false,
+          created_chat: false,
+          run,
+        }
+      }
+    }
+
+    let createdProject = false
+    let projectId = project_id ?? null
+    if (!projectId) {
+      const created = await this.createProject(deriveProjectTitle(input.text))
+      projectId = created.id
+      createdProject = true
+    } else {
+      const snap = loadSnapshot()
+      requireItem(snap.projects.find((p) => p.id === projectId), 'Project')
+    }
+
+    let createdChat = false
+    let chatId = chat_id ?? null
+    if (!chatId) {
+      const chat = await this.createChat(projectId, deriveChatTitle(input.text))
+      chatId = chat.id
+      createdChat = true
+    }
+
+    const run = await this.createAnalysis(projectId, chatId, input)
+
+    const fresh = loadQuickTokens()
+    const stale = Date.now() - QUICK_TOKEN_TTL_MS
+    const pruned = fresh.filter((t) => new Date(t.created_at).getTime() >= stale && t.token !== request_token)
+    pruned.push({ token: request_token, project_id: projectId, chat_id: chatId, run_id: run.id, created_at: now() })
+    saveQuickTokens(pruned)
+
+    return { project_id: projectId, chat_id: chatId, created_project: createdProject, created_chat: createdChat, run }
   },
 
   async listBriefVersions(projectId, chatId, runId) {

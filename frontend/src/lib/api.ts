@@ -4,9 +4,23 @@ import type { GmailConnectionStatus, GmailEmailDetail, GmailEmailPage, GmailImpo
 import type { ActionBriefResult, ClarificationRankingResult, ClarificationWeights, TechnologyRecommendationResult, TechnologyWeights } from '../types/engines'
 import { mockApi } from './mockApi'
 
+export interface QuickAnalysisResult {
+  project_id: string
+  chat_id: string
+  created_project: boolean
+  created_chat: boolean
+  run: AnalysisRun
+}
+
 export interface BriefReadyApi {
   listProjects(): Promise<Project[]>
   createProject(name: string): Promise<Project>
+  quickAnalysis(input: {
+    project_id?: string | null
+    chat_id?: string | null
+    input: ClientInput
+    request_token: string
+  }): Promise<QuickAnalysisResult>
   getProjectContext(projectId: string): Promise<ProjectContext>
   saveProjectContext(projectId: string, sharedContext: string): Promise<ProjectContext>
   getProjectKnowledge(projectId: string): Promise<ProjectKnowledge>
@@ -90,6 +104,7 @@ export function createHttpApi(onUnauthorized?: () => void): BriefReadyApi {
   return {
     listProjects: () => request('/api/v1/projects'),
     createProject: (name) => request('/api/v1/projects', { method: 'POST', body: JSON.stringify({ name }) }),
+    quickAnalysis: (body) => request('/api/v1/analyses/quick', { method: 'POST', body: JSON.stringify(body) }),
     getProjectContext: (projectId) => request(`/api/v1/projects/${projectId}/context`),
     saveProjectContext: (projectId, shared_context) => request(`/api/v1/projects/${projectId}/context`, { method: 'PUT', body: JSON.stringify({ shared_context }) }),
     getProjectKnowledge: (projectId) => request(`/api/v1/projects/${projectId}/knowledge`),
