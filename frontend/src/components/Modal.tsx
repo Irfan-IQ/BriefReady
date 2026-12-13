@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 
@@ -11,15 +11,11 @@ interface Props {
   size?: 'default' | 'wide'
   dismissOnBackdrop?: boolean
   labelledBy?: string
-  keepMounted?: boolean
 }
 
-export function Modal({ open, title, subtitle, onClose, children, size = 'default', dismissOnBackdrop = true, labelledBy, keepMounted = true }: Props) {
+export function Modal({ open, title, subtitle, onClose, children, size = 'default', dismissOnBackdrop = true, labelledBy }: Props) {
   const closeRef = useRef<HTMLButtonElement | null>(null)
   const prevFocus = useRef<HTMLElement | null>(null)
-  const [hasOpened, setHasOpened] = useState(open)
-
-  useEffect(() => { if (open) setHasOpened(true) }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -38,22 +34,16 @@ export function Modal({ open, title, subtitle, onClose, children, size = 'defaul
     }
   }, [open, onClose])
 
-  if (!open && (!keepMounted || !hasOpened)) return null
+  if (!open) return null
 
   const titleId = labelledBy ?? 'br-modal-title'
-  const hidden = !open
 
   return createPortal(
-    <div
-      className={`br-modal-backdrop ${hidden ? 'hidden' : ''}`}
-      onClick={() => !hidden && dismissOnBackdrop && onClose()}
-      role="presentation"
-      aria-hidden={hidden || undefined}
-    >
+    <div className="br-modal-backdrop" onClick={() => dismissOnBackdrop && onClose()} role="presentation">
       <div
         className={`br-modal ${size === 'wide' ? 'wide' : ''}`}
         role="dialog"
-        aria-modal={hidden ? undefined : 'true'}
+        aria-modal="true"
         aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
       >

@@ -159,7 +159,6 @@
 .br-classification .br-status-card:focus-visible { outline:2px solid #8b45db; outline-offset:2px; }
 .br-status-arrow { margin-left:auto; color:inherit; opacity:.75; flex:none; align-self:center; }
 .br-modal-backdrop { position:fixed; inset:0; z-index:100; background:rgba(26,20,70,.38); backdrop-filter:blur(2px); display:grid; place-items:center; padding:clamp(10px,3vh,32px); animation:br-modal-fade .14s ease-out; }
-.br-modal-backdrop.hidden { display:none; }
 @keyframes br-modal-fade { from { opacity:0; } to { opacity:1; } }
 .br-modal { width:min(88vw,1180px); max-width:88vw; max-height:88vh; background:#fff; border:1px solid #dcc9ef; border-radius:16px; box-shadow:0 24px 60px rgba(29,13,65,.28); display:flex; flex-direction:column; overflow:hidden; }
 .br-modal.wide { width:min(92vw,1340px); }
