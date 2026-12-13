@@ -210,6 +210,7 @@ export const mockApi: BriefReadyApi = {
 
     let createdProject = false
     let project = project_id ? store.projects.find((p) => p.id === project_id) : undefined
+    if (project_id && !project) throw new Error('This project is no longer available. Choose another project or remove the selection.')
     if (!project) {
       project = { id: id(), name: deriveProjectTitle(input.text), description: '', created_at: now(), updated_at: now() }
       store.projects.push(project)

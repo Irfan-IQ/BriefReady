@@ -1,11 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileText, Mail, FileUp, Mic, Plus, Send, Sparkles } from 'lucide-react'
+import { FileText, Folder, Mail, FileUp, Mic, Plus, Send, Sparkles, X } from 'lucide-react'
 import sample from '../../../shared/fixtures/analysis-full-pipeline.json'
 import { isMockMode } from '../lib/api'
 import { useApi } from '../lib/auth'
 import { useAnalysisLoading } from './analysisLoadingContext'
-import type { ClientInput } from '../types/api'
+import type { ClientInput, Project } from '../types/api'
 
 type Source = 'paste' | 'gmail' | 'pdf' | 'voice'
 
@@ -22,6 +22,9 @@ export interface ChatComposerProps {
   projectName?: string
   compact?: boolean
   onAddInput?: () => void
+  selectedProject?: Project | null
+  onChooseProject?: () => void
+  onRemoveProject?: () => void
 }
 
 export interface ChatComposerHandle {
@@ -29,7 +32,7 @@ export interface ChatComposerHandle {
 }
 
 export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function ChatComposer(
-  { scope, heading, subheading, onAfterSubmit, defaultProjectType, projectName, compact = false, onAddInput },
+  { scope, heading, subheading, onAfterSubmit, defaultProjectType, projectName, compact = false, onAddInput, selectedProject, onChooseProject, onRemoveProject },
   ref,
 ) {
   const api = useApi()
@@ -41,6 +44,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   const projectType = projectTypeOverride ?? defaultProjectType ?? 'software'
   const [requestToken, setRequestToken] = useState<string>(() => crypto.randomUUID())
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [error, setError] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -80,11 +84,18 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!requestText.trim()) return
+    if (!requestText.trim() || busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     setError('')
-    analysisLoading.start()
     try {
+      if (selectedProject) {
+        const available = await api.listProjects()
+        if (!available.some((project) => project.id === selectedProject.id)) {
+          throw new Error('This project is no longer available. Choose another project or remove the selection.')
+        }
+      }
+      analysisLoading.start()
       const result = await api.quickAnalysis({
         project_id: scope.kind === 'project' ? scope.projectId : null,
         chat_id: null,
@@ -100,6 +111,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
       // Rotate token so a failed attempt doesn't replay on the next click
       setRequestToken(crypto.randomUUID())
       setBusy(false)
+      busyRef.current = false
       analysisLoading.fail()
     }
   }
@@ -144,14 +156,15 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
             ref={textareaRef}
             value={requestText}
             onChange={(event) => setRequestText(event.target.value)}
-            placeholder={compact ? `Paste a client request or start a new chat in ${projectName ?? 'this project'}...` : 'Paste a client email, meeting note, or project request…  (⌘/Ctrl+Enter to submit)'}
+            placeholder={compact && scope.kind === 'project' && !selectedProject ? `Paste a client request or start a new chat in ${projectName ?? 'this project'}...` : compact ? 'Paste a client request, meeting note or project requirement...' : 'Paste a client email, meeting note, or project request…  (⌘/Ctrl+Enter to submit)'}
             aria-label="Client request text"
             rows={compact ? 3 : 6}
           />
           <div className="intake-actions">
             <div className="intake-actions-left">
               {compact ? <label className="project-composer-type">Project type <select value={projectType} onChange={(event) => setProjectType(event.target.value as ClientInput['project_type'])}><option value="software">Software</option><option value="hardware">Hardware</option><option value="other">Other</option><option value="unknown">Unknown</option></select></label> : <ProjectTypeControl value={projectType} onChange={setProjectType} />}
-              {compact && <button type="button" className="project-composer-add" aria-label="Add context file" title="Add a shared context file" onClick={onAddInput}><Plus size={17} /></button>}
+              {compact && onAddInput && <button type="button" className="project-composer-add" aria-label="Add context file" title="Add a shared context file" onClick={onAddInput}><Plus size={17} /></button>}
+              {selectedProject && onChooseProject && onRemoveProject && <span className="composer-project-chip"><button type="button" className="composer-project-name" title={`Change project: ${selectedProject.name}`} onClick={onChooseProject}><Folder size={14} /><span>{selectedProject.name}</span></button><button type="button" className="composer-project-remove" aria-label="Remove selected project" onClick={onRemoveProject}><X size={13} /></button></span>}
               {isMockMode && (
                 <button type="button" className="ghost-button" onClick={() => setRequestText(sample.input.text)}>
                   <Sparkles size={13} /> Load sample request
@@ -199,7 +212,7 @@ function ProjectTypeControl({
           className={value === option ? 'active' : ''}
           onClick={() => onChange(option)}
         >
-          {option === 'software' ? 'Software' : option === 'other' ? 'Other' : 'Unknown'}
+          {option[0].toUpperCase() + option.slice(1)}
         </button>
       ))}
     </div>

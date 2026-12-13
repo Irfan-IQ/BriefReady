@@ -42,6 +42,8 @@ When changing a public field, update the Pydantic schema, matching TypeScript ty
 
 ## Development constraints
 
+BriefReady's existing design system in `frontend/src/index.css` is the single source of truth for frontend colours, typography, surfaces, borders, and shadows. External screenshots are references for layout and interactions only. Never copy their colours or dark mode appearance. New workspace UI must inherit the shared light lavender theme and must not activate dark mode from operating system or browser preferences.
+
 Keep extraction tests offline using `MockGeminiProvider`; no automated test should make live Gemini or Gmail calls. Health and mock analysis must work without PostgreSQL, an NLP model download, or API credentials. Gmail is an optional isolated integration with mocked Google HTTP in tests. It must never send email or download attachments. Keep tests focused on contract validity and behavior, not implementation copies.
 
 Platform routes use the shared response contract and never edit extraction modules. Brief edits append a new version; pass the latest `base_version` and return 409 for stale edits. The frontend mock adapter must not present fixture findings for a different client request.
