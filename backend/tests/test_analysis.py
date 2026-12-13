@@ -37,6 +37,13 @@ def test_plain_text_normalization_preserves_offsets() -> None:
     assert text[evidence.start:evidence.end] == quote
 
 
+def test_analysis_uses_llm_title_and_falls_back_when_missing() -> None:
+    response, _ = run("Build a bakery website with online ordering.", MockGeminiProvider(GeminiExtraction(title="Bakery ordering website")))
+    assert response.chat_title == "Bakery ordering website"
+    fallback, _ = run("Build a bakery website with online ordering.")
+    assert fallback.chat_title == "Build a bakery website with online ordering"
+
+
 def test_repeated_quote_can_keep_its_specific_source_offset() -> None:
     source = NormalizedInput("Add a menu. Add a menu.", "Add a menu. Add a menu.", "client_request")
     item = finding("menu", "required", "Add a menu")

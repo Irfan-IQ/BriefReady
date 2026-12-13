@@ -2008,6 +2008,12 @@
             "type": "string",
             "title": "Analysis Id"
           },
+          "chat_title": {
+            "type": "string",
+            "title": "Chat Title",
+            "description": "Short title for a chat based on this client request",
+            "default": ""
+          },
           "analysis_status": {
             "type": "string",
             "enum": [

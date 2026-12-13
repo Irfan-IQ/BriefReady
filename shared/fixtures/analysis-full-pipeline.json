@@ -1,5 +1,6 @@
 {
   "analysis_id": "83c62943-d8fc-4e81-81d9-3319e083373b",
+  "chat_title": "Website with online ordering",
   "analysis_status": "degraded",
   "warnings": [
     "Gemini extraction is mocked; review findings before relying on this brief.",

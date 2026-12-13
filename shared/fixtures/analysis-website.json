@@ -1,5 +1,6 @@
 ﻿{
     "analysis_id":  "mock-bakery-001",
+    "chat_title":  "Bakery website with online ordering",
     "analysis_status":  "degraded",
     "warnings":  ["Static sample response; no analysis was run."],
     "input":  {

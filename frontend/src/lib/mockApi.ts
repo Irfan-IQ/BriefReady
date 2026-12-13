@@ -53,7 +53,7 @@ function mockResponse(input: ClientInput, runId: string): AnalysisResponse {
     return { ...(fixture as AnalysisResponse), analysis_id: runId, input }
   }
   return {
-    analysis_id: runId, analysis_status: 'degraded', warnings: ['No fixture analysis exists for this request.'], input, requirements: [],
+    analysis_id: runId, chat_title: deriveChatTitle(input.text), analysis_status: 'degraded', warnings: ['No fixture analysis exists for this request.'], input, requirements: [],
     extractor_results: [{ extractor: 'gemini', requirements: [], warnings: ['Offline sample mode only analyzes the prefilled sample request.'] }],
     questions: [], tasks: [], stack_candidates: [],
     brief_markdown: '# Draft brief\n\nNo analysis is available for this text in offline sample mode. Connect the backend to analyze it.\n',
@@ -129,10 +129,11 @@ export const mockApi: BriefReadyApi = {
   },
   async createAnalysis(projectId, chatId, input) {
     const store = load()
-    requireItem(store.chats.find((item) => item.id === chatId && item.project_id === projectId), 'Chat')
+    const chat = requireItem(store.chats.find((item) => item.id === chatId && item.project_id === projectId), 'Chat')
     if (!input.text.trim()) throw new Error('Client request is required')
     const runId = id()
     const run = { id: runId, chat_id: chatId, source_message_id: id(), created_at: now(), response: mockResponse(input, runId) }
+    if (chat.title === 'New chat' && !store.runs.some((item) => item.chat_id === chatId)) chat.title = run.response.chat_title
     store.runs.push(run)
     store.versions.push({ id: id(), analysis_run_id: runId, version: 1, content: run.response.brief_markdown, created_at: now() })
     save(store)
@@ -174,6 +175,8 @@ export const mockApi: BriefReadyApi = {
 
     const runId = id()
     const run: AnalysisRun = { id: runId, chat_id: chat.id, source_message_id: id(), created_at: now(), response: mockResponse(input, runId) }
+    if (createdChat) chat.title = run.response.chat_title
+    if (createdProject) project.name = run.response.chat_title
     store.runs.push(run)
     store.versions.push({ id: id(), analysis_run_id: runId, version: 1, content: run.response.brief_markdown, created_at: now() })
     store.quickTokens.push({ token: request_token, project_id: project.id, chat_id: chat.id, run_id: run.id, created_at: now() })

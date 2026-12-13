@@ -52,34 +52,18 @@ def derive_chat_title(raw: str | None) -> str:
     return derive_title(raw, fallback="New chat")
 
 
-def refine_title_from_response(response_json: dict | None, raw_input: str | None) -> str | None:
-    """Pick a cleaner title from a finished analysis response.
+def normalize_generated_title(raw: str | None) -> str | None:
+    """Keep an LLM title short and usable, or let the caller use its fallback."""
+    candidate = derive_title(raw, fallback="").strip("\"'`# ")
+    if candidate.casefold() in {"draft brief", "new chat", "untitled project"}:
+        return None
+    return candidate or None
 
-    Preference order:
-      1. The first level-1 heading of ``brief_markdown`` (``# Heading``).
-      2. The first confirmed requirement statement.
-    Returns ``None`` when nothing better than the pasted-text derivation is
-    available, so the caller can leave the current title alone.
-    """
+
+def refine_title_from_response(response_json: dict | None) -> str | None:
+    """Read the explicit title from an analysis response, if one exists."""
 
     if not response_json:
         return None
 
-    brief = response_json.get("brief_markdown") or ""
-    for line in str(brief).splitlines():
-        stripped = line.strip()
-        if stripped.startswith("# "):
-            candidate = derive_title(stripped[2:], fallback="")
-            if candidate:
-                return candidate
-
-    for req in response_json.get("requirements") or []:
-        if isinstance(req, dict) and req.get("status") == "confirmed":
-            candidate = derive_title(req.get("statement"), fallback="")
-            if candidate:
-                return candidate
-
-    # Fallback to the pasted text (same rule the initial derivation used);
-    # the caller already applied this, so returning None avoids a no-op write.
-    _ = raw_input
-    return None
+    return normalize_generated_title(response_json.get("chat_title"))

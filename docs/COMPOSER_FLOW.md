@@ -40,11 +40,10 @@ produces the same label in both modes.
 5. Fallbacks: empty / whitespace-only input → `"Untitled project"` for
    projects, `"New chat"` for chats.
 
-Projects and chats use the same derived title on first creation. The user can
-rename either later; the derivation only runs on initial create.
-
-Phase 5 may add a server-side auto-rename pass once the analysis has extracted
-a cleaner summary, but the Phase 2–4 scope treats the derived title as final.
+Projects and chats start with the same text-derived title. The analysis response
+includes `chat_title`, generated in the Gemini extraction call when available.
+New chats adopt that short summary after their first analysis; later analyses
+leave the chat title unchanged. The text-derived title remains the fallback.
 
 ## API contract (Phase 2)
 

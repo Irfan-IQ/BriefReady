@@ -87,6 +87,7 @@ Content-Type: application/json
 ```
 
 The response examples in `shared/fixtures/gmail/` cover every major state and flow. Full field definitions are in `schemas.py`, matching TypeScript types in `frontend/src/types/gmail.ts`, and generated OpenAPI at `/openapi.json`.
+Imported analysis responses include `chat_title`, a short summary generated during extraction when Gemini is available. Offline imports use the text-derived fallback.
 
 ## Known limits and deployment follow-up
 

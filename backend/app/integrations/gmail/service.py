@@ -81,6 +81,8 @@ async def import_source(request: Request, db: Session, settings: Settings, provi
     db.add(run)
     db.flush()
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
+    if chat.title == "New chat" and not db.scalar(select(AnalysisRun.id).where(AnalysisRun.chat_id == chat.id, AnalysisRun.id != run.id)):
+        chat.title = response.chat_title[:120]
     if imported:
         imported.latest_analysis_run_id = run.id
     else:

@@ -374,9 +374,8 @@ async def quick_analysis(
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
     chat.updated_at = utc_now()
 
-    # If we just created the project or chat, let the analysis response rename
-    # them when it exposes something cleaner than the pasted-text derivation.
-    refined = refine_title_from_response(response.model_dump(mode="json"), payload.input.text)
+    # Use the title generated during extraction for newly created items.
+    refined = refine_title_from_response(response.model_dump(mode="json"))
     if refined:
         if created_project and project.name == derive_project_title(payload.input.text):
             project.name = refined[:120]
@@ -452,6 +451,8 @@ async def create_analysis(
     db.add(run)
     db.flush()
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
+    if chat.title == "New chat" and not db.scalar(select(AnalysisRun.id).where(AnalysisRun.chat_id == chat_id, AnalysisRun.id != run.id)):
+        chat.title = response.chat_title[:120]
     chat.updated_at = utc_now()
     db.commit()
     db.refresh(run)

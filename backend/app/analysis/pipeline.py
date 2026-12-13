@@ -17,6 +17,7 @@ from app.engines.contracts import (
 )
 from app.engines.technology import rank_candidates
 from app.schemas import AnalysisResponse, ClientInput, RequirementStatus
+from app.titles import derive_chat_title, normalize_generated_title
 
 
 async def analyze(client_input: ClientInput, gemini: GeminiProvider) -> AnalysisResponse:
@@ -133,7 +134,8 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider) -> Analysis
             analysis_warnings.append(f"Technology recommendation failed: {type(exc).__name__}")
 
     return AnalysisResponse(
-        analysis_id=str(uuid4()), analysis_status="degraded" if analysis_warnings else "complete",
+        analysis_id=str(uuid4()), chat_title=normalize_generated_title(gemini_output.title) or derive_chat_title(client_input.text),
+        analysis_status="degraded" if analysis_warnings else "complete",
         warnings=analysis_warnings, input=client_input, requirements=requirements,
         extractor_results=comparison.extractor_results, questions=questions,
         tasks=tasks, stack_candidates=stack_candidates, brief_markdown="\n".join(brief_lines) + "\n",

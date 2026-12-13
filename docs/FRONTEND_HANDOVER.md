@@ -112,7 +112,7 @@ Request:
 {"text": "Build a website with online ordering by March 15, 2027. Budget is $5,000.", "project_type": "software"}
 ```
 
-Response: [`shared/fixtures/analysis-full-pipeline.json`](../shared/fixtures/analysis-full-pipeline.json). Top-level keys: `analysis_id`, `analysis_status`, `warnings`, `input`, `requirements`, `extractor_results`, `questions`, `tasks`, `stack_candidates`, `brief_markdown`.
+Response: [`shared/fixtures/analysis-full-pipeline.json`](../shared/fixtures/analysis-full-pipeline.json). Top-level keys: `analysis_id`, `chat_title`, `analysis_status`, `warnings`, `input`, `requirements`, `extractor_results`, `questions`, `tasks`, `stack_candidates`, `brief_markdown`.
 
 ### `POST /api/v1/clarifications/message`
 

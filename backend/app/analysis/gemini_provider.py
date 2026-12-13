@@ -33,7 +33,7 @@ class LiveGeminiProvider:
                 model=self.model,
                 contents=f"Extract requirements from this JSON-encoded client text:\n{json.dumps(markdown)}",
                 config=types.GenerateContentConfig(
-                    system_instruction=_SYSTEM,
+                    system_instruction=_SYSTEM + " Also return a concise title (about 3 to 8 words) summarizing the main client request. Use only details present in the client text; never use a generic title such as 'Draft brief'.",
                     response_mime_type="application/json",
                     response_schema=GeminiExtraction,
                     temperature=0,

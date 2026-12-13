@@ -80,6 +80,7 @@ export interface TechnologyStackCandidate {
 
 export interface AnalysisResponse {
   analysis_id: string
+  chat_title: string
   analysis_status: 'complete' | 'degraded'
   warnings: string[]
   input: ClientInput

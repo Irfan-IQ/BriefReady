@@ -11,6 +11,9 @@ from sqlalchemy.pool import StaticPool
 
 from app.auth import reset_rate_limits
 from app.config import Settings, get_settings
+from app.dependencies import get_analysis_provider
+from app.analysis.gemini_provider import MockGeminiProvider
+from app.analysis.models import GeminiExtraction
 from app.db import Base, get_db
 from app.main import app
 from app.models import AnalysisRun, Chat, Project, QuickAnalysisToken, utc_now
@@ -69,13 +72,38 @@ def test_quick_analysis_creates_project_chat_and_run(auth_env) -> None:
     assert body["project_id"] and body["chat_id"]
     assert body["run"]["response"]["input"]["text"].startswith("Need a landing page")
 
-    refined = refine_title_from_response(body["run"]["response"], body["run"]["response"]["input"]["text"])
+    refined = refine_title_from_response(body["run"]["response"])
     with Session(engine) as db:
         assert db.scalar(select(Project).where(Project.id == body["project_id"])) is not None
         chat = db.scalar(select(Chat).where(Chat.id == body["chat_id"]))
         assert chat is not None and chat.project_id == body["project_id"]
         expected = (refined or derive_chat_title("Need a landing page by Friday — colors TBD."))[:120]
         assert chat.title == expected
+
+
+def test_quick_analysis_uses_generated_title_for_new_chat(auth_env) -> None:
+    client, engine, _ = auth_env
+    app.dependency_overrides[get_analysis_provider] = lambda: MockGeminiProvider(GeminiExtraction(title="Bakery landing page"))
+    body = _quick(client, request_token="tok-generated-title")
+    assert body["run"]["response"]["chat_title"] == "Bakery landing page"
+    with Session(engine) as db:
+        chat = db.scalar(select(Chat).where(Chat.id == body["chat_id"]))
+        assert chat is not None and chat.title == "Bakery landing page"
+
+
+def test_first_analysis_names_placeholder_chat_without_renaming_followups(auth_env) -> None:
+    client, _, _ = auth_env
+    project = client.post("/api/v1/projects", json={"name": "Bakery"}).json()
+    chat = client.post(f"/api/v1/projects/{project['id']}/chats", json={"title": "New chat"}).json()
+    url = f"/api/v1/projects/{project['id']}/chats/{chat['id']}"
+    app.dependency_overrides[get_analysis_provider] = lambda: MockGeminiProvider(GeminiExtraction(title="Bakery landing page"))
+    first = client.post(f"{url}/analyses", json={"text": "Build a bakery landing page."})
+    assert first.status_code == 201
+    assert client.get(url).json()["title"] == "Bakery landing page"
+    app.dependency_overrides[get_analysis_provider] = lambda: MockGeminiProvider(GeminiExtraction(title="Add online ordering"))
+    followup = client.post(f"{url}/analyses", json={"text": "Also add online ordering."})
+    assert followup.status_code == 201
+    assert client.get(url).json()["title"] == "Bakery landing page"
 
 
 def test_quick_analysis_is_idempotent_on_request_token(auth_env) -> None:
@@ -141,32 +169,26 @@ def test_quick_analysis_token_gc_removes_rows_older_than_24h(auth_env) -> None:
         assert db.scalar(select(Project).where(Project.id == body["project_id"])) is not None
 
 
-def test_refine_title_prefers_brief_heading_then_confirmed_requirement() -> None:
+def test_refine_title_uses_only_explicit_analysis_title() -> None:
     assert refine_title_from_response(
-        {"brief_markdown": "# Bakery landing page\n\nBody."},
-        "pasted text",
+        {"chat_title": "Bakery landing page", "brief_markdown": "# Draft brief\n\nBody."},
     ) == "Bakery landing page"
     assert refine_title_from_response(
-        {"brief_markdown": "no heading", "requirements": [
-            {"status": "unclear", "statement": "ignored"},
-            {"status": "confirmed", "statement": "Deliver by Friday."},
-        ]},
-        "pasted text",
-    ) == "Deliver by Friday"
-    assert refine_title_from_response({"brief_markdown": "", "requirements": []}, "x") is None
+        {"brief_markdown": "# Draft brief", "requirements": [{"status": "confirmed", "statement": "Deliver by Friday."}]},
+    ) is None
+    assert refine_title_from_response({"chat_title": "Draft brief"}) is None
+    assert refine_title_from_response({"brief_markdown": "", "requirements": []}) is None
 
 
 def test_quick_analysis_renames_auto_created_project_and_chat_when_response_offers_a_title(auth_env) -> None:
     client, engine, _ = auth_env
     body = _quick(client, request_token="tok-rename")
-    # The fixture pipeline produces a brief_markdown; whatever the derived
-    # title was, the stored project/chat title should no longer equal the
-    # pasted-text derivation when a better one is available.
+    # An explicit analysis title replaces the initial text-derived title.
     with Session(engine) as db:
         project = db.scalar(select(Project).where(Project.id == body["project_id"]))
         chat = db.scalar(select(Chat).where(Chat.id == body["chat_id"]))
         assert project is not None and chat is not None
-        refined = refine_title_from_response(body["run"]["response"], body["run"]["response"]["input"]["text"])
+        refined = refine_title_from_response(body["run"]["response"])
         if refined:
             assert project.name == refined[:120]
             assert chat.title == refined[:120]

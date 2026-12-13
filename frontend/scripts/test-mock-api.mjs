@@ -18,6 +18,7 @@ const { clarificationPresets } = await import(`data:text/javascript;base64,${Buf
 const technologyPresetSource = readFileSync('src/lib/technologyPresets.ts', 'utf8')
 const technologyPresetModule = ts.transpileModule(technologyPresetSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const { technologyPresets } = await import(`data:text/javascript;base64,${Buffer.from(technologyPresetModule).toString('base64')}`)
+const titlesSource = readFileSync('src/lib/titles.ts', 'utf8').replaceAll('export ', '')
 const source = readFileSync('src/lib/mockApi.ts', 'utf8').replace(
   "import fixture from '../../../shared/fixtures/analysis-full-pipeline.json'",
   `const fixture = ${JSON.stringify(fixture)}`,
@@ -36,6 +37,9 @@ const source = readFileSync('src/lib/mockApi.ts', 'utf8').replace(
 ).replace(
   "import { technologyPresets } from './technologyPresets'",
   `const technologyPresets = ${JSON.stringify(technologyPresets)}`,
+).replace(
+  "import { deriveChatTitle, deriveProjectTitle } from './titles'",
+  titlesSource,
 )
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
@@ -54,6 +58,7 @@ const input = {
   project_type: 'software',
 }
 const run = await mockApi.createAnalysis(project.id, chat.id, input)
+assert.equal(run.response.chat_title, fixture.chat_title)
 assert.equal((await mockApi.getAnalysis(project.id, chat.id, run.id)).response.input.text, input.text)
 assert.ok(run.response.requirements.some((item) => item.status === 'confirmed'))
 const knowledge = await mockApi.getProjectKnowledge(project.id)
@@ -80,5 +85,8 @@ const stacks = await mockApi.rerankTechnology(project.id, chat.id, run.id, techn
 assert.equal(stacks.ranked_candidates.length, run.response.stack_candidates.length)
 assert.ok(stacks.ranked_candidates.every((item, index, all) => index === 0 || (all[index - 1].score ?? 0) >= (item.score ?? 0)))
 assert.equal((await mockApi.gmailStatus()).connected, false)
+const quick = await mockApi.quickAnalysis({ input, request_token: 'title-check' })
+const quickProjectChats = await mockApi.listChats(quick.project_id)
+assert.equal(quickProjectChats.find((item) => item.id === quick.chat_id)?.title, fixture.chat_title)
 await assert.rejects(() => mockApi.gmailConnect(), /backend API/)
 console.log('Mock frontend workflow passed: project → chat → analysis → brief versions → clarifications → action plan → stack ranking')

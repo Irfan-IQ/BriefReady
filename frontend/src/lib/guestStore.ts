@@ -229,6 +229,7 @@ function fallbackAnalysis(input: ClientInput, runId: string): AnalysisResponse {
   }
   return {
     analysis_id: runId,
+    chat_title: deriveChatTitle(input.text),
     analysis_status: 'degraded',
     warnings: ['No fixture analysis exists for this request.'],
     input,
@@ -603,6 +604,7 @@ export const guestStore: BriefReadyApi = {
     }
 
     const timestamp = now()
+    if (chat.title === 'New chat' && (snapshot.analyses[chatId] ?? []).length === 0) chat.title = analysisResponse.chat_title
     const run: GuestAnalysisRun = {
       id: runId,
       chat_id: chatId,
@@ -676,6 +678,15 @@ export const guestStore: BriefReadyApi = {
     }
 
     const run = await this.createAnalysis(projectId, chatId, input)
+    if (createdChat && run.response.chat_title?.trim()) {
+      const snapshot = loadSnapshot()
+      const chat = (snapshot.chats[projectId] ?? []).find((item) => item.id === chatId)
+      if (chat) {
+        chat.title = run.response.chat_title
+        chat.updated_at = now()
+        saveSnapshot(snapshot)
+      }
+    }
 
     const fresh = loadQuickTokens()
     const stale = Date.now() - QUICK_TOKEN_TTL_MS

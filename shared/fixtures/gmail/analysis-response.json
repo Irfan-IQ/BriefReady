@@ -1,5 +1,6 @@
 {
   "analysis_id": "2c02014f-a5e2-4ea6-be71-21f288ae2666",
+  "chat_title": "Client email request",
   "analysis_status": "degraded",
   "warnings": [
     "Gemini extraction is mocked; review findings before relying on this brief.",

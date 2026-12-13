@@ -21,6 +21,7 @@ class Finding(BaseModel):
 
 
 class GeminiExtraction(BaseModel):
+    title: str = Field(default="", description="Short title summarizing the client's request")
     findings: list[Finding] = Field(default_factory=list)
 
 
