@@ -33,25 +33,18 @@ The analysis is grounded in the client's original wording and keeps evidence att
 Create a structured brief from a client request, review it in Preview mode, switch to Markdown, copy it, download it, and save new versions.
 
 ![Editable project brief](screenshots/ss9.jpeg)
-![Markdown project brief](screenshots/ss10.jpeg)
 
 #### Evidence-backed requirement extraction
 
 BriefReady keeps the generated brief grounded in the original request and separates what is confirmed from what still needs clarification.
 
-![Evidence-backed brief analysis](screenshots/ss9.jpeg)
-
 #### Confirmed, vague, and missing requirements
 
-Make uncertainty visible before development begins. Confirmed requirements stay distinct from details that are vague or missing.
-
-![Requirement certainty in the brief](screenshots/ss9.jpeg)
+Make uncertainty visible before development begins. Confirmed requirements stay distinct from details that are vague or missing in the overall brief view above.
 
 #### Confirmed-details checklist
 
-Track the requirements that the client has explicitly confirmed with a focused must-have checklist.
-
-![Confirmed details checklist](screenshots/ss11.jpeg)
+Track the requirements that the client has explicitly confirmed with a focused must-have checklist. The confirmed requirements are surfaced directly inside the overall brief view above.
 
 #### Smart clarification questions
 
@@ -69,33 +62,21 @@ Turn requirements into an ordered execution plan with stages, task dependencies,
 
 Compare candidate stacks using weighted Multi-Criteria Decision Analysis (MCDA), with scores, technology components, advantages, and tradeoffs.
 
-![Technology stack recommendations](screenshots/ss6.jpeg)
-
 #### Personal accounts and access
 
 Create an account, sign in securely, and keep project work associated with the right user.
-
-![BriefReady sign up](screenshots/ss1.jpeg)
-![BriefReady login](screenshots/ss2.jpeg)
 
 #### Multiple projects and conversations
 
 Create separate projects for different clients or initiatives, then keep project conversations and details organized in one workspace.
 
-![Create a project](screenshots/ss4.jpeg)
-![Project workspace](screenshots/ss5.jpeg)
-
 #### Shared project context
 
-Project details, chats, and shared context stay together so important decisions carry across conversations.
-
-![Shared project context](screenshots/ss5.jpeg)
+Project details, chats, and shared context stay together so important decisions carry across conversations. The main workspace shown at the top of this README is the clearest view of this flow.
 
 #### Brief version saving and retrieval
 
-Save new brief versions and move between Preview and Markdown views while keeping the latest project understanding accessible.
-
-![Brief version preview](screenshots/ss9.jpeg)
+Save new brief versions and move between Preview and Markdown views while keeping the latest project understanding accessible. The overall brief screen above shows the version selector and save controls.
 
 #### Optional Gmail connector
 
@@ -165,7 +146,7 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 
 ## Screenshots
 
-The latest UI captures are available in [`screenshots/`](screenshots/). Each implemented feature above is paired with its closest matching product screen.
+The README uses four focused product screenshots from [`screenshots/`](screenshots/): the main workspace, the overall brief, ranked clarification questions, and the actionable draft.
 
 ## Local development
 
