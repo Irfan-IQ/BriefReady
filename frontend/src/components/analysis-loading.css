@@ -17,8 +17,9 @@
 .analysis-loading-bar { flex: 1; height: 11px; overflow: hidden; border-radius: 7px; background: #f1eafb; }
 .analysis-loading-bar i { display: block; height: 100%; border-radius: 7px; background: #cdbcee; transform-origin: left; }
 .analysis-loading-row:nth-child(odd) .analysis-loading-bar i { background: #bba5e8; }
+.analysis-loading-note { margin: 14px 0 0; color: #716483; font-size: 12px; line-height: 1.6; text-align: center; }
 .analysis-loading-reveal .analysis-loading-bg { opacity: 0; }
-.analysis-loading-reveal .analysis-loading-head,.analysis-loading-reveal .analysis-loading-track,.analysis-loading-reveal .analysis-loading-rows { opacity:0; transition:opacity .26s ease; }
+.analysis-loading-reveal .analysis-loading-head,.analysis-loading-reveal .analysis-loading-track,.analysis-loading-reveal .analysis-loading-rows,.analysis-loading-reveal .analysis-loading-note { opacity:0; transition:opacity .26s ease; }
 .analysis-loading-reveal .analysis-loading-card { animation:none; background:#f6edfe; border-color:#e3d2f7; box-shadow:none; }
 @keyframes analysis-card-in { from { opacity: 0; transform: translateY(21px) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes analysis-loading-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }

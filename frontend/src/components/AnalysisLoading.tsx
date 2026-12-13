@@ -79,6 +79,7 @@ function LoadingScreen({ state, close }: { state: LoadingState; close: () => voi
           <span className="analysis-loading-bar"><i style={{ width: `${width}%`, transform: `scaleX(${canReveal ? 1 : rowProgress})` }} /></span>
         </div>
       })}</div>
+      <p className="analysis-loading-note">Gemini is preparing your brief. This can take a little time.</p>
     </div>
   </div>
 }
