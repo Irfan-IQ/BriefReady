@@ -143,29 +143,6 @@ export function WorkspaceOverview() {
         {hasValidAnalysisDate ? <time dateTime={run.data.created_at}><Clock3 size={14} aria-hidden />Analysed on {new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(analysisDate)}</time> : <span className="br-analysis-date">Analysis date unavailable</span>}
         <div className="br-menu-wrap"><button type="button" className="br-plain-icon" aria-label="Analysis menu" aria-expanded={menuOpen} onClick={(event) => { setMenuAnchor(event.currentTarget); setMenuOpen((value) => !value) }}><MoreVertical size={19} /></button>{menuOpen && menuAnchor && <FloatingMenu anchor={menuAnchor} onClose={() => setMenuOpen(false)} className="br-menu"><button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setChangesOpen(true) }}>Changes</button></FloatingMenu>}</div>
       </header>
-      {response.analysis_status === 'degraded' && <div className="br-warning" role="status">
-        <AlertTriangle size={16} aria-hidden />
-        {response.warnings?.length ? <details>
-          <summary>Analysis needs review. View reasons.</summary>
-          <ul>{response.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
-        </details> : <span>Analysis needs review. Some findings may be unavailable.</span>}
-      </div>}
-
-      {response.verification && response.verification.status !== 'not_run' && <details className="br-verification">
-        <summary>Grounding checks: {response.verification.status === 'needs_review' ? 'review needed' : response.verification.status === 'limited' ? 'limited coverage' : 'no issues detected'}</summary>
-        <p>The LLM wrote this brief. Independent checks can request an LLM revision when they find inconsistencies. These checks do not guarantee that every claim is correct.</p>
-        {!!response.verification.revision_attempts && <p>
-          Automatic review: {response.verification.revision_attempts} revision attempt(s), {response.verification.revision_history?.filter((attempt) => attempt.accepted).length ?? 0} accepted.
-          {response.verification.issues.length > 0 ? ' Some points still need your review.' : ' No flagged issues remain in the final draft.'}
-        </p>}
-        {response.verification.issues.length > 0 && <ul>{response.verification.issues.map((issue, index) => <li key={index}>
-          <strong>{issue.requirement_id ? `Requirement ${issue.requirement_id}` : 'Brief'}:</strong> {issue.message}
-          <blockquote>{issue.generated_quote}</blockquote>
-          {issue.source_quote && <p>Source: {issue.source_quote}</p>}
-        </li>)}</ul>}
-        {response.verification.limitations.length > 0 && <ul>{response.verification.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul>}
-      </details>}
-
       <section className="br-brief-section" aria-label="Overall Brief">
         <header className="br-brief-header">
           <Sparkles size={20} />
