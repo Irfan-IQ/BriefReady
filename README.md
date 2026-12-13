@@ -1,62 +1,249 @@
 # BriefReady
 
-BriefReady turns vague client requests into evidence-backed project briefs. The backend analyzes pasted plain text through Gemini, spaCy, and Regex extractors, and stores project, chat, analysis, and brief history in PostgreSQL. Mock Gemini mode is available only when explicitly configured for offline development or testing. The frontend can use a local sample store or the real API.
+> Turn messy client requests into clear, evidence-backed project briefs.
 
-## Structure
+BriefReady is an AI-assisted requirements workspace for developers and project teams. It transforms an unstructured client request into a reviewable brief with confirmed, unclear, and missing requirements—then helps the team decide what to clarify, what to build first, and which technology stacks may fit the project.
+
+## Try the deployed app
+
+- **Frontend:** [brief-ready-dev.vercel.app](https://brief-ready-dev.vercel.app/)
+- **Backend API:** [briefready-75d8.onrender.com](https://briefready-75d8.onrender.com)
+- **API health check:** [`/api/v1/health`](https://briefready-75d8.onrender.com/api/v1/health)
+
+## Why BriefReady?
+
+Client requests often mix goals, constraints, guesses, and unanswered questions in one long message. BriefReady creates a shared, structured understanding before implementation begins.
+
+The analysis is grounded in the client’s original wording and keeps evidence attached to extracted requirements. It does not present assumptions as confirmed facts.
+
+## Features
+
+### Implemented
+
+- **Editable project briefs** with preview and Markdown views
+- **Evidence-backed requirement extraction** from the original request
+- Clear separation of **Confirmed**, **Vague**, and **Missing** information
+- A checklist of confirmed requirements, including features, deliverables, dates, and responsibilities
+- **Smart clarification questions** ranked using TOPSIS across business impact, dependency, and urgency
+- **Actionable Draft** generation with ordered tasks, dependencies, stages, and blocking clarifications
+- **AI-powered tech-stack recommendations** ranked with weighted Multi-Criteria Decision Analysis (MCDA)
+- Personal accounts with sign-up, login, logout, and session-based access
+- Multiple projects and project-specific conversations
+- Shared project context across chats
+- Brief version saving and retrieval
+- Optional Gmail connector code for importing email context and preparing drafts; Gmail OAuth is not part of the current deployed scope
+
+### Roadmap
+
+The updated product overview identifies these as future work:
+
+- Multiple input formats, including voice and document uploads
+- Version comparison for common, changed, and contradictory requirements
+- A shareable client clarification form with response-driven project updates
+- Production hardening, broader validation, and an open-source/self-hosting release
+
+## How it works
 
 ```text
-SOLUTION.md          Project specification
-backend/             FastAPI, extraction modules, SQLAlchemy models and Alembic migrations
-frontend/            React, Vite, TypeScript and Tailwind CSS
-shared/fixtures/     Sample client requests and mock analysis JSON
-docs/API_CONTRACTS.md Public data models and HTTP contract
-AGENTS.md            Architecture and contributor conventions
+Client request
+      │
+      ▼
+Text normalization and project context
+      │
+      ▼
+Hybrid analysis: Gemini + NLP + Regex
+      │
+      ▼
+Confirmed / Vague / Missing requirements
+      │
+      ├── Editable brief and evidence
+      ├── Ranked clarification questions
+      ├── Dependency-aware action plan
+      └── MCDA-ranked technology stacks
 ```
 
-## Prerequisites
+## Architecture
 
-- Node.js 20.19+ or 22.12+ and npm
-- Python 3.11–3.14 (use a version supported by spaCy)
-- PostgreSQL for the connected project/chat workflow
+```text
+frontend/   React + TypeScript + Vite
+                │ REST API
+                ▼
+backend/    FastAPI + Pydantic + SQLAlchemy
+                │
+        ┌───────┼────────┐
+        ▼       ▼        ▼
+   Gemini API PostgreSQL  Optional Gmail API
+```
 
-## Frontend
+### Main analysis pipeline
 
-```sh
-cd frontend
+1. Normalize the client request and any shared project context.
+2. Extract candidate requirements using a combination of Gemini, NLP, and regex-based signals.
+3. Preserve source evidence and classify each requirement by certainty.
+4. Generate an editable Markdown brief.
+5. Rank clarifications, generate an actionable draft, and recommend technology stacks when requested.
+
+## Technology stack
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite, React Router, Tailwind CSS, Lucide React |
+| Backend | Python, FastAPI, Pydantic, Uvicorn |
+| AI | Google Gemini via `google-genai` |
+| Analysis | Hybrid LLM, NLP, and regex extraction; TOPSIS; MCDA; DAG/Kahn task ordering |
+| Data | PostgreSQL, SQLAlchemy, Alembic |
+| Authentication | Cookie-based sessions, password hashing, optional Gmail OAuth integration |
+| Deployment | Vercel frontend, Render backend |
+
+## Screenshots
+
+The latest UI captures are available in [`screenshots/`](screenshots/).
+
+### Account creation
+
+![BriefReady account creation](screenshots/ss12.jpeg)
+
+### Login
+
+![BriefReady login](screenshots/ss2.jpeg)
+
+### Product workflow
+
+The product overview in the updated submission PDF covers the editable brief, confirmed-details checklist, requirement separation, clarification ranking, action planning, and technology recommendations.
+
+## Local development
+
+### Prerequisites
+
+- Node.js 20+
+- Python 3.11+
+- PostgreSQL 14+ for persistent accounts and project data
+- A Gemini API key for live analysis
+
+### 1. Start the backend
+
+```bash
+cd backend
+python -m venv .venv
+
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+
+# macOS/Linux
+# source .venv/bin/activate
+
+pip install -r requirements.txt
 cp .env.example .env
+```
+
+Set at least these values in `backend/.env`:
+
+```env
+DATABASE_URL=postgresql+psycopg://USER:PASSWORD@localhost:5432/briefready
+GEMINI_API_KEY=your_gemini_api_key
+ANALYSIS_PROVIDER=gemini
+GEMINI_MOCK_MODE=false
+CORS_ORIGINS=["http://localhost:5173"]
+```
+
+Run the database migrations and API:
+
+```bash
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
+
+The API will be available at `http://localhost:8000`. FastAPI’s interactive documentation is available at `http://localhost:8000/docs`.
+
+### 2. Start the frontend
+
+In a second terminal:
+
+```bash
+cd frontend
 npm install
+cp .env.example .env
 npm run dev
 ```
 
-Open `http://localhost:5173`. With `VITE_USE_MOCK_API=true`, project/chat/analysis/brief data stays in browser localStorage, and the prefilled bakery request uses `shared/fixtures/analysis-website.json`. Other text is stored without fabricated findings. Set `VITE_USE_MOCK_API=false` to use FastAPI after configuring PostgreSQL. On Windows PowerShell, use `Copy-Item .env.example .env` and `npm.cmd` if `npm.ps1` is blocked.
+For live backend integration, set:
 
-Checks: `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run test:mock`. With a local backend running in mock Gemini mode, set `BRIEFREADY_TEST_API_URL=http://127.0.0.1:8000` and run `npm run test:real-api` to verify the frontend API adapter against FastAPI.
-
-## Backend
-
-```sh
-cd backend
-python -m venv .venv
-# Activate .venv for your shell, then:
-python -m pip install -r requirements-dev.txt
-cp .env.example .env
-# Create the briefready PostgreSQL database and set DATABASE_URL in .env.
-alembic upgrade head
-uvicorn app.main:app --reload
+```env
+VITE_API_BASE_URL=http://localhost:8000
+VITE_USE_MOCK_API=false
 ```
 
-The initial migration creates projects, chats, messages, analysis runs, and brief versions. Open `http://localhost:8000/api/v1/health` for `{"status":"ok"}` or `http://localhost:8000/docs` for OpenAPI. `POST /api/v1/analyze` remains stateless; `POST /api/v1/projects/{project_id}/chats/{chat_id}/analyses` persists the request, response, and first brief version. Mock mode (`ANALYSIS_PROVIDER=mock`) makes no Gemini request and is intended only for local/offline work. Production uses Gemini by default: set `GEMINI_API_KEY` plus optional `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, and so on, only in backend/Render secrets. The backend automatically fails over eligible keys without exposing them; missing or exhausted credentials return a clear service error rather than mock output. On PowerShell, activate with `.venv\Scripts\Activate.ps1` if allowed, or call `.venv\Scripts\python.exe` directly; use `Copy-Item` for the environment file.
+For frontend-only development, keep `VITE_USE_MOCK_API=true`.
 
-Run backend checks from `backend/` with `python -m pytest`. Tests use an isolated SQLite database for the mock workflow. A PostgreSQL server is required for production migrations and persistence.
+## Useful commands
 
-Both analysis routes disclose reduced coverage through `analysis_status=degraded` and `warnings` when mock Gemini, a reduced spaCy mode, or an extractor failure is involved. This keeps the offline workflow usable without presenting partial results as complete.
+### Frontend
 
-## Environment and contracts
+```bash
+npm run dev          # Start Vite
+npm run build        # Create a production build
+npm run preview      # Preview the production build
+npm run lint         # Run ESLint
+npm run typecheck    # Run TypeScript checks
+npm run test:mock    # Exercise the mock API flow
+npm run test:real-api
+```
 
-`backend/.env.example` documents `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANALYSIS_PROVIDER`, `CORS_ORIGINS`, cookie-session settings, and the optional Gmail connector settings. With `VITE_USE_MOCK_API=false`, visitors start in guest mode (`localStorage` key `briefready:guest:v1`) and can sign up or log in at any time to migrate their local projects to PostgreSQL; see [backend auth & migration setup](backend/README.md). `frontend/.env.example` documents `VITE_API_BASE_URL` and `VITE_USE_MOCK_API`. Only `VITE_` variables are exposed to browser code; keep credentials on the backend. See [API contracts](docs/API_CONTRACTS.md) for schemas and evidence offsets.
+### Backend
 
-### Optional Gmail connector
+```bash
+pytest
+```
 
-The connector is off by default. Configure `GMAIL_ENABLED=true`, a Google OAuth Web client, exact callback URI, a Fernet encryption key, and the trusted frontend origin in `backend/.env`; apply `alembic upgrade head`. Use Google Cloud Console to enable the Gmail API and register `http://localhost:8000/api/v1/gmail/callback` for local development. The frontend must send cookies (`credentials: 'include'`) to Gmail and Gmail-imported project routes. Selected email or thread imports use the existing analysis pipeline. Reply previews and Gmail drafts require explicit action; the API cannot send email. See [Gmail integration setup and contracts](docs/GMAIL_INTEGRATION.md) and [frontend handover](docs/FRONTEND_HANDOVER.md).
+The backend test suite covers authentication, analysis contracts, clarification ranking, action briefs, technology ranking, project metadata, Gmail flows, and migration behavior.
 
-The [project specification](SOLUTION.md) also describes document/audio ingestion and shared project uploads; those remain outside this work. spaCy uses `en_core_web_sm` when installed; otherwise it runs a conservative token-level fallback with a warning in the response. To enable full parsing locally, run `python -m spacy download en_core_web_sm` in the backend environment.
+## Environment variables
+
+The complete examples are in [`backend/.env.example`](backend/.env.example) and [`frontend/.env.example`](frontend/.env.example).
+
+Important backend settings include:
+
+- `DATABASE_URL` — PostgreSQL connection string
+- `GEMINI_API_KEY` and optional numbered fallback keys — server-only Gemini credentials
+- `GEMINI_MODEL` — Gemini model name
+- `ANALYSIS_PROVIDER` and `GEMINI_MOCK_MODE` — live or offline analysis mode
+- `CORS_ORIGINS` — allowed frontend origins
+- `SESSION_COOKIE_*` — session cookie configuration
+- `GMAIL_ENABLED` and Google OAuth variables — optional Gmail integration
+
+Never commit `.env` files, API keys, database credentials, or OAuth secrets.
+
+## Repository structure
+
+```text
+BriefReady/
+├── backend/
+│   ├── app/                 # FastAPI application, analysis engines, routes, integrations
+│   ├── alembic/             # Database migrations
+│   ├── tests/               # Backend tests
+│   └── requirements.txt
+├── frontend/
+│   ├── src/                 # React routes, components, API client, styles
+│   ├── public/              # Static assets and technology logos
+│   └── package.json
+├── shared/fixtures/         # API and analysis fixtures
+└── screenshots/             # Product screenshots
+```
+
+## Team
+
+BriefReady was built by **Team Rosters**:
+
+- Siddharth Krishna S
+- Adhitya R
+- Irfan Ul Haq N
+- Mohan S
+- Gokul Nath N
+
+## AI assistance
+
+**Gemini was the only AI assistance used. Most of the coding and implementation was done by us, the five members of Team Rosters.**
+
+## License
+
+No license has been specified for this repository yet.
