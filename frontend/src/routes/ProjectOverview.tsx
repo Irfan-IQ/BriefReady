@@ -1,26 +1,35 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { MessageSquare, Plus, Mail, CheckCircle2, AlertCircle, FileText } from 'lucide-react'
 import { isMockMode } from '../lib/api'
 import { useApi, useChats, useProject, useProjectKnowledge } from '../lib/hooks'
 import { ProjectContextPanel } from '../components/ProjectContextPanel'
+import { ChatComposer } from '../components/ChatComposer'
 import type { GmailConnectionStatus } from '../types/gmail'
 
 export function ProjectOverview() {
   const api = useApi()
+  const navigate = useNavigate()
   const { projectId } = useParams()
   const { data: project } = useProject(projectId)
   const { data: chats, reload: reloadChats, loading } = useChats(projectId)
   const knowledge = useProjectKnowledge(projectId, 1)
-  const [chatTitle, setChatTitle] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [blankBusy, setBlankBusy] = useState(false)
+  const [blankError, setBlankError] = useState('')
 
-  async function createChat(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!projectId || !chatTitle.trim()) return
-    setBusy(true)
-    try { await api.createChat(projectId, chatTitle); setChatTitle(''); reloadChats() }
-    finally { setBusy(false) }
+  async function createBlankChat() {
+    if (!projectId) return
+    setBlankBusy(true)
+    setBlankError('')
+    try {
+      const chat = await api.createChat(projectId, 'New chat')
+      reloadChats()
+      navigate(`/app/p/${projectId}/c/${chat.id}`)
+    } catch (reason) {
+      setBlankError((reason as Error).message)
+    } finally {
+      setBlankBusy(false)
+    }
   }
 
   if (!projectId) return null
@@ -46,18 +55,32 @@ export function ProjectOverview() {
         </div>
       </header>
 
+      <ChatComposer
+        scope={{ kind: 'project', projectId }}
+        heading="New chat in this project"
+        subheading="Paste a client message — a chat is created automatically and the analysis runs."
+        onAfterSubmit={reloadChats}
+      />
+
       <div className="overview-grid">
         <section className="card overview-card">
           <div className="card-head">
             <h3>Conversations</h3>
             <span className="card-count">{chats?.length ?? 0}</span>
           </div>
-          <form onSubmit={createChat} className="create-row compact">
-            <input aria-label="New chat title" value={chatTitle} onChange={(event) => setChatTitle(event.target.value)} placeholder="New chat title" maxLength={120} />
-            <button type="submit" className="primary-button" disabled={busy || !chatTitle.trim()}><Plus size={14} /> New chat</button>
-          </form>
+          <div className="chat-list-actions">
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => void createBlankChat()}
+              disabled={blankBusy}
+            >
+              <Plus size={13} aria-hidden /> {blankBusy ? 'Creating…' : 'New blank chat'}
+            </button>
+          </div>
+          {blankError && <div role="alert" className="message-banner error-banner inline">{blankError}</div>}
           {loading && !chats ? <p className="muted-note">Loading…</p> : chats && chats.length === 0 ? (
-            <div className="empty-card inline"><h3>No chats yet</h3><p>Start a chat to analyse a request.</p></div>
+            <div className="empty-card inline"><h3>No chats yet</h3><p>Paste a message above to start one.</p></div>
           ) : (
             <ul className="chat-list">
               {chats?.map((chat) => (
