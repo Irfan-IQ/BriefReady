@@ -131,6 +131,9 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .primary-button:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .primary-button:disabled { background: var(--border-strong); border-color: var(--border-strong); color: #fff; opacity: 1; }
 .button-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .75s linear infinite; vertical-align: -2px; margin-right: 4px; }
+.br-continue-conversation { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; padding: 8px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font-size: 13px; font-weight: 600; }
+.br-continue-conversation:hover { background: var(--accent-soft); border-color: var(--border-strong); }
+.br-analysis-header time, .br-analysis-date { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .sample-note { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 10px 0 0; }
 .history-empty { padding: 20px; color: var(--muted); font-size: 13px; }

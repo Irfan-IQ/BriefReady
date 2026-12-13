@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, CheckCircle2, Copy, FileText, HelpCircle, History, Layers3, MessageCircle, MoreVertical, Send, Sparkles, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, Copy, FileText, HelpCircle, History, Layers3, MessageCircle, MoreVertical, Send, Sparkles, Zap } from 'lucide-react'
 import { FloatingMenu } from '../components/FloatingMenu'
 import { BriefEditor } from '../components/BriefEditor'
 import { Modal } from '../components/Modal'
@@ -35,6 +35,7 @@ export function WorkspaceOverview() {
   }, [run.loading, run.data, run.error, projectId, chatId, runId, analysisLoading])
   const [openPane, setOpenPane] = useState<ActionTab | null>(null)
   const [followUp, setFollowUp] = useState('')
+  const [followUpOpen, setFollowUpOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -92,6 +93,8 @@ export function WorkspaceOverview() {
   }
 
   const response = run.data?.response
+  const analysisDate = run.data?.created_at ? new Date(run.data.created_at) : null
+  const hasValidAnalysisDate = !!analysisDate && Number.isFinite(analysisDate.getTime())
   const confirmedCount = useMemo(() => response?.requirements.filter((item) => item.status === 'confirmed').length ?? 0, [response])
   const unclear = response?.requirements.filter((item) => item.status === 'unclear').length ?? 0
   const missing = response?.requirements.filter((item) => item.status === 'missing').length ?? 0
@@ -131,7 +134,7 @@ export function WorkspaceOverview() {
       <header className="br-analysis-header">
         <MessageCircle size={25} className="br-purple" />
         <h1>{project?.name ?? response.chat_title ?? 'Chat'} – Requirement Analysis</h1>
-        <time dateTime={run.data.created_at}>{new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(run.data.created_at))}</time>
+        {hasValidAnalysisDate ? <time dateTime={run.data.created_at}><Clock3 size={14} aria-hidden />Analysed on {new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(analysisDate)}</time> : <span className="br-analysis-date">Analysis date unavailable</span>}
         <div className="br-menu-wrap"><button type="button" className="br-plain-icon" aria-label="Analysis menu" aria-expanded={menuOpen} onClick={(event) => { setMenuAnchor(event.currentTarget); setMenuOpen((value) => !value) }}><MoreVertical size={19} /></button>{menuOpen && menuAnchor && <FloatingMenu anchor={menuAnchor} onClose={() => setMenuOpen(false)} className="br-menu"><button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setChangesOpen(true) }}>Changes</button></FloatingMenu>}</div>
       </header>
       {response.analysis_status === 'degraded' && <div className="br-warning" role="status"><AlertTriangle size={16} /> Analysis needs review. Some findings may be unavailable.</div>}
@@ -197,7 +200,7 @@ export function WorkspaceOverview() {
         {response.questions.length > 3 && <button type="button" className="br-see-all br-see-all-btn" onClick={() => openQuestions(null)}>View All Questions <ArrowRight size={14} /></button>}
       </section>
 
-      <form className="br-composer" onSubmit={(event) => void submitFollowUp(event)}><input aria-label="Follow-up details" placeholder="Ask a follow-up or add more details..." value={followUp} onChange={(event) => setFollowUp(event.target.value)} /><button type="submit" aria-label="Analyze follow-up" className="br-send" disabled={busy || !followUp.trim()}><ArrowRight size={19} /></button></form>
+      {followUpOpen ? <form className="br-composer" onSubmit={(event) => void submitFollowUp(event)}><input aria-label="Follow-up details" placeholder="Ask a follow-up or add more details..." value={followUp} onChange={(event) => setFollowUp(event.target.value)} /><button type="submit" aria-label="Analyze follow-up" className="br-send" disabled={busy || !followUp.trim()}><ArrowRight size={19} /></button></form> : <button type="button" className="br-continue-conversation" onClick={() => setFollowUpOpen(true)}>Continue conversation <ArrowRight size={15} /></button>}
       {notice && <p className="br-inline-notice" role="status">{notice}</p>}{error && <p className="br-inline-error" role="alert">{error}</p>}
     </section>
 
