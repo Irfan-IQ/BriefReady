@@ -2,7 +2,15 @@
 
 > Turn messy client requests into clear, evidence-backed project briefs.
 
-BriefReady is an AI-assisted requirements workspace for developers and project teams. It transforms an unstructured client request into a reviewable brief with confirmed, unclear, and missing requirements—then helps the team decide what to clarify, what to build first, and which technology stacks may fit the project.
+BriefReady is an AI-assisted requirements workspace for developers and project teams. It transforms an unstructured client request into a reviewable brief with confirmed, unclear, and missing requirements, then helps the team decide what to clarify, what to build first, and which technology stacks may fit the project.
+
+<p align="center">
+  <a href="https://brief-ready-dev.vercel.app/">
+    <img src="screenshots/ss5.jpeg" alt="BriefReady project workspace" width="900">
+  </a>
+</p>
+
+<p align="center"><strong>See the live demo:</strong> <a href="https://brief-ready-dev.vercel.app/">brief-ready-dev.vercel.app</a></p>
 
 ## Try the deployed app
 
@@ -14,24 +22,84 @@ BriefReady is an AI-assisted requirements workspace for developers and project t
 
 Client requests often mix goals, constraints, guesses, and unanswered questions in one long message. BriefReady creates a shared, structured understanding before implementation begins.
 
-The analysis is grounded in the client’s original wording and keeps evidence attached to extracted requirements. It does not present assumptions as confirmed facts.
+The analysis is grounded in the client's original wording and keeps evidence attached to extracted requirements. It does not present assumptions as confirmed facts.
 
 ## Features
 
 ### Implemented
 
-- **Editable project briefs** with preview and Markdown views
-- **Evidence-backed requirement extraction** from the original request
-- Clear separation of **Confirmed**, **Vague**, and **Missing** information
-- A checklist of confirmed requirements, including features, deliverables, dates, and responsibilities
-- **Smart clarification questions** ranked using TOPSIS across business impact, dependency, and urgency
-- **Actionable Draft** generation with ordered tasks, dependencies, stages, and blocking clarifications
-- **AI-powered tech-stack recommendations** ranked with weighted Multi-Criteria Decision Analysis (MCDA)
-- Personal accounts with sign-up, login, logout, and session-based access
-- Multiple projects and project-specific conversations
-- Shared project context across chats
-- Brief version saving and retrieval
-- Optional Gmail connector code for importing email context and preparing drafts; Gmail OAuth is not part of the current deployed scope
+#### Editable project briefs
+
+Create a structured brief from a client request, review it in Preview mode, switch to Markdown, copy it, download it, and save new versions.
+
+![Editable project brief](screenshots/ss9.jpeg)
+![Markdown project brief](screenshots/ss10.jpeg)
+
+#### Evidence-backed requirement extraction
+
+BriefReady keeps the generated brief grounded in the original request and separates what is confirmed from what still needs clarification.
+
+![Evidence-backed brief analysis](screenshots/ss9.jpeg)
+
+#### Confirmed, vague, and missing requirements
+
+Make uncertainty visible before development begins. Confirmed requirements stay distinct from details that are vague or missing.
+
+![Requirement certainty in the brief](screenshots/ss9.jpeg)
+
+#### Confirmed-details checklist
+
+Track the requirements that the client has explicitly confirmed with a focused must-have checklist.
+
+![Confirmed details checklist](screenshots/ss11.jpeg)
+
+#### Smart clarification questions
+
+Generate and rank questions using TOPSIS across business impact, dependency, and urgency. Select blocking questions and prepare them for the client.
+
+![Ranked clarification questions](screenshots/ss7.jpeg)
+
+#### Actionable Draft
+
+Turn requirements into an ordered execution plan with stages, task dependencies, ready work, and blockers that need answers first.
+
+![Actionable project draft](screenshots/ss8.jpeg)
+
+#### AI-powered tech-stack recommendations
+
+Compare candidate stacks using weighted Multi-Criteria Decision Analysis (MCDA), with scores, technology components, advantages, and tradeoffs.
+
+![Technology stack recommendations](screenshots/ss6.jpeg)
+
+#### Personal accounts and access
+
+Create an account, sign in securely, and keep project work associated with the right user.
+
+![BriefReady sign up](screenshots/ss1.jpeg)
+![BriefReady login](screenshots/ss2.jpeg)
+
+#### Multiple projects and conversations
+
+Create separate projects for different clients or initiatives, then keep project conversations and details organized in one workspace.
+
+![Create a project](screenshots/ss4.jpeg)
+![Project workspace](screenshots/ss5.jpeg)
+
+#### Shared project context
+
+Project details, chats, and shared context stay together so important decisions carry across conversations.
+
+![Shared project context](screenshots/ss5.jpeg)
+
+#### Brief version saving and retrieval
+
+Save new brief versions and move between Preview and Markdown views while keeping the latest project understanding accessible.
+
+![Brief version preview](screenshots/ss9.jpeg)
+
+#### Optional Gmail connector
+
+The repository includes Gmail integration code for importing email context and preparing drafts. Gmail OAuth is not part of the current deployed scope.
 
 ### Roadmap
 
@@ -46,32 +114,32 @@ The updated product overview identifies these as future work:
 
 ```text
 Client request
-      │
-      ▼
+      |
+      v
 Text normalization and project context
-      │
-      ▼
+      |
+      v
 Hybrid analysis: Gemini + NLP + Regex
-      │
-      ▼
+      |
+      v
 Confirmed / Vague / Missing requirements
-      │
-      ├── Editable brief and evidence
-      ├── Ranked clarification questions
-      ├── Dependency-aware action plan
-      └── MCDA-ranked technology stacks
+      |
+      +-- Editable brief and evidence
+      +-- Ranked clarification questions
+      +-- Dependency-aware action plan
+      +-- MCDA-ranked technology stacks
 ```
 
 ## Architecture
 
 ```text
 frontend/   React + TypeScript + Vite
-                │ REST API
-                ▼
+                | REST API
+                v
 backend/    FastAPI + Pydantic + SQLAlchemy
-                │
-        ┌───────┼────────┐
-        ▼       ▼        ▼
+                |
+        +-------+--------+
+        v       v        v
    Gemini API PostgreSQL  Optional Gmail API
 ```
 
@@ -97,19 +165,7 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 
 ## Screenshots
 
-The latest UI captures are available in [`screenshots/`](screenshots/).
-
-### Account creation
-
-![BriefReady account creation](screenshots/ss12.jpeg)
-
-### Login
-
-![BriefReady login](screenshots/ss2.jpeg)
-
-### Product workflow
-
-The product overview in the updated submission PDF covers the editable brief, confirmed-details checklist, requirement separation, clarification ranking, action planning, and technology recommendations.
+The latest UI captures are available in [`screenshots/`](screenshots/). Each implemented feature above is paired with its closest matching product screen.
 
 ## Local development
 
@@ -153,7 +209,7 @@ alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
 
-The API will be available at `http://localhost:8000`. FastAPI’s interactive documentation is available at `http://localhost:8000/docs`.
+The API will be available at `http://localhost:8000`. FastAPI's interactive documentation is available at `http://localhost:8000/docs`.
 
 ### 2. Start the frontend
 
@@ -203,13 +259,13 @@ The complete examples are in [`backend/.env.example`](backend/.env.example) and 
 
 Important backend settings include:
 
-- `DATABASE_URL` — PostgreSQL connection string
-- `GEMINI_API_KEY` and optional numbered fallback keys — server-only Gemini credentials
-- `GEMINI_MODEL` — Gemini model name
-- `ANALYSIS_PROVIDER` and `GEMINI_MOCK_MODE` — live or offline analysis mode
-- `CORS_ORIGINS` — allowed frontend origins
-- `SESSION_COOKIE_*` — session cookie configuration
-- `GMAIL_ENABLED` and Google OAuth variables — optional Gmail integration
+- `DATABASE_URL` - PostgreSQL connection string
+- `GEMINI_API_KEY` and optional numbered fallback keys - server-only Gemini credentials
+- `GEMINI_MODEL` - Gemini model name
+- `ANALYSIS_PROVIDER` and `GEMINI_MOCK_MODE` - live or offline analysis mode
+- `CORS_ORIGINS` - allowed frontend origins
+- `SESSION_COOKIE_*` - session cookie configuration
+- `GMAIL_ENABLED` and Google OAuth variables - optional Gmail integration
 
 Never commit `.env` files, API keys, database credentials, or OAuth secrets.
 
@@ -217,17 +273,17 @@ Never commit `.env` files, API keys, database credentials, or OAuth secrets.
 
 ```text
 BriefReady/
-├── backend/
-│   ├── app/                 # FastAPI application, analysis engines, routes, integrations
-│   ├── alembic/             # Database migrations
-│   ├── tests/               # Backend tests
-│   └── requirements.txt
-├── frontend/
-│   ├── src/                 # React routes, components, API client, styles
-│   ├── public/              # Static assets and technology logos
-│   └── package.json
-├── shared/fixtures/         # API and analysis fixtures
-└── screenshots/             # Product screenshots
++-- backend/
+|   +-- app/                 # FastAPI application, analysis engines, routes, integrations
+|   +-- alembic/             # Database migrations
+|   +-- tests/               # Backend tests
+|   +-- requirements.txt
++-- frontend/
+|   +-- src/                 # React routes, components, API client, styles
+|   +-- public/              # Static assets and technology logos
+|   +-- package.json
++-- shared/fixtures/         # API and analysis fixtures
++-- screenshots/             # Product screenshots
 ```
 
 ## Team
@@ -243,7 +299,3 @@ BriefReady was built by **Team Rosters**:
 ## AI assistance
 
 **Gemini was the only AI assistance used. Most of the coding and implementation was done by us, the five members of Team Rosters.**
-
-## License
-
-No license has been specified for this repository yet.
