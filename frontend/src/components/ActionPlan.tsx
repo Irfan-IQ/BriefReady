@@ -1,11 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, GitBranch, List, HelpCircle } from 'lucide-react'
+import { AlertTriangle, HelpCircle } from 'lucide-react'
 import { useApi } from '../lib/hooks'
 import type { ActionTask, ActionTaskCategory, ClarificationQuestion } from '../types/api'
 import type { ActionBriefResult } from '../types/engines'
-
-const PlanGraph = lazy(() => import('./PlanGraph'))
 
 interface Props {
   projectId: string
@@ -32,7 +30,6 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions }: Props
   const [plan, setPlan] = useState<ActionBriefResult | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(tasks.length > 0)
-  const [view, setView] = useState<'graph' | 'list'>('graph')
   const [activeId, setActiveId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -51,7 +48,6 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions }: Props
     [plan],
   )
   const levels = plan?.dependency_levels ?? []
-  const edges = plan?.edges ?? []
   const hasCycle = (plan?.cycle_task_ids.length ?? 0) > 0
 
   if (tasks.length === 0) {
@@ -73,14 +69,6 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions }: Props
   return (
     <section className="delivery-panel" aria-label="Action plan">
       <div className="plan-controls">
-        <div className="segmented" role="radiogroup" aria-label="Plan view">
-          <button type="button" role="radio" aria-checked={view === 'graph'} className={view === 'graph' ? 'active' : ''} onClick={() => setView('graph')}>
-            <GitBranch size={13} /> Graph
-          </button>
-          <button type="button" role="radio" aria-checked={view === 'list'} className={view === 'list' ? 'active' : ''} onClick={() => setView('list')}>
-            <List size={13} /> List
-          </button>
-        </div>
         <span className="muted-note">{tasks.length} tasks · {levels.length} stages · {blockedById.size} blocked</span>
       </div>
 
@@ -103,15 +91,9 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions }: Props
         </div>
       )}
 
-      {view === 'graph' && plan && !hasCycle && levels.length > 0 ? (
-        <Suspense fallback={<div className="plan-graph-fallback"><span className="button-spinner" /> Loading graph…</div>}>
-          <PlanGraph tasks={plan.tasks} levels={levels} edges={edges} blockedById={blockedById} activeId={activeId} onSelect={setActiveId} />
-        </Suspense>
-      ) : null}
-
-      {(view === 'list' || !plan || hasCycle || levels.length === 0) && (
+      {(
         <div className="plan-list">
-          {(plan?.ordered_tasks.length ? plan.ordered_tasks : tasks).map((task) => {
+          {(plan?.ordered_tasks.length ? plan.ordered_tasks : tasks).map((task, index) => {
             const blocked = blockedById.get(task.id)
             return (
               <article
@@ -122,7 +104,7 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions }: Props
               >
                 <header>
                   <span className={`category-chip ${categoryColors[task.category]}`}>{task.category}</span>
-                  <span className="priority-chip">P{task.priority}</span>
+                  <span className="priority-chip">Step {index + 1}</span>
                 </header>
                 <h5>{task.title}</h5>
                 <p>{task.description}</p>
