@@ -97,6 +97,37 @@ def test_complete_mock_project_analysis_and_brief_history() -> None:
         engine.dispose()
 
 
+def test_project_creation_metadata_and_context_are_persisted_together() -> None:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+
+    def test_db() -> Iterator[Session]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = test_db
+    try:
+        with TestClient(app) as client:
+            _authenticate(client, engine)
+            payload = {"name": "  Device launch  ", "client_name": "Acme", "project_type": "hardware",
+                       "deadline": "2027-03-15", "shared_context": "File: notes.txt\nBattery must last 8 hours.",
+                       "context_files": [{"name": "notes.txt", "size": 26}]}
+            response = client.post("/api/v1/projects", json=payload)
+            assert response.status_code == 201, response.text
+            project = response.json()
+            assert (project["name"], project["client_name"], project["project_type"], project["deadline"]) == (
+                "Device launch", "Acme", "hardware", "2027-03-15")
+            assert project["context_files"] == payload["context_files"]
+            assert client.get(f"/api/v1/projects/{project['id']}/context").json()["shared_context"] == payload["shared_context"]
+            assert client.get("/api/v1/projects").json()[0]["deadline"] == "2027-03-15"
+            legacy = client.post("/api/v1/projects", json={"name": "Legacy"}).json()
+            assert legacy["client_name"] is None and legacy["deadline"] is None
+            assert legacy["project_type"] == "unknown" and legacy["context_files"] == []
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
 def test_validation_and_missing_project_use_consistent_errors() -> None:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)

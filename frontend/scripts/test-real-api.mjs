@@ -13,7 +13,7 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
 const { api, isMockMode } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 assert.equal(isMockMode, false)
 
-const project = await api.createProject('Integration bakery')
+const project = await api.createProject({ name: 'Integration bakery' })
 assert.ok((await api.listProjects()).some((item) => item.id === project.id))
 const chat = await api.createChat(project.id, 'Client request')
 assert.equal((await api.listChats(project.id))[0].id, chat.id)

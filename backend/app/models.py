@@ -1,9 +1,9 @@
 """Platform persistence models. Extraction code does not depend on these tables."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -29,6 +29,10 @@ class Project(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     shared_context: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    client_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    project_type: Mapped[str] = mapped_column(String(20), nullable=False, default="unknown")
+    deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
+    context_files: Mapped[list] = mapped_column(JsonData, nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
     chats: Mapped[list["Chat"]] = relationship(back_populates="project", cascade="all, delete-orphan")

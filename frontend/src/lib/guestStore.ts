@@ -496,20 +496,26 @@ export const guestStore: BriefReadyApi = {
     return [...snapshot.projects].sort((a, b) => b.created_at.localeCompare(a.created_at))
   },
 
-  async createProject(name) {
-    const trimmed = name.trim()
+  async createProject(input) {
+    const trimmed = input.name.trim()
     if (!trimmed) throw new Error('Project name is required')
     const snapshot = loadSnapshot()
+    if ((input.shared_context ?? '').length > 20000) throw new Error('Project context must be at most 20,000 characters')
     const timestamp = now()
     const project: Project = {
       id: newId(),
       name: trimmed,
       description: '',
-      shared_context: '',
+      shared_context: input.shared_context ?? '',
+      client_name: input.client_name ?? null,
+      project_type: input.project_type ?? 'unknown',
+      deadline: input.deadline ?? null,
+      context_files: input.context_files ?? [],
       created_at: timestamp,
       updated_at: timestamp,
     }
     snapshot.projects.push(project)
+    snapshot.shared_context[project.id] = input.shared_context ?? ''
     snapshot.chats[project.id] = []
     saveSnapshot(snapshot)
     return project
@@ -661,7 +667,7 @@ export const guestStore: BriefReadyApi = {
     let createdProject = false
     let projectId = project_id ?? null
     if (!projectId) {
-      const created = await this.createProject(deriveProjectTitle(input.text))
+      const created = await this.createProject({ name: deriveProjectTitle(input.text) })
       projectId = created.id
       createdProject = true
     } else {

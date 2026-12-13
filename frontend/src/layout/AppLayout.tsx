@@ -3,26 +3,11 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Bell, ChevronDown, ChevronLeft, ChevronRight, Folder, House, Info, Layers3, LogOut, Menu, MessageCircle, Plus, Settings, UserRound, X } from 'lucide-react'
 import { useAuth, useGuestMigration } from '../lib/auth'
 import { useApi, useProjects } from '../lib/hooks'
-import type { Chat, Project } from '../types/api'
+import type { Chat } from '../types/api'
+import type { ProjectCreate } from '../types/api'
+import { CreateProjectModal } from '../components/CreateProjectModal'
+import { relativeTime, type WorkspaceContext } from './workspaceContext'
 
-export interface WorkspaceContext {
-  projects: Project[]
-  chats: Chat[]
-  loading: boolean
-  error: string
-  openProjectCreate: () => void
-}
-
-export function relativeTime(value: string) {
-  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60000))
-  if (!Number.isFinite(minutes)) return ''
-  if (minutes < 1) return 'Just now'
-  if (minutes < 60) return `${minutes} min ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} hr ago`
-  const days = Math.floor(hours / 24)
-  return `${days} ${days === 1 ? 'day' : 'days'} ago`
-}
 
 function readCollapsed() {
   try { return localStorage.getItem('briefready:sidebar:collapsed') === '1' } catch { return false }
@@ -43,9 +28,7 @@ export function AppLayout() {
   const [chatsOpen, setChatsOpen] = useState(true)
   const [menu, setMenu] = useState<'new' | 'notifications' | 'profile' | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
-  const [projectName, setProjectName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [createError, setCreateError] = useState('')
+  const [projectNotice, setProjectNotice] = useState('')
   const previousPath = useRef(location.pathname)
   const [newRef, notificationRef, profileRef] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)]
 
@@ -55,9 +38,8 @@ export function AppLayout() {
     setMobileOpen(false); setMenu(null); reload()
   }, [location.pathname, reload])
   useEffect(() => {
-    if (!projects) { setAllChats({}); return }
     let active = true
-    Promise.all(projects.map(async (project) => [project.id, await api.listChats(project.id)] as const))
+    Promise.all((projects ?? []).map(async (project) => [project.id, await api.listChats(project.id)] as const))
       .then((pairs) => { if (active) { setAllChats(Object.fromEntries(pairs)); setChatError('') } })
       .catch((reason: Error) => { if (active) setChatError(reason.message) })
     return () => { active = false }
@@ -72,13 +54,7 @@ export function AppLayout() {
     document.addEventListener('mousedown', close)
     document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', escape) }
-  }, [menu])
-  useEffect(() => {
-    if (!createOpen) return
-    function escape(event: KeyboardEvent) { if (event.key === 'Escape') setCreateOpen(false) }
-    document.addEventListener('keydown', escape)
-    return () => document.removeEventListener('keydown', escape)
-  }, [createOpen])
+  }, [menu, newRef, notificationRef, profileRef])
 
   const sortedProjects = useMemo(() => [...(projects ?? [])].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)), [projects])
   const chats = useMemo(() => Object.values(allChats).flat().sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)), [allChats])
@@ -90,17 +66,13 @@ export function AppLayout() {
       return !value
     })
   }
-  function openProjectCreate() { setMenu(null); setMobileOpen(false); setCreateError(''); setCreateOpen(true) }
-  async function createProject(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!projectName.trim() || busy) return
-    setBusy(true); setCreateError('')
-    try {
-      const project = await api.createProject(projectName.trim())
-      setCreateOpen(false); setProjectName(''); reload()
-      navigate(`/app/p/${project.id}`)
-    } catch (reason) { setCreateError((reason as Error).message) }
-    finally { setBusy(false) }
+  function openProjectCreate() { setMenu(null); setMobileOpen(false); setCreateOpen(true) }
+  async function createProject(input: ProjectCreate) {
+    const project = await api.createProject(input)
+    reload()
+    setProjectNotice('Project created')
+    navigate(`/app/p/${project.id}`)
+    window.setTimeout(() => setProjectNotice(''), 3500)
   }
   async function signOut() {
     try { await logout(); setMenu(null); navigate('/') }
@@ -144,6 +116,7 @@ export function AppLayout() {
       {chatError && <div role="alert" className="message-banner error-banner br-shell-error">{chatError}<button type="button" aria-label="Dismiss error" onClick={() => setChatError('')}><X size={14} /></button></div>}
       <Outlet context={{ projects: sortedProjects, chats, loading, error: projectsError || chatError, openProjectCreate } satisfies WorkspaceContext} />
     </main>
-    {createOpen && <div role="presentation" className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false) }}><div role="dialog" aria-modal="true" aria-label="New project" className="modal-card card"><div className="modal-head"><h3>New project</h3><button type="button" className="icon-button" aria-label="Close" onClick={() => setCreateOpen(false)}><X size={16} /></button></div><form onSubmit={createProject} className="create-row"><label htmlFor="new-project-name">Project name</label><input id="new-project-name" autoFocus maxLength={120} placeholder="Client or project name" value={projectName} onChange={(event) => setProjectName(event.target.value)} /><button type="submit" className="primary-button" disabled={busy || !projectName.trim()}>{busy ? 'Creating…' : 'Create project'}</button></form>{createError && <div role="alert" className="message-banner error-banner inline">{createError}</div>}</div></div>}
+    {createOpen && <CreateProjectModal onCreate={createProject} onClose={() => setCreateOpen(false)} />}
+    {projectNotice && <div className="create-project-toast" role="status">{projectNotice}</div>}
   </div>
 }

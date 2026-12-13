@@ -5,7 +5,7 @@ export type RequirementCategory = 'deliverable' | 'feature' | 'constraint' | 'de
 export interface ClientInput {
   text: string
   source_id: string
-  project_type: 'software' | 'other' | 'unknown'
+  project_type: 'software' | 'hardware' | 'other' | 'unknown'
 }
 
 export interface SourceEvidence {
@@ -97,8 +97,22 @@ export interface Project {
   name: string
   description: string
   shared_context?: string
+  client_name?: string | null
+  project_type?: 'software' | 'hardware' | 'unknown' | 'other'
+  deadline?: string | null
+  context_files?: ProjectContextFile[]
   created_at: string
   updated_at: string
+}
+
+export interface ProjectContextFile { name: string; size: number }
+export interface ProjectCreate {
+  name: string
+  client_name?: string | null
+  project_type?: 'software' | 'hardware' | 'unknown' | 'other'
+  deadline?: string | null
+  shared_context?: string
+  context_files?: ProjectContextFile[]
 }
 
 export interface ProjectContext { project_id: string; shared_context: string }

@@ -15,6 +15,7 @@ type ComposerScope =
 
 export interface ChatComposerProps {
   scope: ComposerScope
+  defaultProjectType?: ClientInput['project_type']
   heading?: string
   subheading?: string
   onAfterSubmit?: () => void
@@ -25,7 +26,7 @@ export interface ChatComposerHandle {
 }
 
 export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function ChatComposer(
-  { scope, heading, subheading, onAfterSubmit },
+  { scope, heading, subheading, onAfterSubmit, defaultProjectType },
   ref,
 ) {
   const api = useApi()
@@ -33,7 +34,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   const analysisLoading = useAnalysisLoading()
   const [source, setSource] = useState<Source>('paste')
   const [requestText, setRequestText] = useState('')
-  const [projectType, setProjectType] = useState<ClientInput['project_type']>('software')
+  const [projectTypeOverride, setProjectType] = useState<ClientInput['project_type'] | null>(null)
+  const projectType = projectTypeOverride ?? defaultProjectType ?? 'software'
   const [requestToken, setRequestToken] = useState<string>(() => crypto.randomUUID())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -179,7 +181,7 @@ function ProjectTypeControl({
   value: ClientInput['project_type']
   onChange: (value: ClientInput['project_type']) => void
 }) {
-  const options: ClientInput['project_type'][] = ['software', 'other', 'unknown']
+  const options: ClientInput['project_type'][] = ['software', 'hardware', 'other', 'unknown']
   return (
     <div className="segmented" role="radiogroup" aria-label="Project type">
       {options.map((option) => (

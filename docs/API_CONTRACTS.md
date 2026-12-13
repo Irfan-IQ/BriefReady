@@ -32,10 +32,10 @@ All paths below begin with `/api/v1` and require an authenticated `briefready_se
 
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
-| `GET` / `POST` | `/projects` | `POST`: `{name, description?}` | Project list / created `Project` (201) |
+| `GET` / `POST` | `/projects` | `POST`: `{name, description?, client_name?, project_type?, deadline?, shared_context?, context_files?}` | Project list / created `Project` (201) |
 | `GET` / `PUT` | `/projects/{project_id}/context` | `PUT`: `{shared_context}` | Shared project context text |
 | `GET` | `/projects/{project_id}/knowledge` | — | Aggregated confirmed requirements, unresolved requirements, open questions, and the latest brief across chats |
-| `GET` / `PATCH` / `DELETE` | `/projects/{project_id}` | `PATCH`: `{name?, description?}` | Project / updated Project / 204 |
+| `GET` / `PATCH` / `DELETE` | `/projects/{project_id}` | `PATCH`: `{name?, description?, client_name?, project_type?, deadline?}` | Project / updated Project / 204 |
 | `GET` / `POST` | `/projects/{project_id}/chats` | `POST`: `{title}` | Chat list / created `Chat` (201) |
 | `GET` / `PATCH` / `DELETE` | `/projects/{project_id}/chats/{chat_id}` | `PATCH`: `{title}` | Chat / updated Chat / 204 |
 | `GET` | `/projects/{project_id}/chats/{chat_id}/messages` | — | Original client messages in creation order |
@@ -44,7 +44,7 @@ All paths below begin with `/api/v1` and require an authenticated `briefready_se
 | `GET` | `/projects/{project_id}/chats/{chat_id}/analyses/{run_id}` | — | Saved `AnalysisRun` with `AnalysisResponse` |
 | `GET` / `POST` | `/projects/{project_id}/chats/{chat_id}/analyses/{run_id}/brief-versions` | `POST`: `{content, base_version}` | Brief versions / created `BriefVersion` (201) |
 
-`Project` has `id`, `name`, `description`, `created_at`, `updated_at`. `Chat` has `id`, `project_id`, `title`, timestamps. `AnalysisRun` has `id`, `chat_id`, `source_message_id`, `created_at`, and `response` (`AnalysisResponse`). The analysis list returns `id`, `chat_id`, `source_message_id`, `created_at`, and `input_preview`. `BriefVersion` has `id`, `analysis_run_id`, `version`, `content`, `created_at`.
+`Project` has `id`, `name`, `description`, `client_name` (nullable), `project_type` (`software`, `hardware`, `unknown`, `other`; default `unknown`), `deadline` (nullable ISO calendar date), `shared_context`, `context_files` (file name and byte size), `created_at`, and `updated_at`. The creation form reads TXT, Markdown and CSV files as text and sends them in `shared_context` with file metadata in the same request. The existing 20,000 character context limit applies. The API stores context text and metadata, not original file bytes; PDF and DOCX ingestion are not supported. See [project creation fixture](../shared/fixtures/project-create.json). `Chat` has `id`, `project_id`, `title`, timestamps. `AnalysisRun` has `id`, `chat_id`, `source_message_id`, `created_at`, and `response` (`AnalysisResponse`). The analysis list returns `id`, `chat_id`, `source_message_id`, `created_at`, and `input_preview`. `BriefVersion` has `id`, `analysis_run_id`, `version`, `content`, `created_at`.
 
 Submitting an analysis stores the unchanged client text as a message, the input and structured response as an analysis run, and brief version 1. Saving an edit always inserts a new immutable version. `base_version` must equal the latest saved version; otherwise the API returns 409 and leaves all versions unchanged. Deleting a project deletes its chats and their saved history; deleting a chat deletes its messages, analyses, and brief versions.
 

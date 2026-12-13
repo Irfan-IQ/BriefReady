@@ -155,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (isMockMode) return mockApi
     return {
       listProjects: async () => (await resolveAdapter()).listProjects(),
-      createProject: async (name) => (await resolveAdapter()).createProject(name),
+      createProject: async (input) => (await resolveAdapter()).createProject(input),
       getProjectContext: async (projectId) => (await resolveAdapter()).getProjectContext(projectId),
       saveProjectContext: async (projectId, sharedContext) => (await resolveAdapter()).saveProjectContext(projectId, sharedContext),
       getProjectKnowledge: async (projectId) => (await resolveAdapter()).getProjectKnowledge(projectId),

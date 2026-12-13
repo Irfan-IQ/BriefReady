@@ -99,7 +99,10 @@ def create_project(
     current_user: User = Depends(current_user_required),
     db: Session = Depends(get_db),
 ) -> Project:
-    project = Project(user_id=current_user.id, name=payload.name, description=payload.description)
+    project = Project(user_id=current_user.id, name=payload.name, description=payload.description,
+                      client_name=payload.client_name, project_type=payload.project_type,
+                      deadline=payload.deadline, shared_context=payload.shared_context,
+                      context_files=[item.model_dump() for item in payload.context_files])
     db.add(project)
     db.commit()
     db.refresh(project)
@@ -135,7 +138,7 @@ def update_project(
 ) -> Project:
     project = require_project(db, project_id, current_user.id)
     for key, value in payload.model_dump(exclude_unset=True).items():
-        if value is None:
+        if value is None and key not in {"client_name", "deadline"}:
             raise HTTPException(status_code=422, detail=f"{key} cannot be null")
         setattr(project, key, value)
     project.updated_at = utc_now()

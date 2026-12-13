@@ -19,7 +19,8 @@ export function Conversation() {
   const analysisLoading = useAnalysisLoading()
   const [source, setSource] = useState<Source>('paste')
   const [requestText, setRequestText] = useState('')
-  const [projectType, setProjectType] = useState<ClientInput['project_type']>('software')
+  const [projectTypeOverride, setProjectType] = useState<ClientInput['project_type'] | null>(null)
+  const projectType = projectTypeOverride ?? project?.project_type ?? 'software'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -138,7 +139,7 @@ export function Conversation() {
 }
 
 function ProjectTypeControl({ value, onChange }: { value: ClientInput['project_type']; onChange: (value: ClientInput['project_type']) => void }) {
-  const options: ClientInput['project_type'][] = ['software', 'other', 'unknown']
+  const options: ClientInput['project_type'][] = ['software', 'hardware', 'other', 'unknown']
   return (
     <div className="segmented" role="radiogroup" aria-label="Project type">
       {options.map((option) => (

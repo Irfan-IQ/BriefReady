@@ -52,7 +52,7 @@ class ImportRequest(BaseModel):
     chat_id: str
     source_type: Literal["message", "thread"]
     source_id: str = Field(min_length=1, max_length=128)
-    project_type: Literal["software", "other", "unknown"] = "unknown"
+    project_type: Literal["software", "hardware", "other", "unknown"] = "unknown"
     reanalyze: bool = False
 
 

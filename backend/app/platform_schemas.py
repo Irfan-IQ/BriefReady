@@ -1,13 +1,24 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas import AnalysisResponse, ClientInput
 
 
+class ProjectContextFile(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    size: int = Field(ge=0)
+
+
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=5000)
+    client_name: str | None = Field(default=None, max_length=120)
+    project_type: Literal["software", "hardware", "unknown", "other"] = "unknown"
+    deadline: date | None = None
+    shared_context: str = Field(default="", max_length=20000)
+    context_files: list[ProjectContextFile] = Field(default_factory=list)
 
     @field_validator("name")
     @classmethod
@@ -22,6 +33,9 @@ class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=5000)
     shared_context: str | None = Field(default=None, max_length=20000)
+    client_name: str | None = Field(default=None, max_length=120)
+    project_type: Literal["software", "hardware", "unknown", "other"] | None = None
+    deadline: date | None = None
 
     @field_validator("name")
     @classmethod
@@ -37,6 +51,10 @@ class ProjectRead(BaseModel):
     name: str
     description: str
     shared_context: str = ""
+    client_name: str | None = None
+    project_type: Literal["software", "hardware", "unknown", "other"] = "unknown"
+    deadline: date | None = None
+    context_files: list[ProjectContextFile] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

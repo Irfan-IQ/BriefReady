@@ -1,6 +1,6 @@
 """Authentication, logout, current user, and guest migration routes."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import logging
 from typing import Any, Literal
 
@@ -76,6 +76,10 @@ class GuestProjectItem(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=5000)
     shared_context: str | None = Field(default=None, max_length=20000)
+    client_name: str | None = Field(default=None, max_length=120)
+    project_type: Literal["software", "hardware", "unknown", "other"] = "unknown"
+    deadline: date | None = None
+    context_files: list[dict[str, Any]] = Field(default_factory=list)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -255,6 +259,10 @@ def migrate_guest(
             name=guest_project.name.strip(),
             description=guest_project.description,
             shared_context=shared_ctx,
+            client_name=guest_project.client_name,
+            project_type=guest_project.project_type,
+            deadline=guest_project.deadline,
+            context_files=guest_project.context_files,
             created_at=created_at,
             updated_at=updated_at,
         )

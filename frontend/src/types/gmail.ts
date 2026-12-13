@@ -68,7 +68,7 @@ export interface GmailImportRequest {
   chat_id: string
   source_type: 'message' | 'thread'
   source_id: string
-  project_type?: 'software' | 'other' | 'unknown'
+  project_type?: 'software' | 'hardware' | 'other' | 'unknown'
   reanalyze?: boolean
 }
 

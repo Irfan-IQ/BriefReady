@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { ArrowRight, Folder, MessageCircle, UserRound } from 'lucide-react'
 import { useAuth } from '../lib/auth'
-import { relativeTime, type WorkspaceContext } from '../layout/AppLayout'
+import { relativeTime, type WorkspaceContext } from '../layout/workspaceContext'
 import type { Chat, Project } from '../types/api'
 
 export function Dashboard({ listing }: { listing?: 'projects' | 'chats' }) {

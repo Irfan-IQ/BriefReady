@@ -24,7 +24,7 @@ class RequirementCategory(StrEnum):
 class ClientInput(BaseModel):
     text: str = Field(min_length=1, description="Original pasted request, unchanged")
     source_id: str = "client_request"
-    project_type: Literal["software", "other", "unknown"] = "unknown"
+    project_type: Literal["software", "hardware", "other", "unknown"] = "unknown"
 
 
 class SourceEvidence(BaseModel):

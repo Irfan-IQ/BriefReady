@@ -62,11 +62,14 @@ function mockResponse(input: ClientInput, runId: string): AnalysisResponse {
 
 export const mockApi: BriefReadyApi = {
   async listProjects() { return load().projects.slice().reverse() },
-  async createProject(name) {
+  async createProject(input) {
     const store = load()
-    const project = { id: id(), name: name.trim(), description: '', created_at: now(), updated_at: now() }
+    const project = { id: id(), name: input.name.trim(), description: '', client_name: input.client_name ?? null, project_type: input.project_type ?? 'unknown', deadline: input.deadline ?? null, context_files: input.context_files ?? [], created_at: now(), updated_at: now() }
     if (!project.name) throw new Error('Project name is required')
+    if ((input.shared_context ?? '').length > 20000) throw new Error('Project context must be at most 20,000 characters')
     store.projects.push(project)
+    store.contexts ??= {}
+    store.contexts[project.id] = input.shared_context ?? ''
     save(store)
     return project
   },

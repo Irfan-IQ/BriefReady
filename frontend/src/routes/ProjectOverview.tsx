@@ -60,6 +60,7 @@ export function ProjectOverview() {
       <ChatComposer
         ref={composerRef}
         scope={{ kind: 'project', projectId }}
+        defaultProjectType={project?.project_type}
         heading="New chat in this project"
         subheading="Paste a client message — a chat is created automatically and the analysis runs."
         onAfterSubmit={reloadChats}

@@ -51,7 +51,7 @@ assert.equal(deriveChatTitle('Need a landing page by Friday — colors TBD.'), '
 assert.equal(deriveChatTitle('Build a website with online ordering by March 15, 2027.'), 'Website with Online Ordering')
 assert.equal(deriveChatTitle('Build a website; a landing page may be added later.'), 'Website')
 
-const project = await mockApi.createProject('Bakery')
+const project = await mockApi.createProject({ name: 'Bakery' })
 assert.equal((await mockApi.listProjects())[0].id, project.id)
 assert.equal((await mockApi.getProjectContext(project.id)).shared_context, '')
 await mockApi.saveProjectContext(project.id, 'Use the existing bakery brand palette.')
