@@ -14,7 +14,7 @@ from app.config import Settings, get_settings
 from app.db import Base, get_db
 from app.main import app
 from app.models import AnalysisRun, Chat, Project, QuickAnalysisToken, utc_now
-from app.titles import derive_chat_title, derive_project_title
+from app.titles import derive_chat_title, derive_project_title, refine_title_from_response
 
 
 @pytest.fixture
@@ -69,11 +69,13 @@ def test_quick_analysis_creates_project_chat_and_run(auth_env) -> None:
     assert body["project_id"] and body["chat_id"]
     assert body["run"]["response"]["input"]["text"].startswith("Need a landing page")
 
+    refined = refine_title_from_response(body["run"]["response"], body["run"]["response"]["input"]["text"])
     with Session(engine) as db:
         assert db.scalar(select(Project).where(Project.id == body["project_id"])) is not None
         chat = db.scalar(select(Chat).where(Chat.id == body["chat_id"]))
         assert chat is not None and chat.project_id == body["project_id"]
-        assert chat.title == derive_chat_title("Need a landing page by Friday — colors TBD.")
+        expected = (refined or derive_chat_title("Need a landing page by Friday — colors TBD."))[:120]
+        assert chat.title == expected
 
 
 def test_quick_analysis_is_idempotent_on_request_token(auth_env) -> None:
@@ -137,3 +139,37 @@ def test_quick_analysis_token_gc_removes_rows_older_than_24h(auth_env) -> None:
         assert {t.token for t in tokens} == {"tok-new"}
         # the old project/chat/run still exist
         assert db.scalar(select(Project).where(Project.id == body["project_id"])) is not None
+
+
+def test_refine_title_prefers_brief_heading_then_confirmed_requirement() -> None:
+    assert refine_title_from_response(
+        {"brief_markdown": "# Bakery landing page\n\nBody."},
+        "pasted text",
+    ) == "Bakery landing page"
+    assert refine_title_from_response(
+        {"brief_markdown": "no heading", "requirements": [
+            {"status": "unclear", "statement": "ignored"},
+            {"status": "confirmed", "statement": "Deliver by Friday."},
+        ]},
+        "pasted text",
+    ) == "Deliver by Friday"
+    assert refine_title_from_response({"brief_markdown": "", "requirements": []}, "x") is None
+
+
+def test_quick_analysis_renames_auto_created_project_and_chat_when_response_offers_a_title(auth_env) -> None:
+    client, engine, _ = auth_env
+    body = _quick(client, request_token="tok-rename")
+    # The fixture pipeline produces a brief_markdown; whatever the derived
+    # title was, the stored project/chat title should no longer equal the
+    # pasted-text derivation when a better one is available.
+    with Session(engine) as db:
+        project = db.scalar(select(Project).where(Project.id == body["project_id"]))
+        chat = db.scalar(select(Chat).where(Chat.id == body["chat_id"]))
+        assert project is not None and chat is not None
+        refined = refine_title_from_response(body["run"]["response"], body["run"]["response"]["input"]["text"])
+        if refined:
+            assert project.name == refined[:120]
+            assert chat.title == refined[:120]
+        else:
+            # No refinement available -> fall back to the derived title.
+            assert project.name == derive_project_title(body["run"]["response"]["input"]["text"])

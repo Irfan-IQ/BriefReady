@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { MessageSquare, Plus, Mail, CheckCircle2, AlertCircle, FileText } from 'lucide-react'
 import { isMockMode } from '../lib/api'
-import { useApi, useChats, useProject, useProjectKnowledge } from '../lib/hooks'
+import { useApi, useChats, useFocusComposerShortcut, useProject, useProjectKnowledge } from '../lib/hooks'
 import { ProjectContextPanel } from '../components/ProjectContextPanel'
-import { ChatComposer } from '../components/ChatComposer'
+import { ChatComposer, type ChatComposerHandle } from '../components/ChatComposer'
 import type { GmailConnectionStatus } from '../types/gmail'
 
 export function ProjectOverview() {
@@ -16,6 +16,8 @@ export function ProjectOverview() {
   const knowledge = useProjectKnowledge(projectId, 1)
   const [blankBusy, setBlankBusy] = useState(false)
   const [blankError, setBlankError] = useState('')
+  const composerRef = useRef<ChatComposerHandle>(null)
+  useFocusComposerShortcut(composerRef)
 
   async function createBlankChat() {
     if (!projectId) return
@@ -56,6 +58,7 @@ export function ProjectOverview() {
       </header>
 
       <ChatComposer
+        ref={composerRef}
         scope={{ kind: 'project', projectId }}
         heading="New chat in this project"
         subheading="Paste a client message — a chat is created automatically and the analysis runs."

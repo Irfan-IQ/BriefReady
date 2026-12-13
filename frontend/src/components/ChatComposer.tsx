@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FileText, Mail, FileUp, Mic, Sparkles } from 'lucide-react'
 import sample from '../../../shared/fixtures/analysis-full-pipeline.json'
@@ -19,7 +19,14 @@ export interface ChatComposerProps {
   onAfterSubmit?: () => void
 }
 
-export function ChatComposer({ scope, heading, subheading, onAfterSubmit }: ChatComposerProps) {
+export interface ChatComposerHandle {
+  focus: () => void
+}
+
+export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function ChatComposer(
+  { scope, heading, subheading, onAfterSubmit },
+  ref,
+) {
   const api = useApi()
   const navigate = useNavigate()
   const [source, setSource] = useState<Source>('paste')
@@ -28,6 +35,38 @@ export function ChatComposer({ scope, heading, subheading, onAfterSubmit }: Chat
   const [requestToken, setRequestToken] = useState<string>(() => crypto.randomUUID())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      setSource('paste')
+      // Defer until textarea is rendered in case the Paste tab is re-mounted.
+      requestAnimationFrame(() => textareaRef.current?.focus())
+    },
+  }), [])
+
+  // Autogrow: resize textarea to fit content between its min and max.
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    const next = Math.min(Math.max(el.scrollHeight, 160), 480)
+    el.style.height = `${next}px`
+  }, [requestText, source])
+
+  // Cmd/Ctrl+Enter submits.
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        event.preventDefault()
+        el.form?.requestSubmit()
+      }
+    }
+    el.addEventListener('keydown', onKey)
+    return () => el.removeEventListener('keydown', onKey)
+  }, [source])
 
   const headline = heading ?? (scope.kind === 'home' ? 'Start a new analysis' : 'New chat in this project')
   const sub = subheading ?? 'Paste a client message, email, or request — a chat is created automatically.'
@@ -89,9 +128,10 @@ export function ChatComposer({ scope, heading, subheading, onAfterSubmit }: Chat
       {source === 'paste' ? (
         <form onSubmit={submit} className="intake-form">
           <textarea
+            ref={textareaRef}
             value={requestText}
             onChange={(event) => setRequestText(event.target.value)}
-            placeholder="Paste a client email, meeting note, or project request…"
+            placeholder="Paste a client email, meeting note, or project request…  (⌘/Ctrl+Enter to submit)"
             aria-label="Client request text"
             rows={6}
           />
@@ -125,7 +165,7 @@ export function ChatComposer({ scope, heading, subheading, onAfterSubmit }: Chat
       )}
     </section>
   )
-}
+})
 
 function ProjectTypeControl({
   value,

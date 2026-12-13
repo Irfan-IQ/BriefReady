@@ -26,7 +26,7 @@ from app.platform_schemas import (
     ProjectCreate, ProjectKnowledgeRead, ProjectRead, ProjectUpdate,
     QuickAnalysisRequest, QuickAnalysisResponse,
 )
-from app.titles import derive_chat_title, derive_project_title
+from app.titles import derive_chat_title, derive_project_title, refine_title_from_response
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
 from pydantic import BaseModel
 
@@ -373,6 +373,15 @@ async def quick_analysis(
     db.flush()
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
     chat.updated_at = utc_now()
+
+    # If we just created the project or chat, let the analysis response rename
+    # them when it exposes something cleaner than the pasted-text derivation.
+    refined = refine_title_from_response(response.model_dump(mode="json"), payload.input.text)
+    if refined:
+        if created_project and project.name == derive_project_title(payload.input.text):
+            project.name = refined[:120]
+        if created_chat and chat.title == derive_chat_title(payload.input.text):
+            chat.title = refined[:120]
 
     db.add(
         QuickAnalysisToken(

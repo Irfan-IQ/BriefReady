@@ -87,3 +87,24 @@ export function useRun(projectId: string | undefined, chatId: string | undefined
   )
   return { run, versions }
 }
+
+export function useFocusComposerShortcut(
+  ref: React.RefObject<{ focus: () => void } | null>,
+  key = 'c',
+): void {
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target) {
+        const tag = target.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return
+      }
+      if (event.key !== key) return
+      event.preventDefault()
+      ref.current?.focus()
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [ref, key])
+}

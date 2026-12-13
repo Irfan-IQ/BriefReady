@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FolderKanban, Mail, Sparkles, X, Plus } from 'lucide-react'
 import { isMockMode } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { useApi, useProjects } from '../lib/hooks'
-import { ChatComposer } from '../components/ChatComposer'
+import { useApi, useFocusComposerShortcut, useProjects } from '../lib/hooks'
+import { ChatComposer, type ChatComposerHandle } from '../components/ChatComposer'
 
 const GUEST_BANNER_DISMISSED_KEY = 'briefready:ui:guest_banner_dismissed'
 
@@ -23,6 +23,8 @@ export function Dashboard() {
   const [emptyName, setEmptyName] = useState('')
   const [emptyBusy, setEmptyBusy] = useState(false)
   const [emptyError, setEmptyError] = useState('')
+  const composerRef = useRef<ChatComposerHandle>(null)
+  useFocusComposerShortcut(composerRef)
 
   function dismissGuestBanner() {
     setGuestBannerDismissed(true)
@@ -80,7 +82,7 @@ export function Dashboard() {
         </div>
       )}
 
-      <ChatComposer scope={{ kind: 'home' }} />
+      <ChatComposer ref={composerRef} scope={{ kind: 'home' }} />
 
       {error && <div role="alert" className="message-banner error-banner">{error}</div>}
 
