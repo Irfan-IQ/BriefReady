@@ -46,7 +46,7 @@ export function WorkspaceOverview() {
       analysisLoading.ready(projectId === 'standalone' ? `/app/c/${chatId}/r/${runId}` : `/app/p/${projectId}/c/${chatId}/r/${runId}`)
     }
   }, [run.loading, run.data, run.error, projectId, chatId, runId, analysisLoading])
-  const [tab, setTab] = useState<ActionTab | null>(null)
+  const [openPane, setOpenPane] = useState<ActionTab | null>(null)
   const [priority, setPriority] = useState<Priority>('speed')
   const [ranked, setRanked] = useState<TechnologyStackCandidate[] | null>(null)
   const [compareOpen, setCompareOpen] = useState(false)
@@ -115,21 +115,21 @@ export function WorkspaceOverview() {
   const blocked = new Map(plan?.blocked_tasks.map((item) => [item.task.id, item.reason]) ?? [])
 
   useEffect(() => {
-    if (tab !== 'stack' || !response || !projectId || !chatId || !runId) return
+    if (openPane !== 'stack' || !response || !projectId || !chatId || !runId) return
     if (priority === 'budget') return
     let active = true
     api.rerankTechnology(projectId, chatId, runId, technologyPresets[priority])
       .then((result) => { if (active) setRanked(result.ranked_candidates) })
       .catch(() => { if (active) setRanked([...response.stack_candidates].sort((a, b) => scoreCandidate(b, technologyPresets[priority]) - scoreCandidate(a, technologyPresets[priority]))) })
     return () => { active = false }
-  }, [api, tab, priority, response, projectId, chatId, runId])
+  }, [api, openPane, priority, response, projectId, chatId, runId])
 
   useEffect(() => {
-    if (tab !== 'plan' || !projectId || !chatId || !runId) return
+    if (openPane !== 'plan' || !projectId || !chatId || !runId) return
     let active = true
     api.getActionBrief(projectId, chatId, runId).then((result) => { if (active) setPlan(result) }).catch(() => {})
     return () => { active = false }
-  }, [api, tab, projectId, chatId, runId])
+  }, [api, openPane, projectId, chatId, runId])
 
   async function copyText(value: string, success: string) {
     try { await navigator.clipboard.writeText(value); setNotice(success); setError('') }
@@ -222,18 +222,17 @@ export function WorkspaceOverview() {
       {notice && <p className="br-inline-notice" role="status">{notice}</p>}{error && <p className="br-inline-error" role="alert">{error}</p>}
     </section>
 
-    <aside className="br-action-panel" aria-label="Action Center">
-      <div className="br-action-heading"><Zap size={22} fill="currentColor" /><div><h2>Action Center</h2><p>Turn analysis into actionable output.</p></div></div>
-      {tab === null ? <div className="br-action-choices">{actionItems.map((item) => <button type="button" key={item.key} className="br-action-choice" onClick={() => setTab(item.key)}><span className="br-action-icon"><item.icon size={24} /></span><span><strong>{item.title}</strong><small>{item.subtitle}</small></span><ArrowRight size={16} /></button>)}</div> :
-        <><div className="br-segmented" role="tablist" aria-label="Action Center views">{actionItems.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? 'active' : ''} onClick={() => setTab(tab === item.key ? null : item.key)}><item.icon size={13} />{item.title}</button>)}</div>
-          {tab === 'stack' && <div className="br-action-content"><h3><Sparkles size={18} />Tech Stack Advisor <Info size={15} className="br-muted-icon" /></h3><p className="br-subcopy">Recommended technology stacks based on your priorities.</p>
-            {response.input.project_type !== 'software' ? <p className="br-empty">Technology stacks apply to software projects. This request is marked as {response.input.project_type}.</p> : candidates.length === 0 ? <p className="br-empty">No stack candidates yet. Add more technical detail to compare options.</p> : <>
-              <div className="br-priority-row"><strong>Priority:</strong>{priorityItems.map((item) => <button type="button" key={item.key} className={priority === item.key ? 'active' : ''} aria-pressed={priority === item.key} onClick={() => { setRanked(null); setPriority(item.key) }}><item.icon size={14} />{item.label}</button>)}</div>
-              {topCandidate && <div className="br-stack-card"><div className="br-stack-head"><div className="br-stack-icon"><Layers3 size={24} /></div><div><strong>{topCandidate.name}</strong><small>{topCandidate.components.map((component) => component.name).join(' · ')}</small></div><span className="br-recommended"><Star size={12} /> Recommended</span></div><p>{topCandidate.rationale}</p><div className="br-stack-tags">{Object.entries(topCandidate.criterion_scores).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key]) => <span key={key}><Zap size={12} />{criterionNames[key] ?? key}</span>)}</div></div>}
-              {candidates.length > 1 && <><button type="button" className="br-compare" aria-expanded={compareOpen} onClick={() => setCompareOpen((value) => !value)}><Scale size={17} />{compareOpen ? 'Hide Other Options' : 'Compare Other Options'}</button>{compareOpen && <div className="br-compare-list">{candidates.slice(1).map((item) => <div key={item.id}><strong>{item.name}</strong><small>{item.components.map((component) => component.name).join(' · ')}</small><p>{item.rationale}</p></div>)}</div>}</>}
-            </>}</div>}
-          {tab === 'plan' && <div className="br-action-content"><h3><FileText size={18} />Actionable Draft</h3><p className="br-subcopy">A step-by-step plan based on this analysis.</p>{tasks.length ? <><ol className="br-task-list">{tasks.map((task) => <li key={task.id}><div><strong>{task.title}</strong><span>{task.category}</span></div><p>{task.description}</p>{blocked.has(task.id) && <small>Blocked: {blocked.get(task.id)}</small>}</li>)}</ol><button type="button" className="br-compare" onClick={() => void copyText(tasks.map((task, index) => `${index + 1}. ${task.title}\n${task.description}`).join('\n\n'), 'Draft copied.')}><Copy size={16} />Copy draft</button></> : <p className="br-empty">No action tasks were generated for this request.</p>}<Link className="br-action-detail-link" to={`${base}/plan`}>Open detailed plan <ArrowRight size={14} /></Link></div>}
-        </>}
+    <aside className="br-action-panel br-action-panel-compact" aria-label="Action Center">
+      <div className="br-action-heading"><Zap size={20} fill="currentColor" /><div><h2>Action Center</h2><p>Turn analysis into actionable output.</p></div></div>
+      <div className="br-action-choices">
+        {actionItems.map((item) => (
+          <button type="button" key={item.key} className="br-action-choice" aria-haspopup="dialog" onClick={() => setOpenPane(item.key)}>
+            <span className="br-action-icon"><item.icon size={22} /></span>
+            <span><strong>{item.title}</strong><small>{item.subtitle}</small></span>
+            <ArrowRight size={16} aria-hidden />
+          </button>
+        ))}
+      </div>
     </aside>
 
     <Modal
@@ -254,6 +253,42 @@ export function WorkspaceOverview() {
       subtitle="Adjust priorities, re-rank, and draft clarification messages."
     >
       <QuestionsPanel projectId={projectId} chatId={chatId} runId={runId} questions={response.questions} />
+    </Modal>
+
+    <Modal
+      open={openPane === 'plan'}
+      onClose={() => setOpenPane(null)}
+      size="wide"
+      title={<span><FileText size={18} aria-hidden /> Actionable Draft</span>}
+      subtitle="A step-by-step execution plan based on this analysis."
+    >
+      <div className="br-overlay-plan">
+        {tasks.length ? <>
+          <ol className="br-task-list">{tasks.map((task) => <li key={task.id}><div><strong>{task.title}</strong><span>{task.category}</span></div><p>{task.description}</p>{blocked.has(task.id) && <small>Blocked: {blocked.get(task.id)}</small>}</li>)}</ol>
+          <div className="br-overlay-actions">
+            <button type="button" className="br-compare" onClick={() => void copyText(tasks.map((task, index) => `${index + 1}. ${task.title}\n${task.description}`).join('\n\n'), 'Draft copied.')}><Copy size={16} />Copy draft</button>
+            <Link className="br-action-detail-link" to={`${base}/plan`}>Open detailed plan <ArrowRight size={14} /></Link>
+          </div>
+        </> : <p className="br-empty">No action tasks were generated for this request.</p>}
+      </div>
+    </Modal>
+
+    <Modal
+      open={openPane === 'stack'}
+      onClose={() => setOpenPane(null)}
+      size="wide"
+      title={<span><Sparkles size={18} aria-hidden /> Suggested Technical Specifications</span>}
+      subtitle="Recommended technology stacks based on your priorities."
+    >
+      <div className="br-overlay-stack">
+        {response.input.project_type !== 'software' ? <p className="br-empty">Technology stacks apply to software projects. This request is marked as {response.input.project_type}.</p> : candidates.length === 0 ? <p className="br-empty">No stack candidates yet. Add more technical detail to compare options.</p> : <>
+          <div className="br-priority-row"><strong>Priority:</strong>{priorityItems.map((item) => <button type="button" key={item.key} className={priority === item.key ? 'active' : ''} aria-pressed={priority === item.key} onClick={() => { setRanked(null); setPriority(item.key) }}><item.icon size={14} />{item.label}</button>)}</div>
+          {topCandidate && <div className="br-stack-card"><div className="br-stack-head"><div className="br-stack-icon"><Layers3 size={24} /></div><div><strong>{topCandidate.name}</strong><small>{topCandidate.components.map((component) => component.name).join(' · ')}</small></div><span className="br-recommended"><Star size={12} /> Recommended</span></div><p>{topCandidate.rationale}</p><div className="br-stack-tags">{Object.entries(topCandidate.criterion_scores).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key]) => <span key={key}><Zap size={12} />{criterionNames[key] ?? key}</span>)}</div></div>}
+          {candidates.length > 1 && <><button type="button" className="br-compare" aria-expanded={compareOpen} onClick={() => setCompareOpen((value) => !value)}><Scale size={17} />{compareOpen ? 'Hide Other Options' : 'Compare Other Options'}</button>{compareOpen && <div className="br-compare-list">{candidates.slice(1).map((item) => <div key={item.id}><strong>{item.name}</strong><small>{item.components.map((component) => component.name).join(' · ')}</small><p>{item.rationale}</p></div>)}</div>}</>}
+          <p className="br-overlay-footnote"><Info size={13} aria-hidden /> Open the detailed view for adjustable weights and full comparison.</p>
+          <Link className="br-action-detail-link" to={`${base}/stack`}>Open detailed stack view <ArrowRight size={14} /></Link>
+        </>}
+      </div>
     </Modal>
   </div>
 }
