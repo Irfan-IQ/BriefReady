@@ -7,6 +7,8 @@
 .analysis-loading-head b { font: 700 23px var(--font-display, Inter, sans-serif); color: #6d28d9; font-variant-numeric: tabular-nums; }
 .analysis-loading-track { height: 5px; margin-bottom: 14px; overflow: hidden; border-radius: 14px; background: #eee6fb; }
 .analysis-loading-track i { display: block; width: 100%; height: 100%; transform-origin: left; background: linear-gradient(90deg, #8b4fe0, #6d28d9); }
+.analysis-loading-track { position: relative; }
+.analysis-loading-track::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent); animation: analysis-loading-shimmer 2.4s linear infinite; }
 .analysis-loading-row { display: flex; align-items: center; gap: 11px; height: 32px; }
 .analysis-loading-check { display: grid; place-items: center; flex: none; width: 21px; height: 21px; border: 1.5px solid #d8c9f3; border-radius: 50%; transition: background .25s, border-color .25s; }
 .analysis-loading-check svg { width: 13px; height: 13px; opacity: 0; transform: scale(.4); transition: opacity .2s, transform .35s cubic-bezier(.34,1.56,.64,1); }
@@ -19,4 +21,5 @@
 .analysis-loading-reveal .analysis-loading-head,.analysis-loading-reveal .analysis-loading-track,.analysis-loading-reveal .analysis-loading-rows { opacity:0; transition:opacity .26s ease; }
 .analysis-loading-reveal .analysis-loading-card { animation:none; background:#f6edfe; border-color:#e3d2f7; box-shadow:none; }
 @keyframes analysis-card-in { from { opacity: 0; transform: translateY(21px) scale(.96); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .analysis-loading-card { animation: none; transition: opacity .25s ease; } .analysis-loading-reveal .analysis-loading-card { opacity: 0; } }
+@keyframes analysis-loading-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .analysis-loading-card { animation: none; transition: opacity .25s ease; } .analysis-loading-track::after { animation: none; display: none; } .analysis-loading-reveal .analysis-loading-card { opacity: 0; } }

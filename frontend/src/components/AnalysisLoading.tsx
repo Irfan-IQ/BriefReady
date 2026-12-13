@@ -7,6 +7,7 @@ import './analysis-loading.css'
 type LoadingState = { id: number; target: string | null; ready: boolean; started: number }
 const widths = [82, 64, 90, 58, 76, 70]
 const minimumDuration = 3300
+const progressTimeScale = 20000
 
 export function AnalysisLoadingProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<LoadingState | null>(null)
@@ -61,16 +62,18 @@ function LoadingScreen({ state, close }: { state: LoadingState; close: () => voi
     return () => window.clearTimeout(timer)
   }, [canReveal, close, reducedMotion])
 
-  const progress = canReveal ? 100 : Math.min(90, Math.round(90 * Math.min(elapsed / minimumDuration, 1) ** 2))
-  const completedRows = canReveal ? widths.length : Math.min(5, Math.floor(Math.max(0, elapsed - 650) / 450))
+  // Approach completion gradually while the request runs; only real readiness reaches 100%.
+  const progress = canReveal ? 100 : 100 * elapsed / (elapsed + progressTimeScale)
+  const progressLabel = canReveal ? '100' : (Math.floor(progress * 10) / 10).toFixed(1)
+  const completedRows = canReveal ? widths.length : Math.min(widths.length - 1, Math.floor(progress / (100 / widths.length)))
 
   return <div className={`analysis-loading ${revealing ? 'analysis-loading-reveal' : ''} ${reducedMotion ? 'analysis-loading-reduced' : ''}`} role="status" aria-live="polite" aria-label="Writing your brief">
     <div className="analysis-loading-bg" />
     <div className="analysis-loading-card" ref={card} style={movement ? { transform: movement } : undefined}>
-      <div className="analysis-loading-head"><span>Writing your brief</span><b>{progress}%</b></div>
+      <div className="analysis-loading-head"><span>Writing your brief</span><b>{progressLabel}%</b></div>
       <div className="analysis-loading-track"><i style={{ transform: `scaleX(${progress / 100})` }} /></div>
       <div className="analysis-loading-rows" aria-hidden="true">{widths.map((width, index) => {
-        const rowProgress = reducedMotion ? 0 : Math.min(1, Math.max(0, (elapsed - 700 - index * 450) / 520))
+        const rowProgress = reducedMotion ? 0 : Math.min(1, Math.max(0, progress / (100 / widths.length) - index))
         return <div className={`analysis-loading-row ${index < completedRows ? 'done' : ''}`} key={index}>
           <span className="analysis-loading-check"><svg viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 6.5 5 9l4.5-5.5" /></svg></span>
           <span className="analysis-loading-bar"><i style={{ width: `${width}%`, transform: `scaleX(${canReveal ? 1 : rowProgress})` }} /></span>
