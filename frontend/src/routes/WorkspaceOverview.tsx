@@ -151,6 +151,17 @@ export function WorkspaceOverview() {
         </details> : <span>Analysis needs review. Some findings may be unavailable.</span>}
       </div>}
 
+      {response.verification && response.verification.status !== 'not_run' && <details className="br-verification">
+        <summary>Grounding checks: {response.verification.status === 'needs_review' ? 'review needed' : response.verification.status === 'limited' ? 'limited coverage' : 'no issues detected'}</summary>
+        <p>The LLM wrote this brief. Independent checks flag possible inconsistencies without changing it. These checks do not guarantee that every claim is correct.</p>
+        {response.verification.issues.length > 0 && <ul>{response.verification.issues.map((issue, index) => <li key={index}>
+          <strong>{issue.requirement_id ? `Requirement ${issue.requirement_id}` : 'Brief'}:</strong> {issue.message}
+          <blockquote>{issue.generated_quote}</blockquote>
+          {issue.source_quote && <p>Source: {issue.source_quote}</p>}
+        </li>)}</ul>}
+        {response.verification.limitations.length > 0 && <ul>{response.verification.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul>}
+      </details>}
+
       <section className="br-brief-section" aria-label="Overall Brief">
         <header className="br-brief-header">
           <Sparkles size={20} />

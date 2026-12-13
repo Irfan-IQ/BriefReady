@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.analysis.gemini_manager import GeminiKeyManager, GeminiServiceUnavailable
 from app.analysis.gemini_provider import LiveGeminiProvider, MockGeminiProvider
-from app.analysis.models import BriefRequirement, GeminiBrief
+from app.analysis.models import BriefRequirement, GeminiBrief, SpacyOutput
 from app.analysis.pipeline import analyze
 from app.main import app
 from app.schemas import ClarificationQuestion, ClientInput
@@ -44,7 +44,7 @@ def test_llm_authors_final_brief_requirements_and_questions_verbatim():
     assert response.questions == output.questions
     assert [item.statement for item in response.requirements] == [item.statement for item in output.requirements]
     assert [item.status for item in response.requirements] == [item.status for item in output.requirements]
-    assert [item.extractor for item in response.extractor_results] == ["gemini"]
+    assert [item.extractor for item in response.extractor_results] == ["gemini", "spacy", "regex"]
     assert response.tasks and response.stack_candidates
     # No generic budget, deadline, page-count, or acceptance checklist is added.
     assert len(response.requirements) == 2
@@ -62,14 +62,12 @@ def test_llm_unclear_status_is_preserved():
     assert run(output).requirements[0].status == "unclear"
 
 
-def test_legacy_extractors_and_validators_are_not_called(monkeypatch):
+def test_independent_checks_do_not_merge_or_reclassify_output(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("Legacy interpretation must not affect the final brief")
 
     monkeypatch.setattr("app.analysis.comparison.compare_findings", forbidden)
     monkeypatch.setattr("app.analysis.support.assess_support", forbidden)
-    monkeypatch.setattr("app.analysis.spacy_extractor.extract_spacy", forbidden)
-    monkeypatch.setattr("app.analysis.regex_extractor.extract_regex", forbidden)
     monkeypatch.setattr("app.analysis.questions.add_missing_decisions", forbidden)
     monkeypatch.setattr("app.analysis.questions.generate_questions", forbidden)
     assert run().brief_markdown == model_output().brief_markdown
@@ -131,7 +129,8 @@ def test_mock_analysis_route_matches_contract():
     assert "No LLM was called" in response.json()["brief_markdown"]
 
 
-def test_live_provider_requests_a_final_brief_in_one_model_call():
+def test_live_provider_requests_a_final_brief_in_one_model_call(monkeypatch):
+    monkeypatch.setattr("app.analysis.pipeline.extract_spacy", lambda text: SpacyOutput())
     calls = []
 
     async def generate_content(**kwargs):

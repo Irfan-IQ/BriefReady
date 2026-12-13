@@ -1,13 +1,17 @@
+import asyncio
 from uuid import uuid4
 
 from app.analysis.gemini_manager import GeminiServiceUnavailable
 from app.analysis.gemini_provider import GeminiProvider, MockGeminiProvider
 from app.analysis.models import GeminiBrief
 from app.analysis.normalization import normalize_plain_text
+from app.analysis.regex_extractor import extract_regex
+from app.analysis.spacy_extractor import extract_spacy
+from app.analysis.verification import verify_brief
 from app.engines.action_brief import generate_action_brief
 from app.engines.contracts import ActionBriefInput, TechnologyRecommendationInput
 from app.engines.technology import rank_candidates
-from app.schemas import AnalysisResponse, ClientInput, ExtractedRequirement, ExtractorResult, SourceEvidence
+from app.schemas import AnalysisResponse, ClientInput, ExtractedRequirement, ExtractorResult, SourceEvidence, VerificationReport
 from app.titles import derive_chat_title, normalize_generated_title
 
 
@@ -38,10 +42,17 @@ def _requirements(output: GeminiBrief, text: str, source_id: str) -> list[Extrac
 
 
 async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_context: str = "") -> AnalysisResponse:
-    """Display the LLM's final brief, classifications, and questions unchanged."""
+    """LLM-authored output with independent, non-destructive grounding checks."""
     source = normalize_plain_text(client_input)
+    output, spacy_source, regex_source = await asyncio.gather(
+        gemini.extract(source.markdown, project_context) if project_context else gemini.extract(source.markdown),
+        asyncio.to_thread(extract_spacy, source.source_text),
+        asyncio.to_thread(extract_regex, source.source_text),
+        return_exceptions=True,
+    )
     try:
-        output = await gemini.extract(source.markdown, project_context) if project_context else await gemini.extract(source.markdown)
+        if isinstance(output, BaseException):
+            raise output
         if not isinstance(output, GeminiBrief) or not output.brief_markdown.strip():
             raise ValueError("The LLM did not return a final brief")
         requirements = _requirements(output, source.source_text, source.source_id)
@@ -54,6 +65,17 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     warnings = []
     if isinstance(gemini, MockGeminiProvider):
         warnings.append("Preview mode: this is a mock response; no LLM generated this brief.")
+
+    try:
+        verification, check_results = await asyncio.to_thread(
+            verify_brief, source, output.brief_markdown, requirements, spacy_source, regex_source, project_context,
+        )
+    except Exception as exc:
+        verification = VerificationReport(status="limited", limitations=[f"Grounding checks could not complete ({type(exc).__name__})."])
+        check_results = []
+    if verification.issues:
+        warnings.append(f"Grounding checks flagged {len(verification.issues)} potential issue(s). Review the verification details; the LLM brief is unchanged.")
+    warnings.extend(verification.limitations)
 
     # Downstream recommendations never rewrite the model's brief or findings.
     tasks = []
@@ -78,7 +100,7 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
         analysis_id=str(uuid4()), chat_title=normalize_generated_title(output.title) or derive_chat_title(client_input.text),
         analysis_status="degraded" if warnings else "complete", warnings=warnings,
         input=client_input, requirements=requirements,
-        extractor_results=[ExtractorResult(extractor="gemini", requirements=requirements)],
+        extractor_results=[ExtractorResult(extractor="gemini", requirements=requirements), *check_results],
         questions=output.questions, tasks=tasks, stack_candidates=stack_candidates,
-        brief_markdown=output.brief_markdown,
+        brief_markdown=output.brief_markdown, verification=verification,
     )

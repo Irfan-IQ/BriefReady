@@ -107,6 +107,21 @@ class TechnologyStackCandidate(BaseModel):
     source: Literal["rule", "gemini"] = "rule"
 
 
+class VerificationIssue(BaseModel):
+    checker: Literal["spacy", "regex"]
+    kind: Literal["unsupported_value", "contradiction", "unsupported_entity", "unverified_capability"]
+    message: str
+    generated_quote: str
+    source_quote: str | None = None
+    requirement_id: str | None = None
+
+
+class VerificationReport(BaseModel):
+    status: Literal["not_run", "passed", "needs_review", "limited"] = "not_run"
+    issues: list[VerificationIssue] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+
+
 class AnalysisResponse(BaseModel):
     analysis_id: str
     chat_title: str = Field(default="", description="Short title for a chat based on this client request")
@@ -119,3 +134,4 @@ class AnalysisResponse(BaseModel):
     tasks: list[ActionTask]
     stack_candidates: list[TechnologyStackCandidate]
     brief_markdown: str
+    verification: VerificationReport = Field(default_factory=VerificationReport)

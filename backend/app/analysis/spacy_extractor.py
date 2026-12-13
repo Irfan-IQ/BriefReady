@@ -8,9 +8,15 @@ from app.analysis.models import Finding, SpacyOutput
 from app.schemas import RequirementCategory
 
 
-_ACTION_VERBS = {"build", "create", "make", "design", "include", "add", "provide", "write", "launch", "deliver", "support", "send", "reserve"}
+_ACTION_VERBS = {"build", "create", "make", "design", "include", "add", "provide", "write", "launch", "deliver", "support", "send", "reserve", "browse", "view", "check", "place", "order", "update", "manage", "accept", "process", "pay"}
 _VAGUE = {"modern", "simple", "quickly", "asap", "soon", "easy", "fast", "maybe", "perhaps"}
 _NEGATIVE = {"no", "not", "never", "without", "don't", "cannot", "can't"}
+_FALLBACK_OBJECTS = {
+    "website", "site", "page", "pages", "app", "application", "platform", "system",
+    "content", "copy", "images", "photos", "products", "product", "stock", "inventory",
+    "payments", "payment", "ordering", "booking", "reservations", "orders", "order",
+    "collections", "collection", "prices", "price", "accounts", "account", "cards", "card",
+}
 
 
 @lru_cache
@@ -88,12 +94,12 @@ def extract_spacy(text: str, nlp: Language | None = None) -> SpacyOutput:
                 # the LLM instead of confirming an incomplete requirement.
                 object_token = next((item for item in following if item.pos_ in {"NOUN", "PROPN"}), None)
                 if object_token is None and not doc.has_annotation("POS"):
-                    object_token = next((item for item in following if item.text.casefold() in {"website", "site", "page", "pages", "app", "application", "platform", "system", "content", "copy", "images", "photos", "products", "product", "stock", "payments", "payment", "ordering", "booking", "reservations"}), None)
+                    object_token = next((item for item in following if item.text.casefold() in _FALLBACK_OBJECTS), None)
             if object_token is None:
                 continue
             object_text = object_token.text
             previous = doc[object_token.i - 1] if object_token.i > token.i + 1 else None
-            if previous is not None and previous.text.casefold() in {"online", "contact", "booking", "mobile", "web"}:
+            if previous is not None and previous.text.casefold() in {"online", "contact", "booking", "mobile", "web", "credit", "debit"}:
                 object_text = f"{previous.text} {object_text}"
             if not doc.has_annotation("DEP") and object_token.text.casefold() in {"online", "contact", "booking", "mobile", "web"}:
                 next_token = doc[object_token.i + 1] if object_token.i + 1 < sentence.end else None

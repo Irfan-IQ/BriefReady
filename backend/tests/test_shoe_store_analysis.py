@@ -85,6 +85,7 @@ Create an online storefront for the shoe store, with product and stock managemen
         MockGeminiProvider(output),
     ))
     assert response.brief_markdown == authored_brief
+    assert not response.verification.issues
     confirmed = [item for item in response.requirements if item.status == RequirementStatus.CONFIRMED]
     assert {item.statement for item in confirmed} == {item.statement for item in capabilities}
     assert not any(item.status == RequirementStatus.UNCLEAR for item in response.requirements)

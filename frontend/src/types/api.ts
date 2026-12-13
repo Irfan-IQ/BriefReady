@@ -83,6 +83,19 @@ export interface TechnologyStackCandidate {
   source: 'rule' | 'gemini'
 }
 
+export interface VerificationReport {
+  status: 'not_run' | 'passed' | 'needs_review' | 'limited'
+  issues: {
+    checker: 'spacy' | 'regex'
+    kind: 'unsupported_value' | 'contradiction' | 'unsupported_entity' | 'unverified_capability'
+    message: string
+    generated_quote: string
+    source_quote: string | null
+    requirement_id: string | null
+  }[]
+  limitations: string[]
+}
+
 export interface AnalysisResponse {
   analysis_id: string
   chat_title: string
@@ -95,6 +108,7 @@ export interface AnalysisResponse {
   tasks: ActionTask[]
   stack_candidates: TechnologyStackCandidate[]
   brief_markdown: string
+  verification?: VerificationReport
 }
 
 export interface Project {

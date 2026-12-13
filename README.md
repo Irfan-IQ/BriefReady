@@ -101,7 +101,10 @@ Text normalization and project context
 LLM-authored brief, requirements, and questions
       |
       v
-Confirmed / Vague / Missing requirements
+Independent spaCy + regex grounding checks
+      |
+      v
+Unchanged LLM output + verification report
       |
       +-- Editable brief and evidence
       +-- Ranked clarification questions
@@ -126,8 +129,8 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 
 1. Normalize the client request and any shared project context.
 2. Ask Gemini to write the final Markdown brief, classify requirements, and propose clarification questions in one structured response.
-3. Check provider availability, response format, source quote integrity, and references. No NLP or lexical rules override the model's wording or classifications.
-4. Display the LLM's Markdown unchanged as the editable brief. Failed model calls return an error rather than a generated fallback. Explicit mock mode displays a labeled preview.
+3. Check provider availability, response format, source quote integrity, and references. Run spaCy and regex independently against the source, confirmed claims, and final Markdown. Flag changed numeric values, reversed action polarity, and novel entities/capabilities in a separate verification report. Extractor silence and different wording do not by themselves indicate hallucination.
+4. Display the LLM's Markdown and classifications unchanged alongside the report. Checks do not guarantee semantic correctness. Missing spaCy language models or failed checkers produce limited coverage, not a verification pass. Failed LLM calls return an error rather than a generated fallback. Explicit mock mode displays a labeled preview.
 5. Rank clarifications, generate an actionable draft, and recommend technology stacks when requested.
 
 ## Technology stack
@@ -137,7 +140,7 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 | Frontend | React 19, TypeScript, Vite, React Router, Tailwind CSS, Lucide React |
 | Backend | Python, FastAPI, Pydantic, Uvicorn |
 | AI | Google Gemini via `google-genai` |
-| Analysis | LLM-authored briefs and classifications; TOPSIS; MCDA; DAG/Kahn task ordering |
+| Analysis | LLM-authored briefs; independent spaCy/regex verification; TOPSIS; MCDA; DAG/Kahn task ordering |
 | Data | PostgreSQL, SQLAlchemy, Alembic |
 | Authentication | Cookie-based sessions, password hashing, optional Gmail OAuth integration |
 | Deployment | Vercel frontend, Render backend |
@@ -164,8 +167,11 @@ python -m venv .venv
 # source .venv/bin/activate
 
 pip install -r requirements.txt
+python -m spacy download en_core_web_sm
 cp .env.example .env
 ```
+
+The spaCy language model enables dependency parsing and named-entity checks. If it is absent, the API still runs with reduced checks and reports limited verification coverage.
 
 Set at least these values in `backend/.env`:
 
