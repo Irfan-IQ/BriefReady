@@ -113,7 +113,7 @@ def clear_session_cookie(response: Response, settings: Settings | None = None) -
     response.delete_cookie(
         key=cfg.session_cookie_name,
         httponly=True,
-        samesite="lax",
+        samesite="none",
         secure=cfg.session_cookie_secure,
         path="/",
     )
