@@ -1,6 +1,7 @@
 import json
-from typing import Protocol
+from typing import Any, Protocol
 
+from app.analysis.gemini_manager import GeminiKeyManager
 from app.analysis.models import Conflict, GeminiExtraction, ReconciliationBatch
 
 
@@ -17,18 +18,16 @@ class GeminiProvider(Protocol):
 
 
 class LiveGeminiProvider:
-    def __init__(self, api_key: str, model: str = "gemini-3.8-flash") -> None:
-        if not api_key:
-            raise ValueError("GEMINI_API_KEY is required for the live provider")
-        self.api_key = api_key
+    def __init__(self, manager: GeminiKeyManager, model: str = "gemini-3.8-flash") -> None:
+        if not manager.credential_count:
+            raise ValueError("At least one Gemini API key is required for the live provider")
+        self.manager = manager
         self.model = model
 
     async def extract(self, markdown: str, project_context: str = "") -> GeminiExtraction:
-        from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=self.api_key)
-        try:
+        async def generate(client: Any) -> GeminiExtraction:
             response = await client.aio.models.generate_content(
                 model=self.model,
                 contents=(f"Extract requirements from this JSON-encoded client text:\n{json.dumps(markdown)}"
@@ -41,17 +40,16 @@ class LiveGeminiProvider:
                     temperature=0,
                 ),
             )
-            return GeminiExtraction.model_validate_json(response.text or "{}")
-        finally:
-            await client.aio.aclose()
+            if not response.text or not response.text.strip():
+                raise ValueError("Gemini returned an empty extraction response")
+            return GeminiExtraction.model_validate_json(response.text)
+        return await self.manager.run(generate)
 
     async def reconcile(self, markdown: str, conflicts: list[Conflict]) -> ReconciliationBatch:
-        from google import genai
         from google.genai import types
 
         report = [{"topic": item.topic, "kind": item.kind, "findings": [{"extractor": source, **finding.model_dump(mode="json")} for source, finding in zip(item.sources, item.findings, strict=True)]} for item in conflicts]
-        client = genai.Client(api_key=self.api_key)
-        try:
+        async def generate(client: Any) -> ReconciliationBatch:
             response = await client.aio.models.generate_content(
                 model=self.model,
                 contents=f"Client text (JSON): {json.dumps(markdown)}\nConflicting findings (JSON): {json.dumps(report)}\nExplain each conflict and ask one concise client question per topic. Genuine client contradictions stay unclear. For an extractor interpretation error, you may select one exactly quoted supported finding.",
@@ -62,9 +60,10 @@ class LiveGeminiProvider:
                     temperature=0,
                 ),
             )
-            return ReconciliationBatch.model_validate_json(response.text or "{}")
-        finally:
-            await client.aio.aclose()
+            if not response.text or not response.text.strip():
+                raise ValueError("Gemini returned an empty reconciliation response")
+            return ReconciliationBatch.model_validate_json(response.text)
+        return await self.manager.run(generate)
 
 
 class MockGeminiProvider:
