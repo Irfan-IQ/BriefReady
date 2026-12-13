@@ -98,16 +98,10 @@ Client request
 Text normalization and project context
       |
       v
-LLM-authored brief, requirements, and questions
+Hybrid analysis: Gemini + NLP + Regex
       |
       v
-Independent spaCy + regex grounding checks <---+
-      |                                       |
-      +-- Significant flags --> LLM revision --+
-      |                        (up to 2 rounds)
-      |
-      v
-Best checked LLM draft + verification report
+Confirmed / Vague / Missing requirements
       |
       +-- Editable brief and evidence
       +-- Ranked clarification questions
@@ -131,13 +125,10 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 ### Main analysis pipeline
 
 1. Normalize the client request and any shared project context.
-2. Ask Gemini to write the final Markdown brief, classify requirements, and propose clarification questions in one structured response.
-3. Check provider availability, response format, source quote integrity, and references. Run spaCy and regex independently against the source, confirmed claims, and final Markdown. Flag changed numeric values, reversed action polarity, and novel entities/capabilities in a separate verification report. Extractor silence and different wording do not by themselves indicate hallucination.
-4. When checks find a value mismatch, reversed instruction, or at least two distinct weaker flags, send the original request, project context, previous draft, and verification feedback back to the LLM for a polished replacement. Revalidate and independently check the replacement. By default allow two revisions within a 45-second revision budget; duplicate flags in Markdown and requirement rows count once. Keep a revision only when it improves the checks without increasing strong or total issue counts or losing verification coverage. Stop on repeated output, no improvement, invalid response, timeout, or provider failure.
-5. Display and save the best checked LLM draft as the editable brief, with its matching requirements, questions, final verification report, and revision history. Unresolved flags remain visible. Code never rewrites prose. Checks do not guarantee semantic correctness; missing spaCy models or failed checkers report limited coverage. Initial LLM failures return an error, and failed revisions retain the best valid draft. Explicit mock mode displays a labeled preview.
-6. Rank clarifications, generate an actionable draft, and recommend technology stacks when requested.
-
-Set `ANALYSIS_MAX_REVISIONS` (default `2`, `0` disables the loop), `ANALYSIS_REVISION_FLAG_THRESHOLD` (default `2`), and `ANALYSIS_REVISION_TIMEOUT_SECONDS` (default `45`) in the backend environment to tune the loop. Strong value/polarity flags trigger revision regardless of the weaker-flag threshold.
+2. Extract candidate requirements using a combination of Gemini, NLP, and regex-based signals.
+3. Preserve source evidence and classify each requirement by certainty.
+4. Generate an editable Markdown brief.
+5. Rank clarifications, generate an actionable draft, and recommend technology stacks when requested.
 
 ## Technology stack
 
@@ -146,7 +137,7 @@ Set `ANALYSIS_MAX_REVISIONS` (default `2`, `0` disables the loop), `ANALYSIS_REV
 | Frontend | React 19, TypeScript, Vite, React Router, Tailwind CSS, Lucide React |
 | Backend | Python, FastAPI, Pydantic, Uvicorn |
 | AI | Google Gemini via `google-genai` |
-| Analysis | LLM-authored briefs; independent spaCy/regex verification; TOPSIS; MCDA; DAG/Kahn task ordering |
+| Analysis | Hybrid LLM, NLP, and regex extraction; TOPSIS; MCDA; DAG/Kahn task ordering |
 | Data | PostgreSQL, SQLAlchemy, Alembic |
 | Authentication | Cookie-based sessions, password hashing, optional Gmail OAuth integration |
 | Deployment | Vercel frontend, Render backend |
@@ -173,11 +164,8 @@ python -m venv .venv
 # source .venv/bin/activate
 
 pip install -r requirements.txt
-python -m spacy download en_core_web_sm
 cp .env.example .env
 ```
-
-The spaCy language model enables dependency parsing and named-entity checks. If it is absent, the API still runs with reduced checks and reports limited verification coverage.
 
 Set at least these values in `backend/.env`:
 
