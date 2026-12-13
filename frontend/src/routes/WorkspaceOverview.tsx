@@ -3,10 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, BarChart3, CheckCircle2, Copy, FileText, HelpCircle, Info, Layers3, MessageCircle, MoreVertical, Scale, Send, Sparkles, Star, Wallet, Zap } from 'lucide-react'
 import { FloatingMenu } from '../components/FloatingMenu'
 import { BriefEditor } from '../components/BriefEditor'
+import { Modal } from '../components/Modal'
+import { RequirementReview } from '../components/RequirementReview'
 import { useAnalysisLoading } from '../components/analysisLoadingContext'
 import { technologyPresets } from '../lib/technologyPresets'
 import { useApi, useProject, useRun } from '../lib/hooks'
-import type { BriefVersion, ClarificationQuestion, TechnologyStackCandidate } from '../types/api'
+import type { BriefVersion, ClarificationQuestion, RequirementStatus, TechnologyStackCandidate } from '../types/api'
 import type { ActionBriefResult } from '../types/engines'
 
 type ActionTab = 'plan' | 'stack'
@@ -54,6 +56,7 @@ export function WorkspaceOverview() {
   const [error, setError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
+  const [reviewStatus, setReviewStatus] = useState<RequirementStatus | null>(null)
   const firstVersion = versions.data?.[0]
   const briefResetKey = run.data ? `${run.data.id}:${firstVersion?.version ?? 0}` : ''
   const [briefState, setBriefState] = useState<{ key: string; draft: string; version: number | null }>({ key: '', draft: '', version: null })
@@ -186,10 +189,22 @@ export function WorkspaceOverview() {
         </div>
       </section>
 
-      <div className="br-status-grid">
-        <Link to={`${base}/review`} className="br-status-card confirmed"><CheckCircle2 size={22} fill="currentColor" /><span><strong>Confirmed ({confirmedCount})</strong><small>Clearly specified requirements</small></span></Link>
-        <Link to={`${base}/review`} className="br-status-card unclear"><HelpCircle size={22} fill="currentColor" /><span><strong>Vague ({unclear})</strong><small>Details that need clarification</small></span></Link>
-        <Link to={`${base}/review`} className="br-status-card missing"><AlertTriangle size={22} /><span><strong>Missing ({missing})</strong><small>Information not provided</small></span></Link>
+      <div className="br-classification" aria-label="Requirement classifications">
+        <button type="button" className="br-status-card confirmed" aria-haspopup="dialog" onClick={() => setReviewStatus('confirmed')}>
+          <CheckCircle2 size={22} fill="currentColor" />
+          <span><strong>Confirmed ({confirmedCount})</strong><small>Clearly specified requirements · tap to review evidence</small></span>
+          <ArrowRight size={14} aria-hidden className="br-status-arrow" />
+        </button>
+        <button type="button" className="br-status-card unclear" aria-haspopup="dialog" onClick={() => setReviewStatus('unclear')}>
+          <HelpCircle size={22} fill="currentColor" />
+          <span><strong>Vague ({unclear})</strong><small>Details that need clarification · tap to review</small></span>
+          <ArrowRight size={14} aria-hidden className="br-status-arrow" />
+        </button>
+        <button type="button" className="br-status-card missing" aria-haspopup="dialog" onClick={() => setReviewStatus('missing')}>
+          <AlertTriangle size={22} />
+          <span><strong>Missing ({missing})</strong><small>Information not provided · tap to review</small></span>
+          <ArrowRight size={14} aria-hidden className="br-status-arrow" />
+        </button>
       </div>
 
       <section className="br-info-card br-questions-card">
@@ -215,5 +230,15 @@ export function WorkspaceOverview() {
           {tab === 'plan' && <div className="br-action-content"><h3><FileText size={18} />Actionable Draft</h3><p className="br-subcopy">A step-by-step plan based on this analysis.</p>{tasks.length ? <><ol className="br-task-list">{tasks.map((task) => <li key={task.id}><div><strong>{task.title}</strong><span>{task.category}</span></div><p>{task.description}</p>{blocked.has(task.id) && <small>Blocked: {blocked.get(task.id)}</small>}</li>)}</ol><button type="button" className="br-compare" onClick={() => void copyText(tasks.map((task, index) => `${index + 1}. ${task.title}\n${task.description}`).join('\n\n'), 'Draft copied.')}><Copy size={16} />Copy draft</button></> : <p className="br-empty">No action tasks were generated for this request.</p>}<Link className="br-action-detail-link" to={`${base}/plan`}>Open detailed plan <ArrowRight size={14} /></Link></div>}
         </>}
     </aside>
+
+    <Modal
+      open={reviewStatus !== null}
+      onClose={() => setReviewStatus(null)}
+      size="wide"
+      title={reviewStatus === 'confirmed' ? 'Confirmed requirements' : reviewStatus === 'unclear' ? 'Vague requirements' : reviewStatus === 'missing' ? 'Missing requirements' : 'Requirements'}
+      subtitle={reviewStatus === 'missing' ? 'These details were not provided by the client.' : 'Each finding links to the exact source quotation that supports it.'}
+    >
+      {reviewStatus && <RequirementReview analysis={response} initialStatus={reviewStatus} />}
+    </Modal>
   </div>
 }

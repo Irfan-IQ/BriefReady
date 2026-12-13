@@ -10,7 +10,7 @@ const extractorOrder: ExtractorName[] = ['gemini', 'spacy', 'regex']
 
 const statuses: { key: RequirementStatus; title: string; description: string }[] = [
   { key: 'confirmed', title: 'Confirmed', description: 'Supported by the client request.' },
-  { key: 'unclear', title: 'Unclear', description: 'Mentioned, but the decision is unsettled.' },
+  { key: 'unclear', title: 'Vague', description: 'Mentioned, but the decision is unsettled.' },
   { key: 'missing', title: 'Missing', description: 'No source statement to confirm yet.' },
 ]
 
@@ -66,9 +66,9 @@ function extractorsForRequirement(requirement: ExtractedRequirement, results: Ex
   return found
 }
 
-export function RequirementReview({ analysis }: { analysis: AnalysisResponse }) {
+export function RequirementReview({ analysis, initialStatus }: { analysis: AnalysisResponse; initialStatus?: RequirementStatus }) {
   const [active, setActive] = useState<string | null>(null)
-  const [statusFilter, setStatusFilter] = useState<RequirementStatus | 'all'>('all')
+  const [statusFilter, setStatusFilter] = useState<RequirementStatus | 'all'>(initialStatus ?? 'all')
   const [categoryFilter, setCategoryFilter] = useState<'all' | RequirementCategory>('all')
   const [onlyAskable, setOnlyAskable] = useState(false)
   const findingRefs = useRef<Record<string, HTMLLIElement | null>>({})
@@ -113,7 +113,7 @@ export function RequirementReview({ analysis }: { analysis: AnalysisResponse }) 
         <div className="filter-group" role="group" aria-label="Filter by status">
           <button type="button" aria-pressed={statusFilter === 'all'} className={statusFilter === 'all' ? 'active' : ''} onClick={() => setStatusFilter('all')}>All</button>
           <button type="button" aria-pressed={statusFilter === 'confirmed'} className={`status-chip confirmed ${statusFilter === 'confirmed' ? 'active' : ''}`} onClick={() => setStatusFilter(statusFilter === 'confirmed' ? 'all' : 'confirmed')}>Confirmed</button>
-          <button type="button" aria-pressed={statusFilter === 'unclear'} className={`status-chip unclear ${statusFilter === 'unclear' ? 'active' : ''}`} onClick={() => setStatusFilter(statusFilter === 'unclear' ? 'all' : 'unclear')}>Unclear</button>
+          <button type="button" aria-pressed={statusFilter === 'unclear'} className={`status-chip unclear ${statusFilter === 'unclear' ? 'active' : ''}`} onClick={() => setStatusFilter(statusFilter === 'unclear' ? 'all' : 'unclear')}>Vague</button>
           <button type="button" aria-pressed={statusFilter === 'missing'} className={`status-chip missing ${statusFilter === 'missing' ? 'active' : ''}`} onClick={() => setStatusFilter(statusFilter === 'missing' ? 'all' : 'missing')}>Missing</button>
         </div>
         <label className="filter-select">
