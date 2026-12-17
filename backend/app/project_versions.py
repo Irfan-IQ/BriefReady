@@ -154,5 +154,10 @@ class ProjectVersionService:
         return version
 
 
+def create_project_version(db: Session, user: User, project_id: str, payload: SnapshotCreateRequest) -> ProjectVersion:
+    """Persist one explicit snapshot using the service's single transaction protocol."""
+    return ProjectVersionService.create(db, user, project_id, payload)
+
+
 def to_detail(version: ProjectVersion) -> ProjectVersionDetail:
     return ProjectVersionDetail.model_validate({**version.__dict__, "snapshot": deepcopy(version.snapshot_json)})
