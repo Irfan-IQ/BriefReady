@@ -12,7 +12,7 @@
 - [x] Phase 1 — Repository audit and architecture planning
 - [x] Phase 2 — Persistent project version model
 - [x] Phase 3 — Alembic migration
-- [ ] Phase 4 — Generic snapshot contracts and validation
+- [x] Phase 4 — Generic snapshot contracts and validation
 - [ ] Phase 5 — Project snapshot creation service
 - [ ] Phase 6 — Safe version numbering and transaction reliability
 - [ ] Phase 7 — Project version management and retrieval APIs
@@ -31,6 +31,8 @@
 ## Test results
 
 Phase 1 documentation only; no production tests were run. Phase 2 added the independent `ProjectVersion` model with project-scoped numbering, immutable payload fields, digest/idempotency metadata, positive-value checks, and project/creator foreign keys. Existing `BriefVersion` is unchanged. Phase 3 added migration `0012_project_versions`, linked to `0011_clarification_submission_limits`, with JSONB-compatible payload columns, constraints, indexes, and table-level downgrade.
+
+Phase 4 added a strict generic Pydantic envelope, bounded JSON validation (512 KiB payload, 32 KiB provenance, depth 20), finite-number checks, deterministic SHA-256 digests, and metadata/detail/history response contracts. The direct import smoke test could not execute because the environment lacks installed backend dependencies (`sqlalchemy` unavailable).
 
 ## Remaining blockers
 
