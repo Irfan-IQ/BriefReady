@@ -54,6 +54,19 @@ Install audio dependencies separately from document conversion with `pip install
 
 `ConversionService.convert_bytes_async(...)` runs the synchronous conversion path in a worker thread for future FastAPI routes. `AudioConverter.convert_with_language(validated_input, language="es")` exposes per-request language override; `convert()` uses the optional constructor language or automatic detection. No routes or analysis pipeline were changed in this phase.
 
+### Phase 7: Independent Input Conversion API
+
+Exposed the completed conversion subsystem through `backend/app/routes/conversion.py` and registered it from `backend/app/main.py`:
+
+- `POST /api/v1/inputs/convert` accepts bounded multipart uploads, optional validated `source_type`, and an optional transcription `language` override.
+- `POST /api/v1/inputs/normalize` accepts direct text plus `format: "plain" | "text" | "markdown"` metadata and returns the same independent `ConversionResult` contract.
+- `GET /api/v1/inputs/capabilities` reports supported extensions/MIME types, configured byte and audio-duration limits, and optional dependency availability. It uses module discovery only and never imports or loads a Whisper model.
+- Conversion has its own token-bucket limiter and remains guest-accessible like the stateless analysis flow. It does not call `quickAnalysis()`, `analyze()`, Gemini, or create application records.
+- Uploads are read in bounded chunks with a `limit + 1` guard. Deployments must also configure a reverse-proxy/server request-body limit; application-level checks are defense in depth.
+- Conversion exceptions use the existing `{"error": {"code", "message", "details"}}` envelope and preserve status distinctions for size, format, invalid content, overload, missing dependencies, and timeout failures.
+- Results over the frontend's 20,000-character attachment limit include a warning while returning complete Markdown. A future frontend can pass `result.markdown` directly as `ClientInput.text`; no analysis contract change is required.
+- Added `python-multipart` to the backend runtime dependencies and `backend/tests/test_conversion_api.py` integration coverage for generated text documents, mocked audio transcription, language forwarding, the result contract, and capability discovery; conversion remains independent from frontend files and analysis persistence.
+
 ### Phase 6: Browser Voice Compatibility and Audio Reliability
 
 Extended the existing `AudioConverter`, `validation.py`, and `ConversionService` rather than creating a second transcription engine:
@@ -94,8 +107,7 @@ Extended the existing `AudioConverter`, `validation.py`, and `ConversionService`
 
 ## Remaining Tasks
 
-- Integrate the existing audio/voice converter with upload or recording routes in a later phase.
-- Expose dedicated conversion API endpoint(s) and rate limiting in a later phase.
+- No Phase 7 work remains in this document. Stop after Phase 7 unless a later phase is explicitly requested.
 
 ## Exact Test Commands
 

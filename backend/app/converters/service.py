@@ -67,6 +67,7 @@ class ConversionService:
         filename: str | None = None,
         declared_mime_type: str | None = None,
         source_type_hint: SourceType | None = None,
+        language: str | None = None,
         timeout_seconds: float | None = None,
         max_bytes_override: int | None = None,
     ) -> ConversionResult:
@@ -103,6 +104,8 @@ class ConversionService:
 
         def _run_converter() -> ConversionResult:
             try:
+                if language is not None and is_audio and hasattr(converter, "convert_with_language"):
+                    return converter.convert_with_language(validated, language=language)  # type: ignore[attr-defined]
                 return converter.convert(validated)
             finally:
                 # Release capacity only when the worker actually finishes, even if the caller timed out.
