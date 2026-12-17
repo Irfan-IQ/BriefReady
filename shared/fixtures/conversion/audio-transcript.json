@@ -1,0 +1,9 @@
+{
+  "language": "en",
+  "duration_seconds": 12.5,
+  "segments": [
+    {"start_seconds": 0.0, "end_seconds": 4.2, "text": "The mandatory feature is CSV export."},
+    {"start_seconds": 4.2, "end_seconds": 8.7, "text": "Optional dark mode is not required for launch."},
+    {"start_seconds": 8.7, "end_seconds": 12.5, "text": "The budget is twelve thousand five hundred dollars."}
+  ]
+}

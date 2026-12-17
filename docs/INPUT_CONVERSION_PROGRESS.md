@@ -105,9 +105,29 @@ Extended the existing `AudioConverter`, `validation.py`, and `ConversionService`
 - Legacy `.doc` conversion requires an externally installed LibreOffice/`soffice`; it is optional and not part of application startup.
 - Audio transcription requires the separate `backend/requirements-audio.txt`; document conversion does not install or import faster-whisper.
 
+## Phase 8: Conversion Subsystem Hardening and Deployment Readiness
+
+Added fixture-driven fidelity tests for mandatory/optional requirements, explicit negations, currencies, dates, numeric constraints, tables, nested lists, multilingual text, conflicts, and timestamped audio. Tests assert that every returned segment is a slice of final Markdown, converter failures are non-success responses, the converter package imports without the analysis package, and startup does not load Whisper, OCR, or DOCX/LibreOffice optional modules.
+
+Added `backend/scripts/benchmark_conversion.py`. It reports hardware and measured text/CSV/PDF/audio timings, Python peak allocations where available, and marks optional or unavailable measurements `unexecuted`. It does not fabricate results. No benchmark numbers are claimed here because target deployment hardware and local Whisper availability differ.
+
+Added API and architecture/deployment documentation, including curl examples for every endpoint, dependency and Render review, timeout/concurrency/memory guidance, temporary-file cleanup, and a future remote-transcription provider boundary. Updated `backend/.env.example` with conversion settings.
+
+The conversion suite passed: 63 tests including the Phase 8 tests. The benchmark was executed on 2026-12-17; text, CSV, and 1/5/10-page PDF measurements are recorded in `docs/INPUT_CONVERSION_BENCHMARK.md`. Audio timing, real-time factor, Whisper cold/warm starts, and process-memory samples were explicitly unexecuted because `faster-whisper` is not installed in this environment.
+
+The complete backend regression command was also run. It is not green in the starting checkout: mock-mode analysis tests have existing expectation mismatches (`mock` versus expected `degraded` and weighted verification values), while non-mock startup tests require the absent `en_core_web_sm` model. No analysis engine files were changed to mask those baseline failures.
+
+### Phase 8 limitations
+
+- No Render configuration exists in this repository to validate directly; deployment must set the ASGI command and reverse-proxy body limit.
+- Local Whisper performance, peak resident memory, and cold/warm model latency remain unexecuted unless audio dependencies, model cache, and suitable hardware are installed.
+- OCR and legacy `.doc` conversion remain optional and require external system packages.
+- PDF extraction uses PyMuPDF and requires a licensing decision for proprietary distribution.
+- A remote transcription provider is designed by contract but not implemented in Phase 8.
+
 ## Remaining Tasks
 
-- No Phase 7 work remains in this document. Stop after Phase 7 unless a later phase is explicitly requested.
+- No further Phase 8 work is planned. Stop after Phase 8 unless a later phase is explicitly requested.
 
 ## Exact Test Commands
 
