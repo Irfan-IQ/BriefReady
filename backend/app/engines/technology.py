@@ -99,6 +99,30 @@ CATALOGUE: dict[str, Technology] = {
     "Gemini API": Technology("Gemini API", "ai", "Hosted LLM.",
         feature_tags=("ai", "llm", "analysis"), project_categories=("web", "api"), incompatible_with=(),
         scores={"dev_speed": 0.85, "deployment_simplicity": 0.9, "scalability": 0.9, "cost_efficiency": 0.55, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "Expo (React Native)": Technology("Expo (React Native)", "mobile", "Managed React Native toolchain for iOS/Android.",
+        feature_tags=("mobile", "ios", "android", "frontend"), project_categories=("mobile",), incompatible_with=(),
+        scores={"dev_speed": 0.85, "deployment_simplicity": 0.8, "scalability": 0.75, "cost_efficiency": 0.8, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "Flutter": Technology("Flutter", "mobile", "Dart-based cross-platform UI toolkit.",
+        feature_tags=("mobile", "ios", "android", "frontend"), project_categories=("mobile",), incompatible_with=(),
+        scores={"dev_speed": 0.8, "deployment_simplicity": 0.75, "scalability": 0.8, "cost_efficiency": 0.8, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "Supabase": Technology("Supabase", "backend", "Open-source Firebase alternative with Postgres, auth, storage.",
+        feature_tags=("backend", "api", "auth", "database", "storage"), project_categories=("web", "mobile"), incompatible_with=(),
+        scores={"dev_speed": 0.9, "deployment_simplicity": 0.9, "scalability": 0.8, "cost_efficiency": 0.8, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "Airflow": Technology("Airflow", "orchestration", "Workflow orchestration for data pipelines.",
+        feature_tags=("data", "pipeline", "etl", "orchestration"), project_categories=("data",), incompatible_with=(),
+        scores={"dev_speed": 0.7, "deployment_simplicity": 0.5, "scalability": 0.9, "cost_efficiency": 0.7, "maintainability": 0.75, "team_familiarity": 0.5}),
+    "dbt": Technology("dbt", "transformation", "SQL-first data transformation.",
+        feature_tags=("data", "sql", "transform", "analytics"), project_categories=("data",), incompatible_with=(),
+        scores={"dev_speed": 0.85, "deployment_simplicity": 0.85, "scalability": 0.85, "cost_efficiency": 0.8, "maintainability": 0.9, "team_familiarity": 0.5}),
+    "BigQuery": Technology("BigQuery", "warehouse", "Managed analytical warehouse.",
+        feature_tags=("data", "warehouse", "analytics", "sql"), project_categories=("data",), incompatible_with=(),
+        scores={"dev_speed": 0.85, "deployment_simplicity": 0.9, "scalability": 0.95, "cost_efficiency": 0.7, "maintainability": 0.85, "team_familiarity": 0.5}),
+    "Retool": Technology("Retool", "internal_tool", "Low-code platform for internal admin tools.",
+        feature_tags=("internal", "admin", "dashboard", "low-code"), project_categories=("internal",), incompatible_with=(),
+        scores={"dev_speed": 0.95, "deployment_simplicity": 0.95, "scalability": 0.7, "cost_efficiency": 0.55, "maintainability": 0.8, "team_familiarity": 0.5}),
+    "Appsmith": Technology("Appsmith", "internal_tool", "Open-source low-code internal tool builder.",
+        feature_tags=("internal", "admin", "dashboard", "low-code"), project_categories=("internal",), incompatible_with=(),
+        scores={"dev_speed": 0.9, "deployment_simplicity": 0.85, "scalability": 0.7, "cost_efficiency": 0.85, "maintainability": 0.75, "team_familiarity": 0.5}),
 }
 
 
@@ -131,6 +155,41 @@ RECIPES: tuple[_StackRecipe, ...] = (
         advantages=("Minimal infrastructure", "Cheapest to run"),
         tradeoffs=("SQLite does not scale horizontally",),
     ),
+    _StackRecipe(
+        "Expo (React Native) + Supabase",
+        ("Expo (React Native)", "Supabase"),
+        requires_tags=("mobile",),
+        advantages=("Single codebase for iOS + Android", "Hosted auth and database"),
+        tradeoffs=("Vendor lock-in on Supabase",),
+    ),
+    _StackRecipe(
+        "Flutter + Supabase",
+        ("Flutter", "Supabase"),
+        requires_tags=("mobile",),
+        advantages=("Native-feel UI from Dart", "Hosted backend"),
+        tradeoffs=("Separate Dart skillset from the web team",),
+    ),
+    _StackRecipe(
+        "Airflow + dbt + BigQuery",
+        ("Airflow", "dbt", "BigQuery"),
+        requires_tags=("data",),
+        advantages=("Analyst-friendly SQL transforms", "Warehouse-scale compute"),
+        tradeoffs=("Airflow deployment and permissions have overhead",),
+    ),
+    _StackRecipe(
+        "Retool admin",
+        ("Retool", "PostgreSQL"),
+        requires_tags=("internal",),
+        advantages=("Ships an internal tool in days", "Role-based access out of the box"),
+        tradeoffs=("Paid per-user pricing above the free tier",),
+    ),
+    _StackRecipe(
+        "Appsmith admin",
+        ("Appsmith", "PostgreSQL"),
+        requires_tags=("internal",),
+        advantages=("Self-hostable internal tooling", "Open-source"),
+        tradeoffs=("Smaller ecosystem than Retool",),
+    ),
 )
 
 
@@ -143,10 +202,18 @@ class _Scored:
 
 
 def _detect_tags(requirements: list[ExtractedRequirement]) -> set[str]:
-    tags: set[str] = {"web"}
+    tags: set[str] = set()
     confirmed = " ".join(req.statement.casefold() for req in requirements if req.status == RequirementStatus.CONFIRMED)
     unresolved = " ".join(req.statement.casefold() for req in requirements if req.status != RequirementStatus.CONFIRMED)
     text = f"{confirmed} {unresolved}"
+    if any(word in text for word in ("mobile", "ios", "android", "app store", "play store")):
+        tags.add("mobile")
+    if any(word in text for word in ("pipeline", "etl", "data warehouse", "analytics", "transform")):
+        tags.add("data")
+    if any(word in text for word in ("internal tool", "admin panel", "back office", "crm")):
+        tags.add("internal")
+    if not tags & {"mobile", "data", "internal"}:
+        tags.add("web")
     if any(word in text for word in ("login", "sign in", "account", "auth")):
         tags.add("auth")
     if any(word in text for word in ("chat", "realtime", "websocket", "live")):
