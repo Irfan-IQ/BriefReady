@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     conversion_max_audio_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
     conversion_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
     conversion_max_filename_length: int = Field(default=255, ge=16, le=1024)
+    conversion_pdf_max_pages: int = Field(default=500, ge=1, le=10000)
+    conversion_pdf_ocr_enabled: bool = False
+    conversion_pdf_ocr_language: str = "eng"
+    conversion_pdf_ocr_dpi: int = Field(default=200, ge=72, le=600)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

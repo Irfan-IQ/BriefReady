@@ -28,6 +28,14 @@ Implemented faithful, deterministic converters for direct pasted text, `.txt`, `
 - `backend/app/converters/registry.py` & `backend/app/converters/__init__.py`: Added `register_default_converters` and `create_default_registry` and exported all Phase 2 converters and helpers.
 - `backend/tests/test_converters_text_csv.py`: Unit tests covering direct pasted text, `.txt`, `.md`, `.markdown`, `.csv`, UTF-8/BOM/UTF-16, `charset-normalizer` fallback and undecodable rejection, multilingual Unicode, CRLF/control-character normalization, Markdown code blocks/tables/links, CSV quoted commas/multiline cells/pipe escaping, empty/binary/malformed inputs, and preservation of negations, deadlines, and monetary amounts.
 
+### Phase 3: Structured PDF Conversion
+
+Implemented deterministic PDF extraction in `backend/app/converters/pdf_converter.py` using PyMuPDF. It validates signatures, rejects corrupt, encrypted, empty, and over-limit documents, extracts page by page, preserves page/paragraph provenance, recognizes likely headings and bullet lists, converts detected tables to Markdown, and excludes table regions from ordinary text extraction. Column ordering is applied when reliable and uncertain layouts emit warnings.
+
+Image-only pages are detected individually. Tesseract OCR is opt-in (`conversion_pdf_ocr_enabled`) and runs only on pages without meaningful embedded text; disabled or unavailable OCR produces explicit page warnings. A document with no extracted content does not become a successful empty conversion. PDF page limits and OCR language/DPI are configurable in `Settings`.
+
+PyMuPDF is dual-licensed under AGPLv3 or a commercial Artifex license. This implementation does not change the project license. Before distributing a closed-source or networked proprietary release, the project must satisfy the applicable AGPL obligations or obtain a commercial license. OCR is separate: it requires optional `pytesseract` and Pillow packages plus the Tesseract executable and language data.
+
 ## Architectural Decisions
 
 - **Complete isolation from analysis**: `app.converters` has zero imports from `app.analysis`, `app.engines`, `app.db`, or `app.routes`.
@@ -43,17 +51,19 @@ Implemented faithful, deterministic converters for direct pasted text, `.txt`, `
 - `app.converters.validate_input`, `sanitize_filename`, `extract_extension`
 - `app.converters.normalize_conversion_result`, `normalize_markdown_with_map`, `normalize_segments`
 - `app.converters.register_default_converters(registry)`, `app.converters.create_default_registry()`
-- `app.converters.TextConverter`, `app.converters.MarkdownConverter`, `app.converters.CsvConverter`
+- `app.converters.TextConverter`, `app.converters.MarkdownConverter`, `app.converters.CsvConverter`, `app.converters.PdfConverter`
 - `app.converters.decode_text_bytes`, `app.converters.DecodedText`
 - `app.converters` contracts & errors (`ConversionResult`, `SourceSegment`, `SourceMetadata`, `ConversionWarning`, `SourceType`, `ValidatedInput`, `ConversionError` subclasses)
 
 ## Dependencies
 
 - `charset-normalizer>=3,<4` added to `backend/requirements.txt` for controlled fallback encoding detection.
+- `pymupdf>=1.23,<2` added to `backend/requirements.txt` for deterministic PDF extraction. Review its dual AGPL/commercial licensing before release.
+- OCR is intentionally absent from normal requirements; install `pytesseract`, Pillow, and Tesseract only when OCR is enabled.
 
 ## Remaining Tasks
 
-- Implement deterministic document converters (PDF, DOCX) with lazy optional dependency imports.
+- Implement deterministic document converters (DOCX) with lazy optional dependency imports.
 - Implement audio and browser-captured voice recording transcription converters with lazy model initialization.
 - Expose dedicated conversion API endpoint(s) and rate limiting in a later phase.
 
@@ -62,8 +72,8 @@ Implemented faithful, deterministic converters for direct pasted text, `.txt`, `
 From `backend/`:
 
 ```powershell
-# Phase 1 & Phase 2 converter tests
-.venv\Scripts\python.exe -m pytest -q tests/test_converters_foundation.py tests/test_converters_text_csv.py
+# Phase 1–3 converter tests
+.venv\Scripts\python.exe -m pytest -q tests/test_converters_foundation.py tests/test_converters_text_csv.py tests/test_converters_pdf.py
 
 # Full backend suite in mock mode
 $env:ANALYSIS_PROVIDER="mock"; .venv\Scripts\python.exe -m pytest -q
