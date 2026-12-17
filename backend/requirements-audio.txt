@@ -1,0 +1,2 @@
+# Optional audio transcription dependencies. Install separately from requirements.txt.
+faster-whisper>=1.1,<2

@@ -44,6 +44,16 @@ Implemented `LegacyDocConverter` as an optional LibreOffice headless adapter for
 
 ## Architectural Decisions
 
+### Phase 5: Audio Transcription
+
+Added a provider-neutral `TranscriptionProvider` contract, immutable transcription/segment data, and a deterministic `FakeTranscriptionProvider`. `AudioConverter` consumes that contract, so a remote Whisper provider can be substituted without changing `BaseConverter` or `ConversionResult`. The default `FasterWhisperProvider` lazily imports faster-whisper and caches one model per configuration per process under a thread lock. The shared registry now includes the audio converter for MP3, WAV, M4A, OGG, FLAC, WebM, and AAC, including `SourceType.VOICE` hints.
+
+The provider passes uploaded bytes through faster-whisper's PyAV decoder, requests `task="transcribe"`, uses automatic language detection unless a language is supplied, and enables VAD by default. It materializes the lazy inference generator before closing the audio stream. The converter orders segments by timestamp, preserves start/end times and exact text offsets in readable timestamped Markdown, and never adds speaker names, summaries, or inferred requirements. Low average token log probability, high no-speech score, and high compression ratio produce review warnings; these scores are heuristics, not calibrated correctness probabilities. Silence yields `EmptyInputError`; malformed or unsupported audio yields `InvalidFileError`; missing dependencies and unavailable models have distinct 503 errors.
+
+Install audio dependencies separately from document conversion with `pip install -r requirements-audio.txt` from `backend/`. Defaults are `WHISPER_MODEL=base`, `WHISPER_DEVICE=cpu`, `WHISPER_COMPUTE_TYPE=int8`, and `WHISPER_VAD_ENABLED=true`. `WHISPER_DOWNLOAD_ROOT` can set a custom model cache directory; otherwise faster-whisper uses the standard Hugging Face cache (typically `~/.cache/huggingface/hub`, or the location set by `HF_HOME` / `HF_HUB_CACHE`). The first transcription request downloads the selected model if it is not cached, then loads it into memory. This cold start needs network access, disk space, and a longer conversion timeout than the normal 30-second default. For offline deployments, predownload the model and set `WHISPER_LOCAL_FILES_ONLY=true`. Subsequent requests in the same process reuse the model; each worker process has its own instance. PyAV normally provides codec libraries through its wheel, so a separate system FFmpeg executable is not required for supported formats/codecs.
+
+`ConversionService.convert_bytes_async(...)` runs the synchronous conversion path in a worker thread for future FastAPI routes. `AudioConverter.convert_with_language(validated_input, language="es")` exposes per-request language override; `convert()` uses the optional constructor language or automatic detection. No routes or analysis pipeline were changed in this phase.
+
 - **Complete isolation from analysis**: `app.converters` has zero imports from `app.analysis`, `app.engines`, `app.db`, or `app.routes`.
 - **Offset-preserving normalization**: `normalize_markdown_with_map` builds an O(N) character index map so `SourceSegment.start_offset` and `end_offset` always remain valid slices into the final normalized `ConversionResult.markdown`.
 - **Non-blocking timeout enforcement**: `ConversionService` runs synchronous converters in a single-worker `ThreadPoolExecutor` and shuts down with `wait=False` on timeout so timed-out requests do not block the caller.
@@ -51,13 +61,14 @@ Implemented `LegacyDocConverter` as an optional LibreOffice headless adapter for
 
 ## Public Interfaces
 
-- `app.converters.ConversionService.convert_bytes(content, *, filename=None, declared_mime_type=None, source_type_hint=None, timeout_seconds=None, max_bytes_override=None) -> ConversionResult`
+- `app.converters.ConversionService.convert_bytes(content, *, filename=None, declared_mime_type=None, source_type_hint=None, timeout_seconds=None, max_bytes_override=None) -> ConversionResult` and async `convert_bytes_async(...)`
 - `app.converters.ConverterRegistry` (`register`, `unregister`, `get`, `list_converters`, `resolve`)
 - `app.converters.BaseConverter` (`supports`, `convert`)
 - `app.converters.validate_input`, `sanitize_filename`, `extract_extension`
 - `app.converters.normalize_conversion_result`, `normalize_markdown_with_map`, `normalize_segments`
 - `app.converters.register_default_converters(registry)`, `app.converters.create_default_registry()`
-- `app.converters.TextConverter`, `app.converters.MarkdownConverter`, `app.converters.CsvConverter`, `app.converters.PdfConverter`, `app.converters.DocxConverter`, `app.converters.LegacyDocConverter`
+- `app.converters.TextConverter`, `app.converters.MarkdownConverter`, `app.converters.CsvConverter`, `app.converters.PdfConverter`, `app.converters.DocxConverter`, `app.converters.LegacyDocConverter`, `app.converters.AudioConverter`
+- `app.converters.TranscriptionProvider`, `FasterWhisperProvider`, `FakeTranscriptionProvider`, `Transcription`, `TranscriptSegment`
 - `app.converters.decode_text_bytes`, `app.converters.DecodedText`
 - `app.converters` contracts & errors (`ConversionResult`, `SourceSegment`, `SourceMetadata`, `ConversionWarning`, `SourceType`, `ValidatedInput`, `ConversionError` subclasses)
 
@@ -68,10 +79,11 @@ Implemented `LegacyDocConverter` as an optional LibreOffice headless adapter for
 - `python-docx>=1.1,<2` added to `backend/requirements.txt` for structured DOCX parsing.
 - OCR is intentionally absent from normal requirements; install `pytesseract`, Pillow, and Tesseract only when OCR is enabled.
 - Legacy `.doc` conversion requires an externally installed LibreOffice/`soffice`; it is optional and not part of application startup.
+- Audio transcription requires the separate `backend/requirements-audio.txt`; document conversion does not install or import faster-whisper.
 
 ## Remaining Tasks
 
-- Implement audio and browser-captured voice recording transcription converters with lazy model initialization.
+- Integrate the existing audio/voice converter with upload or recording routes in a later phase.
 - Expose dedicated conversion API endpoint(s) and rate limiting in a later phase.
 
 ## Exact Test Commands
@@ -80,7 +92,7 @@ From `backend/`:
 
 ```powershell
 # Phase 1–3 converter tests
-.venv\Scripts\python.exe -m pytest -q tests/test_converters_foundation.py tests/test_converters_text_csv.py tests/test_converters_pdf.py tests/test_converters_docx.py
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider tests/test_converters_foundation.py tests/test_converters_text_csv.py tests/test_converters_pdf.py tests/test_converters_docx.py tests/test_converters_audio.py
 
 # Full backend suite in mock mode
 $env:ANALYSIS_PROVIDER="mock"; .venv\Scripts\python.exe -m pytest -q

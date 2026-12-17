@@ -1,6 +1,9 @@
 """Independent multimodal input conversion subsystem."""
 
 from app.converters.base import BaseConverter
+from app.converters.audio_converter import AudioConverter
+from app.converters.faster_whisper_provider import FasterWhisperProvider
+from app.converters.transcription import FakeTranscriptionProvider, Transcription, TranscriptionProvider, TranscriptSegment
 from app.converters.contracts import (
     ConversionResult,
     ConversionWarning,
@@ -20,6 +23,7 @@ from app.converters.errors import (
     FileSizeLimitError,
     InvalidFileError,
     MissingDependencyError,
+    ModelUnavailableError,
     UnsupportedFormatError,
 )
 from app.converters.normalization import (
@@ -39,6 +43,12 @@ from app.converters.validation import extract_extension, sanitize_filename, vali
 
 __all__ = [
     "BaseConverter",
+    "AudioConverter",
+    "FasterWhisperProvider",
+    "FakeTranscriptionProvider",
+    "Transcription",
+    "TranscriptionProvider",
+    "TranscriptSegment",
     "ConversionError",
     "ConversionFailedError",
     "ConversionResult",
@@ -56,6 +66,7 @@ __all__ = [
     "InvalidFileError",
     "MarkdownConverter",
     "MissingDependencyError",
+    "ModelUnavailableError",
     "SourceMetadata",
     "SourceSegment",
     "SourceType",

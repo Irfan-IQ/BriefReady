@@ -63,6 +63,13 @@ class MissingDependencyError(ConversionError):
     http_status = 503
 
 
+class ModelUnavailableError(ConversionError):
+    """Raised when the configured transcription model cannot be loaded."""
+
+    code = "model_unavailable"
+    http_status = 503
+
+
 class ConversionTimeoutError(ConversionError):
     """Raised when a conversion exceeds its configured time budget."""
 

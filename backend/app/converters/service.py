@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import asyncio
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from time import perf_counter
 
@@ -30,6 +31,10 @@ class ConversionService:
     @property
     def registry(self) -> ConverterRegistry:
         return self._registry
+
+    async def convert_bytes_async(self, content: bytes, **kwargs: object) -> ConversionResult:
+        """Run validation, model loading, and conversion off the FastAPI event loop."""
+        return await asyncio.to_thread(self.convert_bytes, content, **kwargs)
 
     def convert_bytes(
         self,

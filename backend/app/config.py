@@ -54,6 +54,12 @@ class Settings(BaseSettings):
     conversion_docx_max_compression_ratio: int = Field(default=1000, ge=1, le=100000)
     conversion_legacy_doc_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
     conversion_libreoffice_binary: str = "soffice"
+    whisper_model: str = "base"
+    whisper_device: str = "cpu"
+    whisper_compute_type: str = "int8"
+    whisper_vad_enabled: bool = True
+    whisper_download_root: str | None = None
+    whisper_local_files_only: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
