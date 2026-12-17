@@ -109,9 +109,27 @@ async def database_connection_error(_: Request, exc: OperationalError) -> JSONRe
     return JSONResponse(status_code=503, content={"error": {"code": "service_unavailable", "message": "Database unavailable"}})
 
 
+def _scrub_secrets(text: str) -> str:
+    """Redact API-key shaped substrings before logging or returning them.
+
+    Defence-in-depth for any error path that stringifies an exception payload:
+    the manager never returns the key, but a third-party client may surface it
+    in a repr or a message. Server logs stay useful (prefix preserved) while
+    the full secret is not written.
+    """
+    import re
+    settings = get_settings()
+    scrubbed = text
+    for _, value in settings.gemini_api_keys():
+        if value and value in scrubbed:
+            scrubbed = scrubbed.replace(value, f"{value[:4]}***REDACTED***")
+    scrubbed = re.sub(r"AIza[0-9A-Za-z_\-]{30,}", "AIza***REDACTED***", scrubbed)
+    return scrubbed
+
+
 @app.exception_handler(Exception)
 async def unexpected_error(_: Request, exc: Exception) -> JSONResponse:
-    logger.exception("Unhandled request error", exc_info=exc)
+    logger.exception("Unhandled request error: %s", _scrub_secrets(str(exc)))
     return JSONResponse(status_code=500, content={"error": {"code": "internal_error", "message": "Internal server error"}})
 
 
