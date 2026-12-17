@@ -27,7 +27,7 @@ from app.engines.technology import rank_candidates
 from app.routes.auth import router as auth_router
 from app.routes.clarification_form import router as clarification_form_router
 from app.routes.platform import router as platform_router
-from app.routes.conversion import router as conversion_router
+from app.routes.conversion import get_conversion_service, router as conversion_router
 from app.integrations.gmail.router import router as gmail_router
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
 from pydantic import BaseModel, Field
@@ -61,6 +61,12 @@ async def initialize_gemini_manager() -> None:
         except (ImportError, OSError) as exc:
             logger.error("[startup] en_core_web_sm is required in non-mock mode but is unavailable: %s", exc)
             raise RuntimeError("en_core_web_sm is required; install `en-core-web-sm` from requirements.txt") from exc
+
+
+@app.on_event("shutdown")
+async def shutdown_conversion_service() -> None:
+    """Release bounded conversion workers during process shutdown."""
+    get_conversion_service().shutdown(wait=True)
 
 
 @app.middleware("http")

@@ -23,7 +23,7 @@ from app.converters.validation import validate_input
 logger = logging.getLogger("briefready.converters")
 
 
-class _AudioConcurrencyGate:
+class _ConcurrencyGate:
     """Bounded concurrency gate whose slots are released only when work actually finishes."""
 
     def __init__(self, max_concurrent: int) -> None:
@@ -50,11 +50,29 @@ class ConversionService:
         self._registry = registry
         self._settings = settings
         cfg = settings or get_settings()
-        self._audio_gate = _AudioConcurrencyGate(cfg.conversion_audio_max_concurrent)
+        self._audio_gate = _ConcurrencyGate(cfg.conversion_audio_max_concurrent)
+        self._document_gate = _ConcurrencyGate(cfg.conversion_document_max_concurrent)
+        self._audio_executor = ThreadPoolExecutor(
+            max_workers=cfg.conversion_audio_max_concurrent,
+            thread_name_prefix="conversion-audio",
+        )
+        self._document_executor = ThreadPoolExecutor(
+            max_workers=cfg.conversion_document_max_concurrent,
+            thread_name_prefix="conversion-document",
+        )
+        self._closed = False
 
     @property
     def registry(self) -> ConverterRegistry:
         return self._registry
+
+    def shutdown(self, *, wait: bool = True) -> None:
+        """Stop accepting work and clean up the bounded conversion pools."""
+        if self._closed:
+            return
+        self._closed = True
+        self._audio_executor.shutdown(wait=wait, cancel_futures=True)
+        self._document_executor.shutdown(wait=wait, cancel_futures=True)
 
     async def convert_bytes_async(self, content: bytes, **kwargs: object) -> ConversionResult:
         """Run validation, model loading, and conversion off the FastAPI event loop."""
@@ -72,6 +90,8 @@ class ConversionService:
         max_bytes_override: int | None = None,
     ) -> ConversionResult:
         """Validate and convert raw bytes into a normalized `ConversionResult`."""
+        if self._closed:
+            raise ConversionFailedError("Conversion service is shut down")
         cfg = self._settings or get_settings()
         validated = validate_input(
             content,
@@ -90,16 +110,18 @@ class ConversionService:
         else:
             budget = cfg.conversion_timeout_seconds
 
-        if is_audio and not self._audio_gate.try_acquire(timeout_seconds=cfg.conversion_audio_queue_timeout_seconds):
+        gate = self._audio_gate if is_audio else self._document_gate
+        executor = self._audio_executor if is_audio else self._document_executor
+        queue_timeout = cfg.conversion_audio_queue_timeout_seconds if is_audio else cfg.conversion_document_queue_timeout_seconds
+        if not gate.try_acquire(timeout_seconds=queue_timeout):
             logger.warning(
-                "Audio transcription overloaded: source_type=%s byte_size=%d max_concurrent=%d",
+                "Conversion capacity exhausted: source_type=%s byte_size=%d",
                 validated.source_type.value,
                 validated.byte_size,
-                self._audio_gate.max_concurrent,
             )
             raise TranscriptionOverloadError(
-                f"Transcription service is busy (limit: {self._audio_gate.max_concurrent} concurrent operations); please retry shortly",
-                details={"max_concurrent": self._audio_gate.max_concurrent},
+                "Conversion service is busy; please retry shortly",
+                details={"max_concurrent": gate.max_concurrent},
             )
 
         def _run_converter() -> ConversionResult:
@@ -109,23 +131,22 @@ class ConversionService:
                 return converter.convert(validated)
             finally:
                 # Release capacity only when the worker actually finishes, even if the caller timed out.
-                if is_audio:
-                    self._audio_gate.release()
+                gate.release()
 
         started = perf_counter()
-        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="converter")
         try:
             future = executor.submit(_run_converter)
         except Exception:
-            if is_audio:
-                self._audio_gate.release()
-            executor.shutdown(wait=False)
+            gate.release()
             raise
         try:
             raw_result = future.result(timeout=budget)
         except FutureTimeoutError as exc:
-            future.cancel()
-            executor.shutdown(wait=False, cancel_futures=True)
+            # If the task had not started, its finally block will not run.
+            # Release the gate only for that cancellation case; running native
+            # work retains capacity until its worker exits.
+            if future.cancel():
+                gate.release()
             logger.warning(
                 "Conversion timed out: converter=%s source_type=%s byte_size=%d timeout=%.2fs",
                 converter.name,
@@ -138,10 +159,8 @@ class ConversionService:
                 details={"converter": converter.name, "timeout_seconds": budget},
             ) from exc
         except ConversionError:
-            executor.shutdown(wait=False)
             raise
         except Exception as exc:
-            executor.shutdown(wait=False)
             logger.exception(
                 "Conversion failed unexpectedly: converter=%s source_type=%s byte_size=%d",
                 converter.name,
@@ -153,7 +172,7 @@ class ConversionService:
                 details={"converter": converter.name},
             ) from exc
         else:
-            executor.shutdown(wait=False)
+            pass
 
         elapsed = perf_counter() - started
         normalized = normalize_conversion_result(raw_result)

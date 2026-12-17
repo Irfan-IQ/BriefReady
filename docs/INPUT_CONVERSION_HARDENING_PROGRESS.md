@@ -42,9 +42,17 @@ This document records the six hardening phases and their verification status.
 - Real faster-whisper inference remains unverified because optional runtime
   dependencies and model weights are unavailable in this environment.
 
-## Phase 4
+## Phase 4 — Concurrency, timeouts, and resource management
 
-Pending.
+- ConversionService now owns bounded, reusable audio and document executors;
+  requests no longer create an unbounded stream of per-request pools.
+- Audio and document capacity are independent and configurable. Queue gates
+  release only when work actually finishes, including timeout and cancellation
+  edge cases.
+- `ConversionService.shutdown()` stops accepting work and cleans up both pools.
+- Thread timeouts remain soft cancellation boundaries: native work that has
+  already started may continue until it returns.
+- Verification: `python -m compileall -q backend/app/converters backend/tests`.
 
 ## Phase 5
 
