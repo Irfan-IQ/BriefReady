@@ -240,6 +240,10 @@ def validate_input(
 
     if source_type_hint == SourceType.VOICE and detected_source_type == SourceType.AUDIO:
         detected_source_type = SourceType.VOICE
+    elif source_type_hint is not None and source_type_hint != detected_source_type:
+        raise InvalidFileError(
+            f"Source type hint '{source_type_hint.value}' does not match the detected format"
+        )
 
     if (
         spec is not None

@@ -16,9 +16,18 @@ This document records the six hardening phases and their verification status.
 - Pytest verification is pending because the current environment does not have
   the `pytest` package installed.
 
-## Phase 2
+## Phase 2 — Format validation and document safety
 
-Pending.
+- Format-specific registry resolution now prefers exact extensions and MIME
+  types deterministically.
+- Contradictory source-type hints are rejected, while generic octet-stream
+  audio remains sniffable.
+- PDF OCR rendering is bounded by configurable pixel and execution-time
+  limits, with safe dependency, timeout, and failure warnings.
+- Corrupt PDF/DOCX errors no longer expose raw parser exception content.
+- Verification: `python -m compileall -q backend/app/converters backend/tests`.
+- Pytest verification remains pending because the current environment lacks
+  `pytest` and the project runtime dependencies.
 
 ## Phase 3
 

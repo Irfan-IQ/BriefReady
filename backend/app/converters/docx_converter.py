@@ -181,7 +181,7 @@ class DocxConverter(BaseConverter):
         try:
             document = Document(__import__("io").BytesIO(validated_input.content))
         except Exception as exc:
-            raise InvalidFileError(f"DOCX cannot be parsed: {exc}") from exc
+            raise InvalidFileError("DOCX cannot be parsed") from exc
         if document.inline_shapes:
             warnings.append(ConversionWarning(code="embedded_images", message="Embedded images were not converted"))
         if document.element.body.xpath(".//w:txbxContent"):

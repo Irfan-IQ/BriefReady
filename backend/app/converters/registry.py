@@ -32,10 +32,19 @@ class ConverterRegistry:
         return list(self._converters.values())
 
     def resolve(self, validated_input: ValidatedInput) -> BaseConverter:
-        """Select the first registered converter that supports `validated_input`."""
-        for converter in self._converters.values():
+        """Select the most specific converter deterministically.
+
+        An exact extension wins over an exact MIME match, and registration
+        order is retained as the final tie-breaker for custom converters.
+        """
+        matches: list[tuple[int, int, BaseConverter]] = []
+        for order, converter in enumerate(self._converters.values()):
             if converter.supports(validated_input):
-                return converter
+                extension_match = validated_input.extension in converter.supported_extensions
+                mime_match = validated_input.mime_type in converter.supported_mime_types
+                matches.append((2 if extension_match else 1 if mime_match else 0, -order, converter))
+        if matches:
+            return max(matches, key=lambda item: (item[0], item[1]))[2]
         raise UnsupportedFormatError(
             f"No converter registered for {validated_input.source_type.value} "
             f"({validated_input.extension or validated_input.mime_type})"

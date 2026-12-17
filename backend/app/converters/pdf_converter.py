@@ -103,7 +103,7 @@ class PdfConverter(BaseConverter):
         try:
             document = pymupdf.open(stream=validated_input.content, filetype="pdf")
         except Exception as exc:
-            raise InvalidFileError(f"PDF is corrupt or cannot be opened: {exc}") from exc
+            raise InvalidFileError("PDF is corrupt or cannot be opened") from exc
         try:
             if document.needs_pass:
                 raise InvalidFileError("PDF is password-protected and no password was provided", details={"encrypted": True})
@@ -144,14 +144,27 @@ class PdfConverter(BaseConverter):
                         try:
                             import pytesseract  # type: ignore
                             from PIL import Image  # type: ignore
+                            scale = cfg.conversion_pdf_ocr_dpi / 72.0
+                            width = max(1, int(page.rect.width * scale))
+                            height = max(1, int(page.rect.height * scale))
+                            if width * height > cfg.conversion_pdf_ocr_max_pixels:
+                                warnings.append(ConversionWarning(code="ocr_render_limit", message="OCR skipped because the rendered page exceeds the configured pixel limit", location=f"page {page_no}"))
+                                continue
                             pixmap = page.get_pixmap(dpi=cfg.conversion_pdf_ocr_dpi, alpha=False)
-                            text = _clean(pytesseract.image_to_string(Image.open(BytesIO(pixmap.tobytes("png"))), lang=cfg.conversion_pdf_ocr_language))
+                            text = _clean(pytesseract.image_to_string(Image.open(BytesIO(pixmap.tobytes("png"))), lang=cfg.conversion_pdf_ocr_language, timeout=cfg.conversion_pdf_ocr_timeout_seconds))
                             if text:
                                 chunks.append((page_no, 0.0, text, "ocr"))
                             else:
                                 warnings.append(ConversionWarning(code="ocr_no_text", message="OCR found no meaningful text", location=f"page {page_no}"))
-                        except (ImportError, FileNotFoundError, RuntimeError) as exc:
-                            warnings.append(ConversionWarning(code="ocr_unavailable", message=f"OCR skipped: {exc}", location=f"page {page_no}"))
+                        except ImportError:
+                            warnings.append(ConversionWarning(code="ocr_dependency_missing", message="OCR dependencies are not installed", location=f"page {page_no}"))
+                        except FileNotFoundError:
+                            warnings.append(ConversionWarning(code="ocr_dependency_missing", message="The OCR executable is unavailable", location=f"page {page_no}"))
+                        except Exception as exc:
+                            if type(exc).__name__ == "TesseractError" and "timeout" in str(exc).lower():
+                                warnings.append(ConversionWarning(code="ocr_timeout", message="OCR timed out for this page", location=f"page {page_no}"))
+                            else:
+                                warnings.append(ConversionWarning(code="ocr_failed", message="OCR failed for this page", location=f"page {page_no}"))
                     else:
                         warnings.append(ConversionWarning(code="image_only_page", message="Page has no meaningful embedded text; OCR is disabled", location=f"page {page_no}"))
         finally:
