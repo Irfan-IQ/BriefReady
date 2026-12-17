@@ -1,0 +1,42 @@
+"""Converter registry for selecting a converter based on validated input."""
+
+from __future__ import annotations
+
+from app.converters.base import BaseConverter
+from app.converters.contracts import ValidatedInput
+from app.converters.errors import UnsupportedFormatError
+
+
+class ConverterRegistry:
+    """Registry that resolves a validated input to a matching converter."""
+
+    def __init__(self) -> None:
+        self._converters: dict[str, BaseConverter] = {}
+
+    def register(self, converter: BaseConverter, *, replace: bool = False) -> None:
+        """Register a converter instance by its unique `name`."""
+        if not replace and converter.name in self._converters:
+            raise ValueError(f"Converter '{converter.name}' is already registered")
+        self._converters[converter.name] = converter
+
+    def unregister(self, name: str) -> None:
+        """Remove a converter by name if present."""
+        self._converters.pop(name, None)
+
+    def get(self, name: str) -> BaseConverter | None:
+        """Return a registered converter by name, or None."""
+        return self._converters.get(name)
+
+    def list_converters(self) -> list[BaseConverter]:
+        """Return registered converters in registration order."""
+        return list(self._converters.values())
+
+    def resolve(self, validated_input: ValidatedInput) -> BaseConverter:
+        """Select the first registered converter that supports `validated_input`."""
+        for converter in self._converters.values():
+            if converter.supports(validated_input):
+                return converter
+        raise UnsupportedFormatError(
+            f"No converter registered for {validated_input.source_type.value} "
+            f"({validated_input.extension or validated_input.mime_type})"
+        )

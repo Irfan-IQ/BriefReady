@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     session_cookie_name: str = "briefready_session"
     session_cookie_secure: bool = False  # True in prod
     session_lifetime_days: int = 30
+    conversion_max_file_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
+    conversion_max_text_bytes: int = Field(default=1 * 1024 * 1024, ge=1)
+    conversion_max_audio_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
+    conversion_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
+    conversion_max_filename_length: int = Field(default=255, ge=16, le=1024)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
