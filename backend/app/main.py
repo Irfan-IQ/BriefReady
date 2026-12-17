@@ -15,6 +15,7 @@ from app.analysis.questions import build_clarification_message
 from app.db import DatabaseUnavailable
 from app.dependencies import get_analysis_provider
 from app.dependencies import get_gemini_manager
+from app.rate_limit import analyze_limiter
 from app.engines.action_brief import generate_action_brief
 from app.engines.clarifications import rank_clarifications
 from app.engines.contracts import (
@@ -124,8 +125,17 @@ class StatelessAnalysisRequest(BaseModel):
     project_context: str = Field(default="", max_length=25000)
 
 
+def _rate_limit_identity(request: Request) -> str:
+    session_cookie = request.cookies.get(get_settings().session_cookie_name, "")
+    if session_cookie:
+        return f"sess:{session_cookie[:16]}"
+    return f"ip:{request.client.host if request.client else 'unknown'}"
+
+
 @app.post("/api/v1/analyze", response_model=AnalysisResponse)
-async def analyze_request(client_input: ClientInput | StatelessAnalysisRequest, provider: GeminiProvider = Depends(get_analysis_provider)) -> AnalysisResponse:
+async def analyze_request(request: Request, client_input: ClientInput | StatelessAnalysisRequest, provider: GeminiProvider = Depends(get_analysis_provider)) -> AnalysisResponse:
+    if not analyze_limiter().check_and_consume(_rate_limit_identity(request)):
+        raise HTTPException(status_code=429, detail="Too many analysis requests; try again shortly")
     context = ""
     if isinstance(client_input, StatelessAnalysisRequest):
         context = client_input.project_context
