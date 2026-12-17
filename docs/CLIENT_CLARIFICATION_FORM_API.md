@@ -14,6 +14,8 @@ Idempotency keys make safe client retries return the original submission.
 
 Review status and developer notes are private owner-only fields.
 
+Public read and submit operations are rate-limited with conservative per-IP limits.
+
 ## Management
 
 - `POST /` — create a draft. Body: `{project_id,title,description,brief_summary,expires_at,questions}`.
