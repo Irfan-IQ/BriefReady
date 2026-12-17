@@ -7,8 +7,8 @@
 ## Phase checklist
 
 - [x] Phase 1 — repository audit and architecture planning
-- [ ] Phase 2 — persistent database models
-- [ ] Phase 3 — Alembic migration and database integration
+- [x] Phase 2 — persistent database models
+- [x] Phase 3 — Alembic migration and database integration
 - [ ] Phase 4 — generic question types and API schemas
 - [ ] Phase 5 — deterministic client answer validation
 - [ ] Phase 6 — form management and authenticated ownership
@@ -29,9 +29,11 @@ The current route is an in-memory prototype with untyped questions, no authentic
 
 Phase 1 documented the baseline, proposed relationships, lifecycle, public/private boundary, question contract, future pipeline boundary, and expected file scope.
 
+Phase 2 added persistent form, question, submission, and answer models with ownership, lifecycle fields, JSON configuration/value storage, and relational uniqueness constraints. Phase 3 added Alembic revision `0010_clarification_forms` with PostgreSQL JSONB-compatible columns and safe downgrade ordering.
+
 ## Test results
 
-Phase 1 did not modify production code; existing clarification-ranking tests were not rerun.
+Phase 1 did not modify production code; existing clarification-ranking tests were not rerun. Phase 2/3 static checks are pending the targeted test run. A live PostgreSQL migration is not yet verified because no test database has been configured.
 
 ## Remaining work and blockers
 

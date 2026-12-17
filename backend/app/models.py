@@ -195,3 +195,87 @@ class GuestMigration(Base):
     migration_token: Mapped[str] = mapped_column(String(128), nullable=False)
     id_map_json: Mapped[dict] = mapped_column(JsonData, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class ClarificationForm(Base):
+    __tablename__ = "clarification_forms"
+    __table_args__ = (
+        UniqueConstraint("public_token_digest", name="uq_clarification_form_token_digest"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    brief_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft", index=True)
+    public_token_digest: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_metadata: Mapped[dict] = mapped_column(JsonData, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    questions: Mapped[list["ClarificationFormQuestion"]] = relationship(
+        back_populates="form", cascade="all, delete-orphan", order_by="ClarificationFormQuestion.display_order"
+    )
+    submissions: Mapped[list["ClarificationFormSubmission"]] = relationship(
+        back_populates="form", cascade="all, delete-orphan"
+    )
+
+
+class ClarificationFormQuestion(Base):
+    __tablename__ = "clarification_form_questions"
+    __table_args__ = (
+        UniqueConstraint("form_id", "display_order", name="uq_clarification_question_order"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    form_id: Mapped[str] = mapped_column(ForeignKey("clarification_forms.id", ondelete="CASCADE"), nullable=False, index=True)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    question_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    required: Mapped[bool] = mapped_column(nullable=False, default=False)
+    options: Mapped[list] = mapped_column(JsonData, nullable=False, default=list)
+    validation_config: Mapped[dict] = mapped_column(JsonData, nullable=False, default=dict)
+    source_metadata: Mapped[dict] = mapped_column(JsonData, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    form: Mapped[ClarificationForm] = relationship(back_populates="questions")
+    answers: Mapped[list["ClarificationFormAnswer"]] = relationship(back_populates="question")
+
+
+class ClarificationFormSubmission(Base):
+    __tablename__ = "clarification_form_submissions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    form_id: Mapped[str] = mapped_column(ForeignKey("clarification_forms.id", ondelete="CASCADE"), nullable=False, index=True)
+    respondent_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    respondent_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False, index=True)
+    review_status: Mapped[str] = mapped_column(String(20), nullable=False, default="unreviewed", index=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    developer_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    form: Mapped[ClarificationForm] = relationship(back_populates="submissions")
+    answers: Mapped[list["ClarificationFormAnswer"]] = relationship(
+        back_populates="submission", cascade="all, delete-orphan"
+    )
+
+
+class ClarificationFormAnswer(Base):
+    __tablename__ = "clarification_form_answers"
+    __table_args__ = (
+        UniqueConstraint("submission_id", "question_id", name="uq_clarification_answer_question"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    submission_id: Mapped[str] = mapped_column(ForeignKey("clarification_form_submissions.id", ondelete="CASCADE"), nullable=False, index=True)
+    question_id: Mapped[str] = mapped_column(ForeignKey("clarification_form_questions.id", ondelete="RESTRICT"), nullable=False, index=True)
+    answer_value: Mapped[object] = mapped_column(JsonData, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    submission: Mapped[ClarificationFormSubmission] = relationship(back_populates="answers")
+    question: Mapped[ClarificationFormQuestion] = relationship(back_populates="answers")
