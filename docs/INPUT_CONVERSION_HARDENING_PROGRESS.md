@@ -66,6 +66,15 @@ This document records the six hardening phases and their verification status.
   configurable conversion-specific concurrency/rate limits.
 - Verification: `python -m compileall -q backend/app backend/tests`.
 
-## Phase 6
+## Phase 6 — Final regression testing, verification, and handover
 
-Pending.
+- Added focused regression coverage for code-block preservation, exact source
+  segment text/slice equality, and contradictory source-type hints.
+- Synchronized API, architecture, benchmark, and progress documentation with
+  the final limits, rate limiting, capability reporting, offset semantics, and
+  frontend handoff guidance.
+- Compile verification passed with `python -m compileall -q backend/app
+  backend/tests`; `git diff --check` passed.
+- Pytest and runtime conversion smoke tests were not executable in this
+  checkout because `pytest` and the declared runtime dependency set are not
+  installed. Real faster-whisper inference is explicitly unverified.

@@ -115,6 +115,8 @@ Expanded the API and architecture/deployment documentation with curl examples fo
 
 The conversion suite passed 63 tests, including the new Phase 8 regression, fidelity, isolation, and failure-path tests. The benchmark was executed on 2026-12-17 on the recorded local Windows/Python environment; measured text, CSV, and 1-, 5-, and 10-page PDF results are preserved in `docs/INPUT_CONVERSION_BENCHMARK.md`. Audio timing, real-time factor, Whisper cold/warm starts, and process-memory samples were explicitly left unexecuted because `faster-whisper` is not installed, and those local document measurements must not be treated as Render capacity guarantees.
 
+The subsequent six hardening phases preserve the same independent conversion boundary. Their final verification is recorded in `docs/INPUT_CONVERSION_HARDENING_PROGRESS.md`. In the current checkout, compile checks pass; pytest and runtime smoke tests are blocked until the project environment installs its declared dependencies (`pytest`, `pydantic-settings`, FastAPI/Pydantic runtime packages, and optional format packages as needed). No new pass/fail count is claimed for this environment.
+
 The complete backend regression command was also run to check analysis, project, chat, authentication, and conversion behavior together. It is not green in the starting checkout: mock-mode analysis tests have existing expectation mismatches (`mock` versus expected `degraded` and weighted verification values), while non-mock startup tests require the absent `en_core_web_sm` model. These failures were recorded as baseline limitations rather than hidden through test changes, and no analysis engine files were changed during Phase 8.
 
 ### Phase 8 limitations
@@ -125,9 +127,13 @@ The complete backend regression command was also run to check analysis, project,
 - PDF extraction uses PyMuPDF and requires a licensing decision for proprietary distribution.
 - A remote transcription provider is designed by contract but not implemented in Phase 8.
 
-## Remaining Tasks
+## Final hardening handover
 
-- No further Phase 8 work is planned. Stop after Phase 8 unless a later phase is explicitly requested.
+- Conversion remains stateless and does not invoke Gemini.
+- Future frontend work should upload/record, review returned Markdown and
+  warnings, then submit edited text through the existing analysis contract.
+- Real faster-whisper, OCR, and LibreOffice execution remain optional and
+  environment-dependent; none is claimed as verified here.
 
 ## Exact Test Commands
 
