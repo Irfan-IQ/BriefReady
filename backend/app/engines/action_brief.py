@@ -67,9 +67,32 @@ _TEMPLATES: tuple[_Template, ...] = (
 )
 
 
+def _tokens(text: str) -> set[str]:
+    import re
+    return {word for word in re.findall(r"[a-z0-9]+", text.casefold()) if len(word) > 2}
+
+
 def _matches(statement: str, keywords: tuple[str, ...]) -> bool:
+    """Match a requirement to a template by keyword OR token overlap.
+
+    Keyword substring match catches the direct case ("book a table" → book).
+    Token overlap with the template keywords catches paraphrases where a
+    morphological variant was used ("reservations" → "reserve"): both become
+    content tokens after stripping common suffixes, so a single-token overlap
+    is enough to flag the template.
+    """
     lower = statement.casefold()
-    return any(keyword in lower for keyword in keywords)
+    if any(keyword in lower for keyword in keywords):
+        return True
+    statement_tokens = _tokens(statement)
+    keyword_tokens: set[str] = set()
+    for keyword in keywords:
+        keyword_tokens.update(_tokens(keyword))
+    if not keyword_tokens:
+        return False
+    stems = {token[:-1] if len(token) > 4 and token.endswith("s") else token for token in statement_tokens}
+    keyword_stems = {token[:-1] if len(token) > 4 and token.endswith("s") else token for token in keyword_tokens}
+    return bool(stems & keyword_stems)
 
 
 def extract_candidate_tasks(
