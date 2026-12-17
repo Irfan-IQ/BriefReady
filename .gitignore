@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Local tooling
+.claude/
+
 # Frontend: Node, Vite, and build output
 frontend/node_modules/
 frontend/dist/
