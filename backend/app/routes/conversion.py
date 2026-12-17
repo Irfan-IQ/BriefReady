@@ -57,51 +57,51 @@ def _check_rate_limit(request: Request) -> None:
         )
 
 
-def _raise_conversion_error(exc: ConversionError) -> None:
-    detail = {"code": exc.code, "message": exc.message}
-    if exc.details:
-        detail["details"] = exc.details
-    raise HTTPException(status_code=exc.http_status, detail=detail) from exc
+def _raise_conversion_error(conversion_error: ConversionError) -> None:
+    detail = {"code": conversion_error.code, "message": conversion_error.message}
+    if conversion_error.details:
+        detail["details"] = conversion_error.details
+    raise HTTPException(status_code=conversion_error.http_status, detail=detail) from conversion_error
 
 
 async def _read_bounded(upload: UploadFile, *, limit: int) -> bytes:
     """Read at most limit+1 bytes, never relying on an untrusted Content-Length."""
-    chunks: list[bytes] = []
-    total = 0
-    chunk_size = 1024 * 1024
+    upload_chunks: list[bytes] = []
+    total_bytes = 0
+    read_chunk_size = 1024 * 1024
     while True:
-        chunk = await upload.read(min(chunk_size, limit + 1 - total))
-        if not chunk:
+        upload_chunk = await upload.read(min(read_chunk_size, limit + 1 - total_bytes))
+        if not upload_chunk:
             break
-        chunks.append(chunk)
-        total += len(chunk)
-        if total > limit:
+        upload_chunks.append(upload_chunk)
+        total_bytes += len(upload_chunk)
+        if total_bytes > limit:
             raise FileSizeLimitError(
                 f"Input size exceeds maximum allowed limit ({limit} bytes)",
                 details={"max_bytes": limit},
             )
-    return b"".join(chunks)
+    return b"".join(upload_chunks)
 
 
-def _upload_limit(upload: UploadFile, source_type: SourceType | None, settings: Settings) -> int:
-    filename = upload.filename or ""
+def _upload_limit(uploaded_file: UploadFile, source_type_hint: SourceType | None, settings: Settings) -> int:
+    filename = uploaded_file.filename or ""
     extension = extract_extension(filename)
-    if source_type in {SourceType.AUDIO, SourceType.VOICE} or extension in {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".webm", ".aac"}:
+    if source_type_hint in {SourceType.AUDIO, SourceType.VOICE} or extension in {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".webm", ".aac"}:
         return settings.conversion_max_audio_bytes
-    if extension in {".txt", ".md", ".markdown", ".csv"} or (upload.content_type or "").lower().startswith("text/"):
+    if extension in {".txt", ".md", ".markdown", ".csv"} or (uploaded_file.content_type or "").lower().startswith("text/"):
         return settings.conversion_max_text_bytes
     return settings.conversion_max_file_bytes
 
 
-def _with_frontend_warning(result: ConversionResult) -> ConversionResult:
-    if result.character_count <= _FRONTEND_ATTACHMENT_LIMIT:
-        return result
+def _with_frontend_warning(conversion_result: ConversionResult) -> ConversionResult:
+    if conversion_result.character_count <= _FRONTEND_ATTACHMENT_LIMIT:
+        return conversion_result
     warning = {
         "code": "frontend_attachment_limit_exceeded",
         "message": "Converted content exceeds the frontend attachment limit of 20,000 characters; complete Markdown is returned.",
         "severity": "warning",
     }
-    return result.model_copy(update={"warnings": [*result.warnings, ConversionWarning.model_validate(warning)]})
+    return conversion_result.model_copy(update={"warnings": [*conversion_result.warnings, ConversionWarning.model_validate(warning)]})
 
 
 @router.post("/convert", response_model=ConversionResult)
@@ -113,19 +113,19 @@ async def convert_input(
     service: ConversionService = Depends(get_conversion_service),
 ) -> ConversionResult:
     _check_rate_limit(request)
-    settings = get_settings()
+    app_settings = get_settings()
     try:
-        content = await _read_bounded(file, limit=_upload_limit(file, source_type, settings))
-        result = await service.convert_bytes_async(
-            content,
+        uploaded_content = await _read_bounded(file, limit=_upload_limit(file, source_type, app_settings))
+        conversion_result = await service.convert_bytes_async(
+            uploaded_content,
             filename=file.filename,
             declared_mime_type=file.content_type,
             source_type_hint=source_type,
             language=language.strip() if language and language.strip() else None,
         )
-        return _with_frontend_warning(result)
-    except ConversionError as exc:
-        _raise_conversion_error(exc)
+        return _with_frontend_warning(conversion_result)
+    except ConversionError as conversion_error:
+        _raise_conversion_error(conversion_error)
 
 
 @router.post("/normalize", response_model=ConversionResult)
@@ -135,27 +135,27 @@ async def normalize_input(
     service: ConversionService = Depends(get_conversion_service),
 ) -> ConversionResult:
     _check_rate_limit(request)
-    filename = "input.md" if payload.format == "markdown" else None
-    mime = "text/markdown" if payload.format == "markdown" else "text/plain"
+    source_filename = "input.md" if payload.format == "markdown" else None
+    source_mime_type = "text/markdown" if payload.format == "markdown" else "text/plain"
     try:
-        result = await service.convert_bytes_async(
+        conversion_result = await service.convert_bytes_async(
             payload.text.encode("utf-8"),
-            filename=filename,
-            declared_mime_type=mime,
+            filename=source_filename,
+            declared_mime_type=source_mime_type,
             source_type_hint=SourceType.TEXT,
         )
-        return _with_frontend_warning(result)
-    except ConversionError as exc:
-        _raise_conversion_error(exc)
+        return _with_frontend_warning(conversion_result)
+    except ConversionError as conversion_error:
+        _raise_conversion_error(conversion_error)
 
 
 @router.get("/capabilities")
 def conversion_capabilities(settings: Settings = Depends(get_settings)) -> dict[str, object]:
     """Report static capability metadata without constructing/loading Whisper."""
     registry = create_default_registry()
-    formats = sorted({extension for converter in registry.list_converters() for extension in converter.supported_extensions})
-    mime_types = sorted({mime for converter in registry.list_converters() for mime in converter.supported_mime_types})
-    dependencies = {
+    supported_extensions = sorted({extension for converter in registry.list_converters() for extension in converter.supported_extensions})
+    supported_mime_types = sorted({mime for converter in registry.list_converters() for mime in converter.supported_mime_types})
+    optional_dependency_availability = {
         "pymupdf": importlib.util.find_spec("fitz") is not None,
         "python_docx": importlib.util.find_spec("docx") is not None,
         "faster_whisper": importlib.util.find_spec("faster_whisper") is not None,
@@ -163,9 +163,9 @@ def conversion_capabilities(settings: Settings = Depends(get_settings)) -> dict[
         "tesseract": shutil.which("tesseract") is not None,
     }
     return {
-        "formats": formats,
-        "supported_formats": formats,
-        "mime_types": mime_types,
+        "formats": supported_extensions,
+        "supported_formats": supported_extensions,
+        "mime_types": supported_mime_types,
         "limits": {
             "max_file_bytes": settings.conversion_max_file_bytes,
             "max_text_bytes": settings.conversion_max_text_bytes,
@@ -178,6 +178,6 @@ def conversion_capabilities(settings: Settings = Depends(get_settings)) -> dict[
             "max_audio_bytes": settings.conversion_max_audio_bytes,
         },
         "audio_duration_limit_seconds": settings.conversion_max_audio_duration_seconds,
-        "optional_dependencies": dependencies,
+        "optional_dependencies": optional_dependency_availability,
         "frontend_attachment_limit": _FRONTEND_ATTACHMENT_LIMIT,
     }
