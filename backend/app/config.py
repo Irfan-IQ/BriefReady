@@ -17,12 +17,18 @@ class Settings(BaseSettings):
     analysis_provider: Literal["mock", "gemini"] = "gemini"
     gemini_mock_mode: bool = False
     gemini_max_retries: int = 3
-    gemini_request_timeout_seconds: float = 60
-    gemini_total_timeout_seconds: float = 180
-    gemini_rate_limit_cooldown_seconds: float = 60
-    analysis_max_revisions: int = Field(default=2, ge=0, le=3)
+    # Tightened for responsiveness: a healthy Gemini response lands in ~5-15s.
+    # A hung call (upstream 503, slow model) now fails over in ~25s instead of
+    # stealing the whole 60s budget before we fall back to the next credential.
+    gemini_request_timeout_seconds: float = 25
+    gemini_total_timeout_seconds: float = 75
+    gemini_rate_limit_cooldown_seconds: float = 30
+    # One revision instead of two. Phase 9's weighted scoring already stops
+    # chasing paraphrase noise; a second revision rarely improves issue count
+    # and nearly doubles wall-clock on the hot path.
+    analysis_max_revisions: int = Field(default=1, ge=0, le=3)
     analysis_revision_flag_threshold: int = Field(default=2, ge=1, le=20)
-    analysis_revision_timeout_seconds: float = Field(default=45, gt=0, le=120)
+    analysis_revision_timeout_seconds: float = Field(default=20, gt=0, le=120)
     cors_origins: list[str] = ["http://localhost:5173"]
     gmail_enabled: bool = False
     google_client_id: str | None = None

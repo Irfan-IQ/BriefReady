@@ -89,6 +89,10 @@ class LiveGeminiProvider:
                     response_mime_type="application/json",
                     response_schema=GeminiBrief,
                     temperature=0,
+                    # Let our GeminiKeyManager own retry and key rotation. The
+                    # SDK's own retry loop otherwise burns the whole per-request
+                    # budget on one bad key / overloaded model before we see it.
+                    automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True, maximum_remote_calls=1),
                 ),
             )
             if not response.text or not response.text.strip():
