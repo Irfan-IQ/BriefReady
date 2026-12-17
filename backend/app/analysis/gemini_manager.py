@@ -1,13 +1,14 @@
 """Centralized, concurrency-safe Gemini credential selection and failover."""
 
 import asyncio
+from contextvars import ContextVar
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import logging
-import random
 from time import monotonic
 from typing import Any, TypeVar
+import httpx
 
 
 logger = logging.getLogger("briefready.gemini")
@@ -16,6 +17,10 @@ T = TypeVar("T")
 
 class GeminiServiceUnavailable(RuntimeError):
     """No eligible Gemini credential could serve a request."""
+
+    def __init__(self, message: str, category: str = "provider_unavailable") -> None:
+        super().__init__(message)
+        self.category = category
 
 
 @dataclass
@@ -56,23 +61,36 @@ class GeminiKeyManager:
         self._client_factory = client_factory
         self._preferred_index = 0
         self._lock = asyncio.Lock()
+        self._run_stats: ContextVar[dict[str, int]] = ContextVar("gemini_run_stats", default={})
         logger.info("[GeminiManager] Initialized with %d unique credentials", len(self._states))
 
     @property
     def credential_count(self) -> int:
         return len(self._states)
 
+    @property
+    def request_timeout_ms(self) -> int:
+        """SDK HttpOptions expects milliseconds, unlike application settings."""
+        return int(self._request_timeout * 1000)
+
+    @property
+    def run_stats(self) -> dict[str, int]:
+        return dict(self._run_stats.get())
+
     async def run(self, operation: Callable[[Any], Awaitable[T]]) -> T:
         if not self._states:
             raise GeminiServiceUnavailable("Gemini is not configured")
         deadline = monotonic() + self._total_timeout
         attempted: set[int] = set()
+        self._run_stats.set({"attempts": 0, "failovers": 0})
         last_error: Exception | None = None
+        last_category = "provider_unavailable"
         for _ in range(self._max_attempts):
             index = await self._select_eligible(attempted)
             if index is None or monotonic() >= deadline:
                 break
             attempted.add(index)
+            self._run_stats.set({"attempts": len(attempted), "failovers": max(0, len(attempted) - 1)})
             state = self._states[index]
             try:
                 client = await self._client_for(state)
@@ -84,15 +102,18 @@ class GeminiKeyManager:
             except Exception as exc:
                 last_error = exc
                 category, credential_specific, cooldown, permanent = self._classify_failure(exc)
+                last_category = category
                 if not credential_specific:
                     logger.warning("[GeminiManager] Request failed (%s); not rotating credentials", category)
-                    raise
+                    raise GeminiServiceUnavailable(
+                        "Gemini could not complete this request; please try again shortly", category) from exc
                 await self._record_failure(index, category, cooldown, permanent)
                 continue
             await self._record_success(index)
             return result
         logger.error("[GeminiManager] Complete service unavailability after %d attempt(s)", len(attempted))
-        raise GeminiServiceUnavailable("Gemini is temporarily unavailable; please try again shortly") from last_error
+        raise GeminiServiceUnavailable("Gemini is temporarily unavailable; please try again shortly",
+                                       last_category) from last_error
 
     async def _select_eligible(self, attempted: set[int]) -> int | None:
         async with self._lock:
@@ -156,8 +177,16 @@ class GeminiKeyManager:
             except (TypeError, ValueError):
                 retry_after = self._rate_limit_cooldown
             return "rate_limited", True, max(1.0, retry_after), False
-        if status in {500, 502, 503, 504} or isinstance(exc, (TimeoutError, ConnectionError, asyncio.TimeoutError)):
-            backoff = min(60.0, 2 ** min(5, 1) + random.uniform(0, 1))
-            return "transient", True, backoff, False
+        if status in {500, 502, 503, 504} or isinstance(exc, (TimeoutError, ConnectionError,
+                                                               asyncio.TimeoutError, httpx.ConnectError,
+                                                               httpx.TimeoutException)):
+            # Another key cannot cure model overload or a network outage.
+            return ("network_failure" if isinstance(exc, (ConnectionError, httpx.ConnectError)) else
+                    "provider_overload" if status in {500, 502, 503, 504} else
+                    "provider_timeout"), False, None, False
+        if status in {400, 404, 422}:
+            return "invalid_request", False, None, False
+        if isinstance(exc, ValueError):
+            return "malformed_output", False, None, False
         # Validation and bad prompts are request-specific; retrying every key is unsafe.
         return "request_or_response", False, None, False

@@ -68,10 +68,11 @@ def build_knowledge(previous_responses: list[AnalysisResponse], shared_context: 
     )
 
 
-_MAX_CONFIRMED = 50
-_MAX_UNRESOLVED = 50
-_MAX_QUESTIONS = 30
-_MAX_BRIEF_CHARS = 4000
+_MAX_CONFIRMED = 30
+_MAX_UNRESOLVED = 20
+_MAX_QUESTIONS = 12
+_MAX_SHARED_CHARS = 4000
+_MAX_CONTEXT_CHARS = 12000
 
 
 def knowledge_context(knowledge: ProjectKnowledge) -> str:
@@ -86,24 +87,38 @@ def knowledge_context(knowledge: ProjectKnowledge) -> str:
     confirmed = knowledge.confirmed_requirements[-_MAX_CONFIRMED:]
     unresolved = knowledge.unresolved_requirements[-_MAX_UNRESOLVED:]
     questions = knowledge.open_questions[-_MAX_QUESTIONS:]
-    brief = knowledge.latest_brief_markdown
-    truncated = False
-    if len(brief) > _MAX_BRIEF_CHARS:
-        brief = brief[:_MAX_BRIEF_CHARS] + "\n... [truncated]"
-        truncated = True
+    # The previous generated brief is prose, not verified client evidence.
+    # Keep explicit, provenance-aware records instead of sending it again.
+    truncated = bool(knowledge.latest_brief_markdown)
     # Unreviewed shared_context is withheld. A previously injected model can
     # otherwise poison every subsequent analysis run on this project.
-    shared = knowledge.shared_context if knowledge.shared_context_reviewed else ""
-    return json.dumps({
+    shared = knowledge.shared_context[:_MAX_SHARED_CHARS] if knowledge.shared_context_reviewed else ""
+    truncated = truncated or len(knowledge.shared_context) > len(shared)
+    def compact(item: ExtractedRequirement) -> dict:
+        return {"statement": item.statement, "status": item.status,
+                "modality": item.modality, "polarity": item.polarity,
+                "evidence": [{"source_id": e.source_id, "quote": e.quote[:200]} for e in item.evidence[:2]]}
+    payload = {
         "shared_context": shared,
         "shared_context_withheld": not knowledge.shared_context_reviewed and bool(knowledge.shared_context),
-        "confirmed_requirements": [item.model_dump(mode="json") for item in confirmed],
-        "unresolved_requirements": [item.model_dump(mode="json") for item in unresolved],
-        "open_questions": [item.model_dump(mode="json") for item in questions],
-        "latest_brief_markdown": brief,
+        "confirmed_requirements": [compact(item) for item in confirmed],
+        "unresolved_requirements": [compact(item) for item in unresolved],
+        "open_questions": [{"question": item.question, "reason": item.reason} for item in questions],
+        "historical_brief_withheld": bool(knowledge.latest_brief_markdown),
         "context_truncated": truncated or (
             len(knowledge.confirmed_requirements) > _MAX_CONFIRMED
             or len(knowledge.unresolved_requirements) > _MAX_UNRESOLVED
             or len(knowledge.open_questions) > _MAX_QUESTIONS
         ),
-    })
+    }
+    while len(json.dumps(payload)) > _MAX_CONTEXT_CHARS:
+        payload["context_truncated"] = True
+        if payload["confirmed_requirements"]:
+            payload["confirmed_requirements"].pop(0)
+        elif payload["unresolved_requirements"]:
+            payload["unresolved_requirements"].pop(0)
+        elif payload["open_questions"]:
+            payload["open_questions"].pop(0)
+        else:
+            payload["shared_context"] = payload["shared_context"][:max(0, len(payload["shared_context"]) - 500)]
+    return json.dumps(payload)

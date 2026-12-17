@@ -5,6 +5,7 @@ from collections.abc import Callable
 from time import monotonic
 
 from app.analysis.gemini_provider import GeminiProvider
+from app.analysis.local_workers import run_local
 from app.analysis.models import Finding, GeminiBrief, NormalizedInput, SpacyOutput
 from app.analysis.verification import verify_brief
 from app.config import Settings
@@ -90,7 +91,7 @@ async def refine_brief(output: GeminiBrief, requirements: list[ExtractedRequirem
         seen.add(fingerprint)
         try:
             async with asyncio.timeout(max(0, deadline - monotonic())):
-                candidate_report, candidate_results = await asyncio.to_thread(
+                candidate_report, candidate_results = await run_local(
                     verify_brief, source, candidate.brief_markdown, candidate_requirements,
                     spacy_source, regex_source, project_context,
                 )

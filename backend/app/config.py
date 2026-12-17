@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     # must opt into mock mode explicitly.
     analysis_provider: Literal["mock", "gemini"] = "gemini"
     gemini_mock_mode: bool = False
-    gemini_max_retries: int = 3
+    gemini_max_retries: int = 2
     # Tightened for responsiveness: a healthy Gemini response lands in ~5-15s.
     # A hung call (upstream 503, slow model) now fails over in ~25s instead of
     # stealing the whole 60s budget before we fall back to the next credential.
@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     analysis_max_revisions: int = Field(default=1, ge=0, le=3)
     analysis_revision_flag_threshold: int = Field(default=2, ge=1, le=20)
     analysis_revision_timeout_seconds: float = Field(default=20, gt=0, le=120)
+    analysis_deadline_seconds: float = Field(default=25, gt=1, le=300)
+    analysis_extraction_budget_seconds: float = Field(default=18, gt=0, le=300)
+    analysis_verification_budget_seconds: float = Field(default=8, gt=0, le=300)
+    analysis_reconciliation_budget_seconds: float = Field(default=5, gt=0, le=300)
+    analysis_finalization_reserve_seconds: float = Field(default=1, ge=0, le=30)
+    analysis_reconciliation_max_claims: int = Field(default=12, ge=1, le=50)
+    analysis_reconciliation_max_omissions: int = Field(default=6, ge=0, le=30)
     semantic_mode: Literal["off", "auto", "required"] = "auto"
     semantic_model_root: str = "models/semantic"
     embedding_model_id: str = "sentence-transformers/all-MiniLM-L6-v2@5641a78"

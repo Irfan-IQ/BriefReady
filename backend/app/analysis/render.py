@@ -9,7 +9,8 @@ def render_brief(ledger: RequirementLedger) -> str:
 
     lines = [f"# {ledger.title or 'Project brief'}"]
     if ledger.objective:
-        lines += ["", "## Project overview", "", ledger.objective]
+        lines += ["", "## Project overview", "", "Generated summary; confirm against the source:",
+                  ledger.objective]
 
     groups = [
         ("Functional requirements", lambda r: confirmed_for_scope(r) and r.category in {"feature", "deliverable", "responsibility"} and r.polarity == "positive" and r.modality != "preferred"),

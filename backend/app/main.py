@@ -227,7 +227,8 @@ async def database_unavailable(_: Request, exc: DatabaseUnavailable) -> JSONResp
 
 @app.exception_handler(GeminiServiceUnavailable)
 async def gemini_unavailable(_: Request, exc: GeminiServiceUnavailable) -> JSONResponse:
-    return JSONResponse(status_code=503, content={"error": {"code": "gemini_unavailable", "message": str(exc)}})
+    return JSONResponse(status_code=503, content={"error": {"code": "gemini_unavailable", "category": exc.category,
+                                                               "message": str(exc)}})
 
 
 @app.exception_handler(OperationalError)
@@ -291,14 +292,13 @@ async def analyze_request(request: Request, client_input: ClientInput | Stateles
 
 
 @app.post("/api/v1/analyze/stream")
-async def analyze_stream(client_input: ClientInput | StatelessAnalysisRequest, provider: GeminiProvider = Depends(get_analysis_provider)):
-    """Server-Sent Events wrapper around analyze().
-
-    Today emits two frames (progress then result) so the frontend can render a
-    loading state and swap to the final payload. A future change should split
-    the pipeline into per-stage frames (brief, verification, plan+stacks).
-    """
+async def analyze_stream(request: Request, client_input: ClientInput | StatelessAnalysisRequest,
+                         provider: GeminiProvider = Depends(get_analysis_provider)):
+    """Emit ordered pipeline stages and a final result, retaining the old result frame."""
+    import asyncio
     import json as _json
+    if not analyze_limiter().check_and_consume(_rate_limit_identity(request)):
+        raise HTTPException(status_code=429, detail="Too many analysis requests; try again shortly")
     context = ""
     if isinstance(client_input, StatelessAnalysisRequest):
         context = client_input.project_context
@@ -307,14 +307,28 @@ async def analyze_stream(client_input: ClientInput | StatelessAnalysisRequest, p
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
 
     async def events():
-        yield f"event: progress\ndata: {_json.dumps({'stage': 'analyzing'})}\n\n"
+        queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue()
+        def progress(stage: str, data: dict) -> None:
+            queue.put_nowait((stage, data))
+        task = asyncio.create_task(analyze(client_input, provider, context, progress=progress))
         try:
-            result = await analyze(client_input, provider, context)
+            while not task.done() or not queue.empty():
+                try:
+                    stage, data = await asyncio.wait_for(queue.get(), 0.25)
+                except TimeoutError:
+                    continue
+                yield f"event: {stage}\ndata: {_json.dumps(data)}\n\n"
+            result = await task
+            yield f"event: {'analysis_degraded' if result.analysis_status == 'degraded' else 'analysis_completed'}\ndata: {_json.dumps({'status': result.analysis_status})}\n\n"
+            yield f"event: result\ndata: {result.model_dump_json()}\n\n"
+            yield "event: done\ndata: {}\n\n"
         except GeminiServiceUnavailable as exc:
-            yield f"event: error\ndata: {_json.dumps({'code': 'gemini_unavailable', 'message': str(exc)})}\n\n"
-            return
-        yield f"event: result\ndata: {result.model_dump_json()}\n\n"
-        yield "event: done\ndata: {}\n\n"
+            failure = _json.dumps({'code': 'gemini_unavailable', 'category': exc.category, 'message': str(exc)})
+            yield f"event: analysis_failed\ndata: {failure}\n\n"
+            yield f"event: error\ndata: {failure}\n\n"
+        finally:
+            if not task.done():
+                task.cancel()
 
     return StreamingResponse(events(), media_type="text/event-stream")
 
