@@ -11,13 +11,27 @@ from app.config import Settings
 from app.schemas import ExtractedRequirement, ExtractorResult, RevisionAttempt, VerificationReport
 
 
-def issue_score(report: VerificationReport) -> tuple[int, int]:
-    # A claim may appear in both the Markdown and structured requirements.
-    # Count that once so duplicate locations do not trigger extra model calls.
+_ISSUE_WEIGHTS = {
+    "contradiction": 1.0,
+    "unsupported_value": 1.0,
+    "unsupported_entity": 0.4,
+    "unverified_capability": 0.3,
+}
+
+
+def issue_score(report: VerificationReport) -> tuple[int, float]:
+    """Return (strong_issue_count, weighted_total).
+
+    Weighted total lets the refine loop stop chasing paraphrase noise: a
+    revision that trades a strong issue for an unverified_capability is still
+    an improvement, while a revision that swaps two light issues for one
+    weakly-weighted new one is not.
+    """
     issues = {(item.checker, item.kind, " ".join(item.generated_quote.casefold().split()).rstrip(" ."))
               for item in report.issues}
     strong = sum(kind in {"contradiction", "unsupported_value"} for _, kind, _ in issues)
-    return strong, len(issues)
+    weighted = sum(_ISSUE_WEIGHTS.get(kind, 0.5) for _, kind, _ in issues)
+    return strong, round(weighted, 4)
 
 
 async def refine_brief(output: GeminiBrief, requirements: list[ExtractedRequirement],
