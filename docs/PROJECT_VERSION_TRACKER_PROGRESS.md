@@ -11,7 +11,7 @@
 
 - [x] Phase 1 — Repository audit and architecture planning
 - [x] Phase 2 — Persistent project version model
-- [ ] Phase 3 — Alembic migration
+- [x] Phase 3 — Alembic migration
 - [ ] Phase 4 — Generic snapshot contracts and validation
 - [ ] Phase 5 — Project snapshot creation service
 - [ ] Phase 6 — Safe version numbering and transaction reliability
@@ -30,7 +30,7 @@
 
 ## Test results
 
-Phase 1 documentation only; no production tests were run. Phase 2 added the independent `ProjectVersion` model with project-scoped numbering, immutable payload fields, digest/idempotency metadata, positive-value checks, and project/creator foreign keys. Existing `BriefVersion` is unchanged.
+Phase 1 documentation only; no production tests were run. Phase 2 added the independent `ProjectVersion` model with project-scoped numbering, immutable payload fields, digest/idempotency metadata, positive-value checks, and project/creator foreign keys. Existing `BriefVersion` is unchanged. Phase 3 added migration `0012_project_versions`, linked to `0011_clarification_submission_limits`, with JSONB-compatible payload columns, constraints, indexes, and table-level downgrade.
 
 ## Remaining blockers
 
