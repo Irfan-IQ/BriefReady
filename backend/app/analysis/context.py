@@ -67,14 +67,38 @@ def build_knowledge(previous_responses: list[AnalysisResponse], shared_context: 
     )
 
 
+_MAX_CONFIRMED = 50
+_MAX_UNRESOLVED = 50
+_MAX_QUESTIONS = 30
+_MAX_BRIEF_CHARS = 4000
+
+
 def knowledge_context(knowledge: ProjectKnowledge) -> str:
-    """Send prior decisions to the LLM; never merge rules into its final response."""
+    """Send prior decisions to the LLM; never merge rules into its final response.
+
+    Bounded: keeps the most recent N confirmed/unresolved requirements and
+    questions, and truncates the brief Markdown to a fixed character budget so
+    long-lived projects do not blow past model input limits.
+    """
     import json
 
+    confirmed = knowledge.confirmed_requirements[-_MAX_CONFIRMED:]
+    unresolved = knowledge.unresolved_requirements[-_MAX_UNRESOLVED:]
+    questions = knowledge.open_questions[-_MAX_QUESTIONS:]
+    brief = knowledge.latest_brief_markdown
+    truncated = False
+    if len(brief) > _MAX_BRIEF_CHARS:
+        brief = brief[:_MAX_BRIEF_CHARS] + "\n... [truncated]"
+        truncated = True
     return json.dumps({
         "shared_context": knowledge.shared_context,
-        "confirmed_requirements": [item.model_dump(mode="json") for item in knowledge.confirmed_requirements],
-        "unresolved_requirements": [item.model_dump(mode="json") for item in knowledge.unresolved_requirements],
-        "open_questions": [item.model_dump(mode="json") for item in knowledge.open_questions],
-        "latest_brief_markdown": knowledge.latest_brief_markdown,
+        "confirmed_requirements": [item.model_dump(mode="json") for item in confirmed],
+        "unresolved_requirements": [item.model_dump(mode="json") for item in unresolved],
+        "open_questions": [item.model_dump(mode="json") for item in questions],
+        "latest_brief_markdown": brief,
+        "context_truncated": truncated or (
+            len(knowledge.confirmed_requirements) > _MAX_CONFIRMED
+            or len(knowledge.unresolved_requirements) > _MAX_UNRESOLVED
+            or len(knowledge.open_questions) > _MAX_QUESTIONS
+        ),
     })
