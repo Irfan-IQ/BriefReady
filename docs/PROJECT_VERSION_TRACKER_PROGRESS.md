@@ -17,7 +17,7 @@
 - [x] Phase 6 — Safe version numbering and transaction reliability
 - [x] Phase 7 — Project version management and retrieval APIs
 - [x] Phase 8 — Authorization, resource protection and snapshot safety
-- [ ] Phase 9 — Final testing, documentation and future integration handover
+- [x] Phase 9 — Final testing, documentation and future integration handover
 
 ## Findings and decisions
 
@@ -41,6 +41,14 @@ Phase 6 finalized the transaction protocol: lock the owned project row, replay o
 Phase 7 added authenticated create, paginated metadata history, latest, and detail endpoints under `/api/v1/projects/{project_id}/versions`. History excludes snapshot payloads, uses bounded descending pagination, and version IDs are constrained to the requested project. No frontend or comparison endpoint was added.
 
 Phase 8 reviewed authorization and safety: every route uses the existing session dependency and `require_project()` semantics; standalone chats and cross-project version IDs are excluded; snapshot JSON is never logged; list queries defer payloads; and POST requests to the version endpoint enforce declared and streamed request-byte limits with controlled 413 responses. Historical versions have no mutation endpoint and project deletion follows the existing cascade.
+
+Phase 9 added the API, pipeline integration, and frontend handover documents. Static syntax verification passed with `python -m compileall app tests`. The focused pytest/import checks could not run because backend dependencies are not installed (`sqlalchemy` import failed). Alembic upgrade/downgrade and PostgreSQL JSONB/locking verification were not run because no configured PostgreSQL service or installed runtime was available. No production migration was executed.
+
+## Final limitations
+
+- PostgreSQL concurrency behavior remains documented but unverified in this environment; SQLite cannot prove `SELECT FOR UPDATE` behavior.
+- No semantic comparison, contradiction detection, requirement diff, graph generation, automatic analysis capture, restore, edit, or frontend implementation exists.
+- A future adapter must define and validate Option B semantics before comparing snapshots.
 
 ## Remaining blockers
 
