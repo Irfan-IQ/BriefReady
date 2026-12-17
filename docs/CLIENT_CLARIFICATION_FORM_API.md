@@ -4,6 +4,8 @@ Base URL: `/api/v1/clarification-form`. Private endpoints use the existing authe
 
 Public access is token-gated and never authenticates a developer session.
 
+Answers are persisted only after the complete submission validates successfully.
+
 ## Management
 
 - `POST /` — create a draft. Body: `{project_id,title,description,brief_summary,expires_at,questions}`.
