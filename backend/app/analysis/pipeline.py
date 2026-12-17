@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from app.analysis.cache import cache_key, get_cached, set_cached
 from app.analysis.feedback import refine_brief
+from app.analysis.telemetry import PipelineTelemetry
 from app.analysis.gemini_manager import GeminiServiceUnavailable
 from app.analysis.gemini_provider import GeminiProvider, MockGeminiProvider
 from app.analysis.models import GeminiBrief
@@ -47,11 +48,17 @@ def _requirements(output: GeminiBrief, text: str, source_id: str) -> list[Extrac
 async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_context: str = "", *, settings: Settings | None = None) -> AnalysisResponse:
     """Generate, independently verify, and conditionally revise an LLM brief."""
     source = normalize_plain_text(client_input)
+    telemetry = PipelineTelemetry(source_id=source.source_id)
+    telemetry.start("total")
     key = cache_key(source.source_text, project_context)
     if not isinstance(gemini, MockGeminiProvider):
         cached = get_cached(key)
         if cached is not None:
+            telemetry.set("cache_hit", True)
+            telemetry.stop("total")
+            telemetry.emit()
             return cached
+    telemetry.start("extract")
     output, spacy_source, regex_source = await asyncio.gather(
         gemini.extract(source.markdown, project_context) if project_context else gemini.extract(source.markdown),
         asyncio.to_thread(extract_spacy, source.source_text),
@@ -74,6 +81,8 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     if isinstance(gemini, MockGeminiProvider):
         warnings.append("Preview mode: this is a mock response; no LLM generated this brief.")
 
+    telemetry.stop("extract")
+    telemetry.start("verify")
     try:
         verification, check_results = await asyncio.to_thread(
             verify_brief, source, output.brief_markdown, requirements, spacy_source, regex_source, project_context,
@@ -81,6 +90,8 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     except Exception as exc:
         verification = VerificationReport(status="limited", limitations=[f"Grounding checks could not complete ({type(exc).__name__})."])
         check_results = []
+    telemetry.stop("verify")
+    telemetry.start("refine")
     output, requirements, verification, check_results, revision_warnings = await refine_brief(
         output, requirements, verification, check_results, provider=gemini, source=source,
         spacy_source=spacy_source, regex_source=regex_source, project_context=project_context,
@@ -119,6 +130,12 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
         questions=output.questions, tasks=tasks, stack_candidates=stack_candidates,
         brief_markdown=output.brief_markdown, verification=verification,
     )
+    telemetry.stop("refine")
+    telemetry.set("revision_attempts", verification.revision_attempts)
+    telemetry.set("final_issue_count", len(verification.issues))
+    telemetry.set("analysis_status", response.analysis_status)
+    telemetry.stop("total")
+    telemetry.emit()
     if not isinstance(gemini, MockGeminiProvider) and response.analysis_status == "complete":
         set_cached(key, response)
     return response
