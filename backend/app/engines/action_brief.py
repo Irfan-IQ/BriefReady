@@ -107,7 +107,7 @@ def extract_candidate_tasks(
             depends_on=depends_on,
             requirement_ids=[req.id for req in matched],
             category=template.category,
-            blocking_clarification_ids=clarification_question_ids if blocking_reqs and template.category == "discovery" else [],
+            blocking_clarification_ids=clarification_question_ids if blocking_reqs else [],
             explanation=(
                 f"Recommended because {len(matched)} confirmed requirement(s) match this area"
                 + (f" and {len(blocking_reqs)} requirement(s) need clarification" if blocking_reqs else "")
