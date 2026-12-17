@@ -1,6 +1,7 @@
 """Conservative checks for whether a finding follows from its own quoted text."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 import re
 
 from app.analysis.models import Finding
@@ -24,7 +25,32 @@ _WORD_FORMS = {
 
 def content_tokens(value: str) -> set[str]:
     words = (_WORD_FORMS.get(word, word) for word in re.findall(r"[a-z0-9]+", value.casefold()) if word not in _STOP)
-    return {word[:-1] if word.endswith("s") and len(word) > 4 else word for word in words}
+    return {_lemmatize(word) for word in words}
+
+
+@lru_cache(maxsize=4096)
+def _lemmatize(word: str) -> str:
+    """Lemma-based collapse using spaCy when available, suffix-strip otherwise.
+
+    Keeps the function pure and cache-friendly so verify_brief can call it in a
+    hot loop without paying for spaCy initialization per token.
+    """
+    from app.analysis.spacy_extractor import _nlp  # local import to avoid cycle
+    try:
+        doc = _nlp()(word)
+        if doc.has_annotation("LEMMA") and doc[0].lemma_:
+            return doc[0].lemma_.casefold()
+    except Exception:
+        pass
+    if word.endswith("ies") and len(word) > 4:
+        return word[:-3] + "y"
+    if word.endswith("ing") and len(word) > 5:
+        return word[:-3]
+    if word.endswith("ed") and len(word) > 4:
+        return word[:-2]
+    if word.endswith("s") and len(word) > 4:
+        return word[:-1]
+    return word
 
 
 @dataclass(frozen=True)
