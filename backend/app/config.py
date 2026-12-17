@@ -29,6 +29,18 @@ class Settings(BaseSettings):
     analysis_max_revisions: int = Field(default=1, ge=0, le=3)
     analysis_revision_flag_threshold: int = Field(default=2, ge=1, le=20)
     analysis_revision_timeout_seconds: float = Field(default=20, gt=0, le=120)
+    semantic_mode: Literal["off", "auto", "required"] = "auto"
+    semantic_model_root: str = "models/semantic"
+    embedding_model_id: str = "sentence-transformers/all-MiniLM-L6-v2@5641a78"
+    nli_model_id: str = "cross-encoder/nli-MiniLM2-L6-H768@c847a3c"
+    semantic_top_k: int = Field(default=4, ge=1, le=10)
+    semantic_deadline_seconds: float = Field(default=12.0, gt=0, le=120)
+    semantic_max_source_segments: int = Field(default=120, ge=1, le=1000)
+    semantic_max_requirements: int = Field(default=100, ge=1, le=1000)
+    semantic_max_input_chars: int = Field(default=20000, ge=1000, le=1000000)
+    semantic_max_coverage_clauses: int = Field(default=200, ge=1, le=2000)
+    semantic_entailment_threshold: float = Field(default=0.72, ge=0.5, le=1)
+    semantic_contradiction_threshold: float = Field(default=0.70, ge=0.5, le=1)
     cors_origins: list[str] = ["http://localhost:5173"]
     gmail_enabled: bool = False
     google_client_id: str | None = None

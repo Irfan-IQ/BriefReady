@@ -127,9 +127,11 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 1. Normalize the client request and any shared project context.
 2. Segment the original source with stable IDs and exact character offsets.
 3. Ask Gemini once for atomic requirements and source segment IDs; resolve those IDs to original evidence.
-4. Keep classification, modality, and verification separate in an in-memory requirement ledger. Run independent spaCy and regex checks.
+4. Keep classification, modality, and verification separate in an in-memory requirement ledger. Run independent spaCy and regex checks, then optional local embedding retrieval, NLI, and reverse source coverage checks.
 5. Render the editable Markdown brief from the ledger without adding commitments.
 6. Rank clarifications, generate an actionable draft, and recommend technology stacks when requested.
+
+Local semantic verification uses optional CPU ONNX assets. See [deployment and model selection](docs/semantic-verification.md). The API reports incomplete verification when those assets are unavailable.
 
 ## Technology stack
 

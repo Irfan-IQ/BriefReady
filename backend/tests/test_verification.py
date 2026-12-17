@@ -110,7 +110,7 @@ def test_pipeline_flags_unsupported_requirement_and_preserves_llm_output():
     assert response.requirements[0].status == "confirmed"
     assert response.requirements[0].statement == output.requirements[0].statement
     assert any(item.requirement_id == "budget" for item in response.verification.issues)
-    assert response.analysis_status == "degraded"
+    assert response.analysis_status == "mock"
 
 
 def test_checker_failure_preserves_a_valid_model_response(monkeypatch):

@@ -85,6 +85,9 @@ def _probe_with_pyav(av_module: Any, content: bytes, max_duration_seconds: float
                 _raise_if_duration_exceeded(accumulated, max_duration_seconds)
         except AudioDurationLimitError:
             raise
+        except EOFError as exc:
+            if not saw_packet or accumulated <= 0:
+                raise InvalidFileError("Audio stream could not be decoded completely") from exc
         except Exception as exc:
             raise InvalidFileError("Audio stream could not be decoded completely") from exc
 

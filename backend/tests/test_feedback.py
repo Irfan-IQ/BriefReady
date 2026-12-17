@@ -64,7 +64,7 @@ def test_revision_limit_keeps_partial_improvement_and_remaining_flags():
     assert response.brief_markdown == draft("5,000", 8).brief_markdown
     assert response.verification.issues
     assert response.verification.revision_stop_reason == "max_revisions"
-    assert response.analysis_status == "degraded"
+    assert response.analysis_status == "mock"
 
 
 @pytest.mark.parametrize("candidate,reason", [(draft(), "repeated_response"), (draft("9,000"), "no_improvement"), (draft("9,000", 8), "no_improvement")])
@@ -147,11 +147,11 @@ def test_duplicate_weak_flags_do_not_trigger_the_loop(monkeypatch):
     provider = MockGeminiProvider(draft("5,000"))
     response = run(provider)
     assert provider.revise_calls == 0
-    assert response.verification.initial_issue_count == 1
+    assert response.verification.initial_issue_count == 0.4
     assert response.verification.revision_stop_reason == "below_threshold"
 
 
-def test_two_distinct_weak_flags_trigger_revision(monkeypatch):
+def test_two_distinct_weak_flags_stay_below_weighted_threshold(monkeypatch):
     report = VerificationReport(status="needs_review", issues=[
         VerificationIssue(checker="spacy", kind="unsupported_entity", message="Check entity", generated_quote=name)
         for name in ("Stripe", "PayPal")
@@ -159,8 +159,8 @@ def test_two_distinct_weak_flags_trigger_revision(monkeypatch):
     monkeypatch.setattr("app.analysis.pipeline.verify_brief", lambda *args: (report, []))
     provider = MockGeminiProvider(draft("5,000"), revisions=[draft("5,000")])
     response = run(provider)
-    assert provider.revise_calls == 1
-    assert response.verification.initial_issue_count == 2
+    assert provider.revise_calls == 0
+    assert response.verification.initial_issue_count == 0.8
 
 
 def test_single_reversed_instruction_triggers_revision():

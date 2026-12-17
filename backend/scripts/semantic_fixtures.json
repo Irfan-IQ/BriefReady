@@ -1,0 +1,32 @@
+[
+  {
+    "name": "catalogue paraphrase",
+    "source": "Customers should be able to browse products.",
+    "requirements": [{"id":"R1","statement":"Customers can explore the product catalogue.","category":"feature","status":"confirmed","modality":"required","polarity":"positive","evidence_ids":["S001"]}],
+    "expected_states": ["supported"]
+  },
+  {
+    "name": "excluded accounts",
+    "source": "We do not want customer accounts.",
+    "requirements": [{"id":"R1","statement":"Customer registration is excluded.","category":"feature","status":"confirmed","modality":"prohibited","polarity":"negative","evidence_ids":["S001"]}],
+    "expected_states": ["supported"]
+  },
+  {
+    "name": "unselected payment provider",
+    "source": "We have not selected a payment provider.",
+    "requirements": [{"id":"R1","statement":"Stripe integration is mandatory.","category":"feature","status":"confirmed","modality":"required","polarity":"positive","evidence_ids":["S001"]}],
+    "expected_states": ["unsupported"]
+  },
+  {
+    "name": "vague but supported",
+    "source": "The website should be fast.",
+    "requirements": [{"id":"R1","statement":"The website should provide fast performance.","category":"other","status":"unclear","modality":"required","polarity":"positive","evidence_ids":["S001"]}],
+    "expected_states": ["supported"]
+  },
+  {
+    "name": "budget mismatch",
+    "source": "Our budget is ₹50,000.",
+    "requirements": [{"id":"R1","statement":"The project budget is ₹30,000.","category":"constraint","status":"confirmed","modality":"required","polarity":"positive","evidence_ids":["S001"]}],
+    "expected_states": ["contradicted"]
+  }
+]

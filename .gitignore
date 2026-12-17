@@ -25,6 +25,7 @@ backend/.ruff_cache/
 backend/.coverage
 backend/coverage.xml
 backend/htmlcov/
+backend/models/semantic/
 
 # Test and coverage output
 coverage/

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.analysis.gemini_manager import GeminiKeyManager, GeminiServiceUnavailable
 from app.analysis.gemini_provider import LiveGeminiProvider, MockGeminiProvider
 from app.analysis.models import BriefRequirement, GeminiBrief, SpacyOutput
+from app.analysis.ledger import AtomicExtraction, AtomicRequirement
 from app.analysis.pipeline import analyze
 from app.main import app
 from app.schemas import ClarificationQuestion, ClientInput, RequirementStatus
@@ -111,12 +112,13 @@ def test_optional_recommendation_failure_preserves_llm_brief(monkeypatch):
     response = run()
     assert response.brief_markdown == model_output().brief_markdown
     assert response.questions == model_output().questions
-    assert response.analysis_status == "degraded"
+    assert response.analysis_status == "mock"
+    assert any("generation failed" in warning for warning in response.warnings)
 
 
 def test_mock_mode_is_explicit_and_does_not_simulate_real_analysis():
     response = run(provider=MockGeminiProvider())
-    assert response.analysis_status == "degraded"
+    assert response.analysis_status == "mock"
     assert "no LLM" in response.warnings[0]
     assert response.requirements == []
     assert "No LLM was called" in response.brief_markdown
@@ -129,20 +131,24 @@ def test_mock_analysis_route_matches_contract():
     assert "No LLM was called" in response.json()["brief_markdown"]
 
 
-def test_live_provider_requests_a_final_brief_in_one_model_call(monkeypatch):
+def test_live_provider_requests_atomic_requirements_in_one_model_call(monkeypatch):
     monkeypatch.setattr("app.analysis.pipeline.extract_spacy", lambda text: SpacyOutput())
     calls = []
 
     async def generate_content(**kwargs):
         calls.append(kwargs)
-        return SimpleNamespace(text=model_output().model_dump_json())
+        return SimpleNamespace(text=AtomicExtraction(title="Online Store", requirements=[
+            AtomicRequirement(id="orders", category="feature", statement="Customers can place orders online.",
+                              status="confirmed", modality="required", polarity="positive", evidence_ids=["S001"]),
+        ]).model_dump_json())
 
     client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
     manager = GeminiKeyManager([("test", "fake")], client_factory=lambda key: client)
     provider = LiveGeminiProvider(manager)
     response = run(provider=provider, project_context="Existing store branding")
     assert len(calls) == 1
-    assert calls[0]["config"].response_schema is GeminiBrief
+    assert calls[0]["config"].response_schema is AtomicExtraction
     assert "Existing store branding" in calls[0]["contents"]
-    assert response.brief_markdown == model_output().brief_markdown
-    assert response.analysis_status == "complete"
+    assert "Customers can place orders online." in response.brief_markdown
+    assert response.requirements[0].evidence[0].quote == TEXT
+    assert response.verification.revision_attempts == 0

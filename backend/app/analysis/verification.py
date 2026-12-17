@@ -57,7 +57,13 @@ def _fact_key(item: Finding) -> tuple[str, str] | None:
         for symbol, code in (("$", "usd"), ("€", "eur"), ("£", "gbp"), ("₹", "inr")):
             value = value.replace(symbol, code)
         return "money", value.replace(":", "")
-    if topic in {"quantity", "duration"}:
+    if topic == "duration":
+        duration = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(business\s+)?(hours?|days?|weeks?|months?|years?)", value)
+        if duration and not duration.group(2) and duration.group(3).rstrip("s") in {"hour", "day", "week"}:
+            factor = {"hour": 1, "day": 24, "week": 168}[duration.group(3).rstrip("s")]
+            return "duration_hours", str(float(duration.group(1)) * factor)
+        return topic, " ".join(sorted(content_tokens(value)))
+    if topic == "quantity":
         return topic, " ".join(sorted(content_tokens(value)))
     # Bare digits include Markdown list numbers and technology versions.
     return None

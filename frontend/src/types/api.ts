@@ -108,6 +108,29 @@ export interface VerificationReport {
     outcome: string
   }[]
   revision_stop_reason?: string | null
+  requirement_results?: {
+    requirement_id: string
+    state: 'pending' | 'supported' | 'contradicted' | 'unsupported' | 'uncertain' | 'not_applicable'
+    cited_evidence_ids: string[]
+    retrieved_evidence_ids: string[]
+    deterministic_findings: string[]
+    semantic_relationship: 'entailment' | 'contradiction' | 'neutral' | 'conflict' | 'unavailable' | null
+    nli_scores: Record<string, number>
+    method: string
+    severity: 'none' | 'info' | 'warning' | 'error'
+    explanation: string
+  }[]
+  coverage_findings?: {
+    source_id: string
+    segment_id: string
+    source_quote: string
+    state: 'covered' | 'potential_omission' | 'uncertain'
+    matched_requirement_ids: string[]
+    explanation: string
+  }[]
+  semantic_available?: boolean | null
+  processing_ms?: number | null
+  stage_timings_ms?: Record<string, number>
 }
 
 export interface AnalysisResponse {

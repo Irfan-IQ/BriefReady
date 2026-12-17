@@ -13,6 +13,7 @@ so the test is not gated on API keys or network availability.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -52,10 +53,9 @@ def _brief_for(text: str) -> GeminiBrief:
 
 
 @pytest.mark.parametrize("request_payload", _load_requests())
-@pytest.mark.asyncio
-async def test_pipeline_runs_against_canonical_requests(request_payload):
+def test_pipeline_runs_against_canonical_requests(request_payload):
     provider = MockGeminiProvider(extraction=_brief_for(request_payload["text"]))
-    result = await analyze(ClientInput(**request_payload), provider)
+    result = asyncio.run(analyze(ClientInput(**request_payload), provider))
     assert result.brief_markdown.strip()
     assert result.analysis_status == "mock"
     ids = {req.id for req in result.requirements}

@@ -36,7 +36,7 @@ def normalize_markdown_with_map(markdown: str) -> tuple[str, list[int]]:
                 blank_lines_outside_code += 1
                 # Keep at most one empty line between Markdown blocks. This
                 # does not affect blank lines in fenced or indented code.
-                if blank_lines_outside_code > 2:
+                if consecutive_newlines >= 2:
                     step1_map[idx] = len(out_chars)
                     continue
             else:

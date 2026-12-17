@@ -128,6 +128,28 @@ class RevisionAttempt(BaseModel):
     outcome: str
 
 
+class RequirementVerificationResult(BaseModel):
+    requirement_id: str
+    state: Literal["pending", "supported", "contradicted", "unsupported", "uncertain", "not_applicable"]
+    cited_evidence_ids: list[str] = Field(default_factory=list)
+    retrieved_evidence_ids: list[str] = Field(default_factory=list)
+    deterministic_findings: list[str] = Field(default_factory=list)
+    semantic_relationship: Literal["entailment", "contradiction", "neutral", "conflict", "unavailable"] | None = None
+    nli_scores: dict[str, float] = Field(default_factory=dict)
+    method: str
+    severity: Literal["none", "info", "warning", "error"] = "none"
+    explanation: str
+
+
+class CoverageFinding(BaseModel):
+    source_id: str
+    segment_id: str
+    source_quote: str
+    state: Literal["covered", "potential_omission", "uncertain"]
+    matched_requirement_ids: list[str] = Field(default_factory=list)
+    explanation: str
+
+
 class VerificationReport(BaseModel):
     status: Literal["not_run", "passed", "needs_review", "limited"] = "not_run"
     issues: list[VerificationIssue] = Field(default_factory=list)
@@ -136,6 +158,11 @@ class VerificationReport(BaseModel):
     revision_attempts: int = 0
     revision_history: list[RevisionAttempt] = Field(default_factory=list)
     revision_stop_reason: str | None = None
+    requirement_results: list[RequirementVerificationResult] = Field(default_factory=list)
+    coverage_findings: list[CoverageFinding] = Field(default_factory=list)
+    semantic_available: bool | None = None
+    processing_ms: float | None = None
+    stage_timings_ms: dict[str, float] = Field(default_factory=dict)
 
 
 class AnalysisResponse(BaseModel):

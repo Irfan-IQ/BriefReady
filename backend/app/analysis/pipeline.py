@@ -14,6 +14,8 @@ from app.analysis.normalization import normalize_plain_text
 from app.analysis.regex_extractor import extract_regex
 from app.analysis.spacy_extractor import extract_spacy
 from app.analysis.verification import verify_brief
+from app.analysis.hybrid_verification import verify_ledger
+from app.analysis.semantic_runtime import get_semantic_models
 from app.engines.action_brief import generate_action_brief
 from app.engines.contracts import ActionBriefInput, TechnologyRecommendationInput
 from app.engines.technology import rank_candidates
@@ -25,7 +27,7 @@ from app.titles import derive_chat_title, normalize_generated_title
 async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, output: AtomicExtraction,
                           source: NormalizedInput, segments: list[SourceSegment], spacy_source,
                           regex_source, project_context: str, telemetry: PipelineTelemetry,
-                          key: str) -> AnalysisResponse:
+                          key: str, settings: Settings, embedder, nli, source_task) -> AnalysisResponse:
     ledger, warnings = build_ledger(output, segments)
     if isinstance(gemini, MockGeminiProvider):
         warnings.append("Preview mode: this is a mock response; no LLM generated this brief.")
@@ -39,20 +41,19 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
     except Exception as exc:
         verification = VerificationReport(status="limited", limitations=[f"Grounding checks could not complete ({type(exc).__name__})."])
         check_results = []
-    issue_ids = {issue.requirement_id for issue in verification.issues if issue.requirement_id}
-    for item in ledger.requirements:
-        if item.status == "missing":
-            item.verification.state = VerificationState.NOT_APPLICABLE
-        elif item.id in issue_ids:
-            kinds = {issue.kind for issue in verification.issues if issue.requirement_id == item.id}
-            item.verification.state = (VerificationState.CONTRADICTED if "contradiction" in kinds else
-                                       VerificationState.UNSUPPORTED if "unsupported_value" in kinds else
-                                       VerificationState.UNCERTAIN)
-            item.verification.method = "spaCy/regex signals"
-            item.verification.issues = [issue.message for issue in verification.issues if issue.requirement_id == item.id]
-        else:
-            # Matching an evidence ID establishes traceability, not entailment.
-            item.verification.state = VerificationState.PENDING
+    telemetry.stop("verify")
+    telemetry.start("semantic")
+    source_vectors = None
+    source_error = None
+    if source_task is not None:
+        try:
+            source_vectors = await source_task
+        except Exception as exc:
+            source_error = f"Source embedding unavailable ({type(exc).__name__})"
+    verification = await verify_ledger(ledger, verification, settings, embedder, nli,
+                                       source_vectors=source_vectors, source_error=source_error)
+    telemetry.stop("semantic")
+    brief = render_brief(ledger)
     requirements = ledger.public_requirements()
     if warnings:
         verification.limitations.extend(message for message in warnings if "quarantined" in message)
@@ -61,7 +62,9 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
     warnings.extend(verification.limitations)
     if verification.issues:
         warnings.append(f"The draft has {len(verification.issues)} potential grounding issue(s). Review the verification details.")
-    telemetry.stop("verify")
+    omissions = sum(item.state == "potential_omission" for item in verification.coverage_findings)
+    if omissions:
+        warnings.append(f"{omissions} actionable source clause(s) may be missing from the extracted requirements.")
     telemetry.start("engines")
     async def action():
         try:
@@ -86,7 +89,7 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
     telemetry.stop("engines")
     response = AnalysisResponse(
         analysis_id=str(uuid4()), chat_title=normalize_generated_title(ledger.title) or derive_chat_title(client_input.text),
-        analysis_status="mock" if isinstance(gemini, MockGeminiProvider) else "degraded" if warnings or verification.issues else "complete",
+        analysis_status="mock" if isinstance(gemini, MockGeminiProvider) else "degraded" if warnings or verification.status != "passed" else "complete",
         warnings=list(dict.fromkeys(warnings)), input=client_input, requirements=requirements,
         extractor_results=[ExtractorResult(extractor="gemini", requirements=requirements), *check_results],
         questions=ledger.questions, tasks=tasks, stack_candidates=stacks,
@@ -135,7 +138,7 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     telemetry.start("total")
     settings = settings or get_settings()
     key = cache_key(source.source_text, project_context, scope=cache_scope,
-                    configuration=f"{client_input.source_id}|{client_input.project_type}|{type(gemini).__name__}|{getattr(gemini, 'model', '')}|{settings.analysis_max_revisions}")
+                    configuration=f"{client_input.source_id}|{client_input.project_type}|{type(gemini).__name__}|{getattr(gemini, 'model', '')}|{settings.analysis_max_revisions}|{settings.semantic_mode}|{settings.semantic_model_root}|{settings.embedding_model_id}|{settings.nli_model_id}|{settings.semantic_top_k}|{settings.semantic_max_input_chars}|{settings.semantic_max_coverage_clauses}|{settings.semantic_entailment_threshold}|{settings.semantic_contradiction_threshold}")
     if cache_scope and not isinstance(gemini, MockGeminiProvider):
         cached = get_cached(key)
         if cached is not None:
@@ -145,6 +148,9 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
             return cached
     telemetry.start("extract")
     segments = segment_source(source.source_text, source.source_id)
+    embedder, nli = get_semantic_models(settings)
+    source_task = (asyncio.create_task(embedder.embed([segment.text for segment in segments[:settings.semantic_max_source_segments]], settings.semantic_deadline_seconds))
+                   if embedder is not None and len(segments) > 5 and len(source.source_text) <= settings.semantic_max_input_chars else None)
     numbered = "\n".join(f"[{s.id}] {s.normalized_text}" for s in segments)
     output, spacy_source, regex_source = await asyncio.gather(
         gemini.extract(numbered, project_context) if project_context else gemini.extract(numbered),
@@ -154,7 +160,10 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     )
     if isinstance(output, AtomicExtraction):
         return await _analyze_atomic(client_input, gemini, output, source, segments, spacy_source,
-                                     regex_source, project_context, telemetry, key if cache_scope else "")
+                                     regex_source, project_context, telemetry, key if cache_scope else "",
+                                     settings, embedder, nli, source_task)
+    if source_task is not None:
+        source_task.cancel()
     try:
         if isinstance(output, BaseException):
             raise output
