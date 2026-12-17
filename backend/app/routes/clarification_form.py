@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import secrets
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
@@ -43,6 +44,12 @@ def _canonical_submission(answers: dict, name: str | None, email: str | None) ->
 def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
+def _utc_datetime(value: datetime) -> datetime:
+    """Treat legacy naive database timestamps as UTC before comparing them."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
 def _private_form(db: Session, form_id: str, user_id: str) -> ClarificationForm:
     form = db.scalar(select(ClarificationForm).join(Project, Project.id == ClarificationForm.project_id).options(selectinload(ClarificationForm.questions)).where(ClarificationForm.id == form_id, Project.user_id == user_id).with_for_update())
     if form is None:
@@ -57,7 +64,7 @@ def _public_form(db: Session, token: str, *, lock: bool = False) -> Clarificatio
         query = query.with_for_update()
     form = db.scalar(query)
     now = utc_now()
-    if form is None or form.status != FormStatus.PUBLISHED or form.revoked_at or form.closed_at or (form.expires_at and form.expires_at <= now):
+    if form is None or form.status != FormStatus.PUBLISHED or form.revoked_at or form.closed_at or (form.expires_at and _utc_datetime(form.expires_at) <= now):
         raise HTTPException(404, "Form not found or expired")
     return form
 
@@ -176,7 +183,7 @@ def publish_form(form_id: str, current_user: User = Depends(current_user_require
     form = _private_form(db, form_id, current_user.id); _draft(form)
     if not form.questions: raise HTTPException(422, "A form must contain at least one question")
     now = utc_now()
-    if form.expires_at is not None and (form.expires_at.replace(tzinfo=now.tzinfo) if form.expires_at.tzinfo is None else form.expires_at) <= now:
+    if form.expires_at is not None and _utc_datetime(form.expires_at) <= now:
         raise HTTPException(422, "Cannot publish an expired form")
     form.status = FormStatus.PUBLISHED; form.published_at = now; raw = secrets.token_urlsafe(32); form.public_token_digest = _digest(raw)
     db.commit(); return PublishResponse(**_form(form).model_dump(), public_token=raw, share_url=_share_url(raw))
@@ -218,6 +225,7 @@ def submit_form(token: str, payload: SubmissionRequest, request: Request, db: Se
             continue
         try: validated[question.id] = validate_answer(question, payload.answers[question.id])
         except ValueError as exc: raise HTTPException(422, f"Invalid answer for question {question.id}: {exc}") from exc
+    validated = {question_id: value for question_id, value in validated.items() if value is not None}
     existing = None
     if payload.idempotency_key:
         existing = db.scalar(select(ClarificationFormSubmission).options(selectinload(ClarificationFormSubmission.answers)).where(ClarificationFormSubmission.form_id == form_id, ClarificationFormSubmission.idempotency_key == payload.idempotency_key))
@@ -230,7 +238,7 @@ def submit_form(token: str, payload: SubmissionRequest, request: Request, db: Se
     if count >= form.max_submissions:
         raise HTTPException(409, "Submission limit reached")
     submission = ClarificationFormSubmission(form_id=form_id, respondent_name=payload.respondent_name, respondent_email=str(payload.respondent_email) if payload.respondent_email else None, idempotency_key=payload.idempotency_key)
-    submission.answers = [ClarificationFormAnswer(question_id=qid, answer_value=value) for qid, value in validated.items() if value is not None]
+    submission.answers = [ClarificationFormAnswer(question_id=qid, answer_value=value) for qid, value in validated.items()]
     db.add(submission)
     try: db.commit()
     except IntegrityError as exc: db.rollback(); raise HTTPException(409, "Submission could not be saved") from exc

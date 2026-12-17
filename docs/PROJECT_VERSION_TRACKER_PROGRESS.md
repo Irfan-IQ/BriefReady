@@ -42,7 +42,9 @@ Phase 7 added authenticated create, paginated metadata history, latest, and deta
 
 Phase 8 reviewed authorization and safety: every route uses the existing session dependency and `require_project()` semantics; standalone chats and cross-project version IDs are excluded; snapshot JSON is never logged; list queries defer payloads; and POST requests to the version endpoint enforce declared and streamed request-byte limits with controlled 413 responses. Historical versions have no mutation endpoint and project deletion follows the existing cascade.
 
-Phase 9 added the API, pipeline integration, and frontend handover documents. Static syntax verification passed with `python -m compileall app tests`. The focused pytest/import checks could not run because backend dependencies are not installed (`sqlalchemy` import failed). Alembic upgrade/downgrade and PostgreSQL JSONB/locking verification were not run because no configured PostgreSQL service or installed runtime was available. No production migration was executed.
+Phase 9 added the API, pipeline integration, and frontend handover documents. At that point, static syntax verification passed with `python -m compileall app tests`, while the focused pytest/import checks could not run because backend dependencies were not installed. Alembic upgrade/downgrade and PostgreSQL JSONB/locking verification were not run because no configured PostgreSQL service or installed runtime was available. No production migration was executed.
+
+Current targeted verification: `backend\\.venv\\Scripts\\python.exe -m pytest tests/test_project_versions.py tests/test_clarification_form_regressions.py` passed 8/8 after the backend fixes. These are SQLite-backed regression tests; PostgreSQL migration, row-locking, and concurrency behavior remain unverified, and no production migration was executed.
 
 ## Final limitations
 
@@ -52,4 +54,4 @@ Phase 9 added the API, pipeline integration, and frontend handover documents. St
 
 ## Remaining blockers
 
-PostgreSQL availability and concurrency verification will be checked during implementation. No production database migration will be run by this task.
+PostgreSQL availability and concurrency verification remain future work. No production database migration was run by this task.

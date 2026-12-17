@@ -48,7 +48,6 @@ app.include_router(platform_router)
 app.include_router(gmail_router)
 app.include_router(clarification_form_router)
 app.include_router(project_versions_router)
-app.include_router(project_versions_router)
 app.include_router(conversion_router)
 
 

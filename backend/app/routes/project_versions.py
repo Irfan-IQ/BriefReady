@@ -9,9 +9,13 @@ from app.project_versions import (
     ProjectVersionConflict, ProjectVersionDetail, ProjectVersionHistory, ProjectVersionMetadata,
     SnapshotCreateRequest, create_project_version, to_detail,
 )
-from app.routes.platform import require_project
+from app.routes.platform import _guard_gmail_project, require_project
 
-router = APIRouter(prefix="/api/v1/projects/{project_id}/versions", tags=["project versions"])
+router = APIRouter(
+    prefix="/api/v1/projects/{project_id}/versions",
+    tags=["project versions"],
+    dependencies=[Depends(current_user_required), Depends(_guard_gmail_project)],
+)
 
 
 def _metadata(version: ProjectVersion) -> ProjectVersionMetadata:
@@ -52,7 +56,7 @@ def list_project_versions(
     if before_version is not None:
         query = query.where(ProjectVersion.version_number < before_version)
     versions = list(db.scalars(query.order_by(ProjectVersion.version_number.desc()).limit(limit + 1)))
-    next_before = versions[limit].version_number if len(versions) > limit else None
+    next_before = versions[limit - 1].version_number if len(versions) > limit else None
     return ProjectVersionHistory(items=[_metadata(item) for item in versions[:limit]], next_before_version=next_before)
 
 
