@@ -1,6 +1,6 @@
 # Client Clarification Form Progress
 
-- Starting commit: `b13b4d97ea7b5c333a135c83ae28a981daa37c76`
+- Starting commit: `196c746`
 - Branch: `main`
 - Starting worktree: clean
 
@@ -51,7 +51,9 @@ Phase 11 verification note: public endpoints use bounded existing process-local 
 
 Phase 12 verification note: developer retrieval and review operations are owner-scoped, preserve answer JSON, and store review notes separately.
 
-Phase 13 verification note: cross-form IDs are checked in every private lookup, public responses omit review fields, and raw tokens/answers are not logged by this subsystem.
+Phase 13 verification note: cross-form IDs are checked in every private lookup, public responses use a dedicated private-data-safe question schema, and raw tokens/answers are not logged by this subsystem.
+
+Phase 1 correction note: persisted JSON options are normalized during answer validation; choice cardinality, special responses, type-specific configuration, bounded defaults, public metadata filtering, project form listing, draft question deletion/duplication/deletion, question limits, and paginated submission listing are implemented. The phase commit is recorded in git history.
 
 ## Remaining work and blockers
 

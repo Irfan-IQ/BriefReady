@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.auth import check_rate_limit, current_user_required
 from app.clarification_forms import (
-    DeveloperSubmissionResponse, FormCreate, FormResponse, FormStatus, FormUpdate,
-    OrderUpdate, PublishResponse, PublicFormResponse, QuestionCreate, QuestionDefinition, QuestionResponse,
+    DeveloperSubmissionResponse, FormCreate, FormResponse, FormStatus, FormUpdate, FormSummary,
+    OrderUpdate, PublishResponse, PublicFormResponse, PublicQuestionResponse, QuestionCreate, QuestionDefinition, QuestionResponse,
     QuestionUpdate, ReviewUpdate, SubmissionRequest, SubmissionResponse, validate_answer,
 )
 from app.db import get_db
@@ -25,7 +25,7 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 def _private_form(db: Session, form_id: str, user_id: str) -> ClarificationForm:
-    form = db.scalar(select(ClarificationForm).options(selectinload(ClarificationForm.questions)).where(ClarificationForm.id == form_id, ClarificationForm.created_by_user_id == user_id))
+    form = db.scalar(select(ClarificationForm).join(Project, Project.id == ClarificationForm.project_id).options(selectinload(ClarificationForm.questions)).where(ClarificationForm.id == form_id, Project.user_id == user_id))
     if form is None:
         raise HTTPException(404, "Form not found")
     return form
@@ -44,7 +44,8 @@ def _form(form: ClarificationForm) -> FormResponse:
     return FormResponse(id=form.id, project_id=form.project_id, title=form.title, description=form.description, brief_summary=form.brief_summary, status=form.status, expires_at=form.expires_at, published_at=form.published_at, closed_at=form.closed_at, revoked_at=form.revoked_at, created_at=form.created_at, updated_at=form.updated_at, questions=[_q(q) for q in sorted(form.questions, key=lambda x: x.display_order)])
 
 def _public(form: ClarificationForm) -> PublicFormResponse:
-    return PublicFormResponse(id=form.id, title=form.title, description=form.description, brief_summary=form.brief_summary, expires_at=form.expires_at, questions=[_q(q) for q in sorted(form.questions, key=lambda x: x.display_order)])
+    questions = [PublicQuestionResponse(id=q.id, question_text=q.question_text, description=q.description, question_type=q.question_type, required=q.required, display_order=q.display_order, options=q.options or [], validation_config=q.validation_config or {}) for q in sorted(form.questions, key=lambda x: x.display_order)]
+    return PublicFormResponse(id=form.id, title=form.title, description=form.description, brief_summary=form.brief_summary, expires_at=form.expires_at, questions=questions)
 
 def _stored(payload: QuestionDefinition, form_id: str) -> ClarificationFormQuestion:
     return ClarificationFormQuestion(id=new_id(), form_id=form_id, question_text=payload.question_text, question_type=payload.question_type.value, description=payload.description, display_order=payload.display_order, required=payload.required, options=[x.model_dump(mode="json") for x in payload.options], validation_config=payload.validation_config.model_dump(mode="json", exclude_none=True), source_metadata=payload.source_metadata or {})
@@ -60,7 +61,7 @@ def create_form(payload: FormCreate, current_user: User = Depends(current_user_r
         raise HTTPException(404, "Project not found")
     if len({q.display_order for q in payload.questions}) != len(payload.questions):
         raise HTTPException(422, "Question display_order values must be unique")
-    form = ClarificationForm(project_id=project.id, created_by_user_id=current_user.id, title=payload.title.strip(), description=payload.description, brief_summary=payload.brief_summary, expires_at=payload.expires_at, source_metadata=payload.source_metadata or {})
+    form = ClarificationForm(project_id=project.id, created_by_user_id=current_user.id, title=payload.title, description=payload.description, brief_summary=payload.brief_summary, expires_at=payload.expires_at, source_metadata=payload.source_metadata or {})
     db.add(form); db.flush()
     form.questions = [_stored(q, form.id) for q in payload.questions]
     db.commit(); db.refresh(form)
@@ -80,6 +81,8 @@ def update_form(form_id: str, payload: FormUpdate, current_user: User = Depends(
 @router.post("/manage/{form_id}/questions", response_model=QuestionResponse, status_code=201)
 def add_question(form_id: str, payload: QuestionCreate, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> QuestionResponse:
     form = _private_form(db, form_id, current_user.id); _draft(form)
+    if len(form.questions) >= 100:
+        raise HTTPException(422, "A form cannot contain more than 100 questions")
     if db.scalar(select(ClarificationFormQuestion).where(ClarificationFormQuestion.form_id == form.id, ClarificationFormQuestion.display_order == payload.display_order)):
         raise HTTPException(409, "Question display order already exists")
     question = _stored(payload, form.id); db.add(question); db.commit(); db.refresh(question); return _q(question)
@@ -90,7 +93,10 @@ def update_question(form_id: str, question_id: str, payload: QuestionUpdate, cur
     question = db.scalar(select(ClarificationFormQuestion).where(ClarificationFormQuestion.id == question_id, ClarificationFormQuestion.form_id == form.id))
     if question is None: raise HTTPException(404, "Question not found")
     values = payload.model_dump(exclude_unset=True, mode="json")
-    candidate = QuestionDefinition(question_text=values.get("question_text", question.question_text), question_type=values.get("question_type", question.question_type), description=values.get("description", question.description), required=values.get("required", question.required), display_order=question.display_order, options=values.get("options", question.options or []), validation_config=values.get("validation_config", question.validation_config or {}), source_metadata=question.source_metadata or {})
+    try:
+        candidate = QuestionDefinition(question_text=values.get("question_text", question.question_text), question_type=values.get("question_type", question.question_type), description=values.get("description", question.description), required=values.get("required", question.required), display_order=question.display_order, options=values.get("options", question.options or []), validation_config=values.get("validation_config", question.validation_config or {}), source_metadata=question.source_metadata or {})
+    except Exception as exc:
+        raise HTTPException(422, "Invalid question definition") from exc
     question.question_text, question.question_type, question.description, question.required = candidate.question_text, candidate.question_type.value, candidate.description, candidate.required
     question.options = [x.model_dump(mode="json") for x in candidate.options]; question.validation_config = candidate.validation_config.model_dump(mode="json", exclude_none=True)
     db.commit(); return _q(question)
@@ -103,6 +109,43 @@ def reorder_questions(form_id: str, payload: OrderUpdate, current_user: User = D
     db.flush()
     for i, qid in enumerate(payload.question_ids, 1): questions[qid].display_order = i
     db.commit(); return _form(form)
+
+@router.get("/projects/{project_id}", response_model=list[FormSummary])
+def list_project_forms(project_id: str, offset: int = 0, limit: int = 50, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> list[FormSummary]:
+    if limit < 1 or limit > 100 or offset < 0:
+        raise HTTPException(422, "Invalid pagination")
+    project = db.scalar(select(Project).where(Project.id == project_id, Project.user_id == current_user.id))
+    if project is None:
+        raise HTTPException(404, "Project not found")
+    forms = db.scalars(select(ClarificationForm).options(selectinload(ClarificationForm.submissions)).where(ClarificationForm.project_id == project_id).order_by(ClarificationForm.created_at.desc(), ClarificationForm.id).offset(offset).limit(limit)).all()
+    return [FormSummary(id=f.id, project_id=f.project_id, title=f.title, status=f.status, expires_at=f.expires_at, published_at=f.published_at, submission_count=len(f.submissions)) for f in forms]
+
+@router.delete("/manage/{form_id}/questions/{question_id}", status_code=204)
+def delete_question(form_id: str, question_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> None:
+    form = _private_form(db, form_id, current_user.id); _draft(form)
+    question = db.scalar(select(ClarificationFormQuestion).where(ClarificationFormQuestion.id == question_id, ClarificationFormQuestion.form_id == form.id))
+    if question is None:
+        raise HTTPException(404, "Question not found")
+    db.delete(question); db.flush()
+    remaining = db.scalars(select(ClarificationFormQuestion).where(ClarificationFormQuestion.form_id == form.id).order_by(ClarificationFormQuestion.display_order, ClarificationFormQuestion.id)).all()
+    for order, item in enumerate(remaining, 1): item.display_order = -order
+    db.flush()
+    for order, item in enumerate(remaining, 1): item.display_order = order
+    db.commit()
+
+@router.post("/manage/{form_id}/duplicate", response_model=FormResponse, status_code=201)
+def duplicate_form(form_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> FormResponse:
+    source = _private_form(db, form_id, current_user.id)
+    if source.status != FormStatus.DRAFT:
+        raise HTTPException(409, "Only drafts can be duplicated")
+    form = ClarificationForm(project_id=source.project_id, created_by_user_id=current_user.id, title=f"{source.title} (copy)", description=source.description, brief_summary=source.brief_summary, source_metadata=source.source_metadata or {})
+    db.add(form); db.flush()
+    form.questions = [ClarificationFormQuestion(id=new_id(), form_id=form.id, question_text=q.question_text, question_type=q.question_type, description=q.description, display_order=q.display_order, required=q.required, options=q.options or [], validation_config=q.validation_config or {}, source_metadata=q.source_metadata or {}) for q in source.questions]
+    db.commit(); db.refresh(form); return _form(form)
+
+@router.delete("/manage/{form_id}", status_code=204)
+def delete_draft(form_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> None:
+    form = _private_form(db, form_id, current_user.id); _draft(form); db.delete(form); db.commit()
 
 @router.post("/manage/{form_id}/publish", response_model=PublishResponse)
 def publish_form(form_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> PublishResponse:
@@ -162,9 +205,11 @@ def _developer(item: ClarificationFormSubmission) -> DeveloperSubmissionResponse
     return DeveloperSubmissionResponse(id=item.id, form_id=item.form_id, respondent_name=item.respondent_name, respondent_email=item.respondent_email, submitted_at=item.submitted_at, answers={a.question_id: a.answer_value for a in item.answers}, review_status=item.review_status, reviewed_at=item.reviewed_at, developer_note=item.developer_note)
 
 @router.get("/manage/{form_id}/submissions", response_model=list[DeveloperSubmissionResponse])
-def list_submissions(form_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> list[DeveloperSubmissionResponse]:
+def list_submissions(form_id: str, offset: int = 0, limit: int = 50, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> list[DeveloperSubmissionResponse]:
+    if limit < 1 or limit > 100 or offset < 0:
+        raise HTTPException(422, "Invalid pagination")
     form = _private_form(db, form_id, current_user.id)
-    rows = db.scalars(select(ClarificationFormSubmission).options(selectinload(ClarificationFormSubmission.answers)).where(ClarificationFormSubmission.form_id == form.id).order_by(ClarificationFormSubmission.submitted_at.desc())).all()
+    rows = db.scalars(select(ClarificationFormSubmission).options(selectinload(ClarificationFormSubmission.answers)).where(ClarificationFormSubmission.form_id == form.id).order_by(ClarificationFormSubmission.submitted_at.desc(), ClarificationFormSubmission.id).offset(offset).limit(limit)).all()
     return [_developer(row) for row in rows]
 
 @router.get("/manage/{form_id}/submissions/{submission_id}", response_model=DeveloperSubmissionResponse)
