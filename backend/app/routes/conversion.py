@@ -22,7 +22,8 @@ from app.rate_limit import TokenBucketLimiter
 
 router = APIRouter(prefix="/api/v1/inputs", tags=["conversion"])
 
-_conversion_limiter = TokenBucketLimiter(capacity=20, refill_per_second=20 / 60)
+_conversion_limiter: TokenBucketLimiter | None = None
+_conversion_limiter_config: tuple[int, float] | None = None
 _FRONTEND_ATTACHMENT_LIMIT = 20_000
 
 
@@ -42,14 +43,18 @@ def get_conversion_service() -> ConversionService:
 
 
 def _identity(request: Request) -> str:
-    settings = get_settings()
-    session = request.cookies.get(settings.session_cookie_name)
-    if session:
-        return f"sess:{session[:16]}"
+    # Conversion access is intentionally available to guests. A client cookie
+    # is not an authenticated identity and must not select a new bucket.
     return f"ip:{request.client.host if request.client else 'unknown'}"
 
 
 def _check_rate_limit(request: Request) -> None:
+    global _conversion_limiter, _conversion_limiter_config
+    settings = get_settings()
+    config = (settings.conversion_rate_limit_capacity, settings.conversion_rate_limit_refill_per_second)
+    if _conversion_limiter is None or _conversion_limiter_config != config:
+        _conversion_limiter = TokenBucketLimiter(capacity=config[0], refill_per_second=config[1], max_buckets=10_000, bucket_ttl_seconds=3600)
+        _conversion_limiter_config = config
     if not _conversion_limiter.check_and_consume(_identity(request)):
         raise HTTPException(
             status_code=429,
@@ -179,5 +184,10 @@ def conversion_capabilities(settings: Settings = Depends(get_settings)) -> dict[
         },
         "audio_duration_limit_seconds": settings.conversion_max_audio_duration_seconds,
         "optional_dependencies": optional_dependency_availability,
+        "features": {
+            "ocr": {"enabled": settings.conversion_pdf_ocr_enabled, "dependency_available": optional_dependency_availability["tesseract"]},
+            "legacy_doc": {"enabled": settings.conversion_legacy_doc_enabled, "dependency_available": optional_dependency_availability["libreoffice"]},
+            "whisper": {"enabled": True, "dependency_available": optional_dependency_availability["faster_whisper"], "readiness": "unknown"},
+        },
         "frontend_attachment_limit": _FRONTEND_ATTACHMENT_LIMIT,
     }

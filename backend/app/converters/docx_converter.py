@@ -258,6 +258,8 @@ class LegacyDocConverter(BaseConverter):
 
     def convert(self, validated_input: ValidatedInput) -> ConversionResult:
         cfg = self.settings or get_settings()
+        if not cfg.conversion_legacy_doc_enabled:
+            raise MissingDependencyError("Legacy DOC conversion is disabled by configuration")
         binary = shutil.which(cfg.conversion_libreoffice_binary)
         if not binary:
             raise MissingDependencyError("Legacy .doc conversion requires LibreOffice (soffice) on PATH")

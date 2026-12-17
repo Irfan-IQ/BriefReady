@@ -109,7 +109,7 @@ def test_legacy_doc_adapter_reports_missing_libreoffice():
     payload = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1legacy"
     with patch("app.converters.docx_converter.shutil.which", return_value=None):
         with pytest.raises(MissingDependencyError, match="LibreOffice"):
-            LegacyDocConverter().convert(_validated(payload, "legacy.doc"))
+            LegacyDocConverter(Settings(conversion_legacy_doc_enabled=True)).convert(_validated(payload, "legacy.doc"))
 
 
 def test_legacy_doc_adapter_uses_isolated_subprocess_and_docx_converter():
@@ -134,7 +134,7 @@ def test_legacy_doc_adapter_uses_isolated_subprocess_and_docx_converter():
     with patch("app.converters.docx_converter.shutil.which", return_value="soffice"):
         with patch("app.converters.docx_converter.subprocess.run", side_effect=fake_run) as run:
             with patch("app.converters.docx_converter.tempfile.TemporaryDirectory", return_value=MockTemporaryDirectory()):
-                result = LegacyDocConverter(Settings()).convert(_validated(legacy, "legacy.doc"))
+                result = LegacyDocConverter(Settings(conversion_legacy_doc_enabled=True)).convert(_validated(legacy, "legacy.doc"))
     assert "Converted legacy document" in result.markdown
     assert result.converter_name == "doc"
     kwargs = run.call_args.kwargs

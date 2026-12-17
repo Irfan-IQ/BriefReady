@@ -40,9 +40,9 @@ class Settings(BaseSettings):
     session_cookie_name: str = "briefready_session"
     session_cookie_secure: bool = False  # True in prod
     session_lifetime_days: int = 30
-    conversion_max_file_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
+    conversion_max_file_bytes: int = Field(default=20 * 1024 * 1024, ge=1)
     conversion_max_text_bytes: int = Field(default=1 * 1024 * 1024, ge=1)
-    conversion_max_audio_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
+    conversion_max_audio_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
     conversion_max_audio_duration_seconds: float = Field(default=600.0, gt=0, le=7200)
     conversion_audio_max_concurrent: int = Field(default=2, ge=1, le=64)
     conversion_document_max_concurrent: int = Field(default=2, ge=1, le=64)
@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     conversion_docx_max_uncompressed_bytes: int = Field(default=100 * 1024 * 1024, ge=1)
     conversion_docx_max_compression_ratio: int = Field(default=1000, ge=1, le=100000)
     conversion_legacy_doc_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    conversion_legacy_doc_enabled: bool = False
+    conversion_rate_limit_capacity: int = Field(default=20, ge=1, le=1000)
+    conversion_rate_limit_refill_per_second: float = Field(default=20 / 60, gt=0)
     conversion_libreoffice_binary: str = "soffice"
     whisper_model: str = "base"
     whisper_device: str = "cpu"

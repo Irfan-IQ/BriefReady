@@ -49,6 +49,44 @@ app.include_router(clarification_form_router)
 app.include_router(conversion_router)
 
 
+class _ConversionBodyTooLarge(Exception):
+    pass
+
+
+@app.middleware("http")
+async def limit_conversion_request_body(request: Request, call_next):
+    """Bound conversion request bytes before Starlette parses multipart/JSON."""
+    if not request.url.path.startswith("/api/v1/inputs/"):
+        return await call_next(request)
+    settings = get_settings()
+    content_type = request.headers.get("content-type", "").lower()
+    limit = settings.conversion_max_file_bytes + 2 * 1024 * 1024 if "multipart/" in content_type else settings.conversion_max_text_bytes + 64 * 1024
+    declared_length = request.headers.get("content-length")
+    if declared_length:
+        try:
+            if int(declared_length) > limit:
+                return JSONResponse(status_code=413, content={"error": {"code": "file_too_large", "message": "Conversion request body exceeds the configured limit"}})
+        except ValueError:
+            return JSONResponse(status_code=400, content={"error": {"code": "invalid_request", "message": "Invalid Content-Length header"}})
+    received = 0
+    original_receive = request._receive
+
+    async def limited_receive():
+        nonlocal received
+        message = await original_receive()
+        if message.get("type") == "http.request":
+            received += len(message.get("body", b""))
+            if received > limit:
+                raise _ConversionBodyTooLarge
+        return message
+
+    request._receive = limited_receive
+    try:
+        return await call_next(request)
+    except _ConversionBodyTooLarge:
+        return JSONResponse(status_code=413, content={"error": {"code": "file_too_large", "message": "Conversion request body exceeds the configured limit"}})
+
+
 @app.on_event("startup")
 async def initialize_gemini_manager() -> None:
     """Discover credentials early without making a provider/network request."""

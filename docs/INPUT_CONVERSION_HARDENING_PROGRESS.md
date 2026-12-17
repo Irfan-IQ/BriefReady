@@ -54,9 +54,17 @@ This document records the six hardening phases and their verification status.
   already started may continue until it returns.
 - Verification: `python -m compileall -q backend/app/converters backend/tests`.
 
-## Phase 5
+## Phase 5 — API security, capability reporting, and deployment configuration
 
-Pending.
+- Conversion rate limiting now uses the client IP regardless of arbitrary
+  cookie contents, with bounded expiring in-memory buckets.
+- A narrowly scoped middleware bounds conversion request bodies before
+  multipart/JSON parsing and also enforces streamed body size.
+- Capabilities distinguish optional dependency availability, feature enablement,
+  and unknown Whisper model readiness without loading the model.
+- Defaults are 20 MiB documents, 25 MiB audio, OCR/legacy DOC disabled, and
+  configurable conversion-specific concurrency/rate limits.
+- Verification: `python -m compileall -q backend/app backend/tests`.
 
 ## Phase 6
 
