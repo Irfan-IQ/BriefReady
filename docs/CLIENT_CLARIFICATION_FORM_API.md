@@ -1,0 +1,44 @@
+# Client Clarification Form API
+
+Base URL: `/api/v1/clarification-form`. Private endpoints use the existing authenticated session cookie and project ownership checks. Public endpoints use the opaque token returned once by publish/rotate-token.
+
+Public access is token-gated and never authenticates a developer session.
+
+## Management
+
+- `POST /` — create a draft. Body: `{project_id,title,description,brief_summary,expires_at,questions}`.
+- `GET /manage/{form_id}` — retrieve a private form.
+- `PATCH /manage/{form_id}` — edit draft metadata.
+- `POST /manage/{form_id}/questions` and `PATCH /manage/{form_id}/questions/{question_id}` — add/edit draft questions.
+- `POST /manage/{form_id}/questions/order` — reorder with `{question_ids:[...]}`.
+- `POST /manage/{form_id}/publish` — publish and return `{...form,public_token}`.
+- `POST /manage/{form_id}/rotate-token` — invalidate the previous token and return a new one.
+- `POST /manage/{form_id}/close` or `/revoke` — stop public access/submission.
+- `GET /manage/{form_id}/submissions` and `GET .../{submission_id}` — retrieve answers privately.
+- `PATCH .../{submission_id}/review` — body `{review_status:"reviewed"|"unreviewed",developer_note}`.
+
+## Public workflow
+
+`GET /{token}` returns the published title, description, summary, ordered questions, options, and validation configuration. `POST /{token}/submit` accepts `{answers:{question_id:value},respondent_name?,respondent_email?,idempotency_key?}`. The same idempotency key for the same form returns the original saved submission. Public responses never expose review state or notes.
+
+Question types are `single_choice`, `multiple_choice`, `short_text`, `long_text`, `number`, `date`, and `boolean`. Choice values use stable option IDs. An Other value is `{selected:["__other__"],other_text:"..."}`; uncertainty is `"__unsure__"` inside the selected list when enabled. Dates are ISO `YYYY-MM-DD`; numbers are finite JSON numbers; booleans are actual JSON booleans.
+
+Forms move `draft -> published -> closed` or `revoked`. Expiration is checked on every public request. Published questions are immutable. Stored submissions remain available to the owner after close, revoke, or expiry. Tokens are hashed with SHA-256 in the database and must be treated as credentials. Public reads are limited to 60/minute per client IP and submissions to 10/minute per client IP using the existing bounded process-local limiter.
+
+Example:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/clarification-form \
+  -H 'Content-Type: application/json' -H 'Cookie: briefready_session=...' \
+  -d '{"project_id":"PROJECT_ID","title":"Launch questions","brief_summary":"Confirm scope","questions":[{"question_text":"Budget?","question_type":"number","required":true,"display_order":1}]}'
+
+curl -X POST http://localhost:8000/api/v1/clarification-form/manage/FORM_ID/publish \
+  -H 'Cookie: briefready_session=...'
+
+curl http://localhost:8000/api/v1/clarification-form/PUBLIC_TOKEN
+curl -X POST http://localhost:8000/api/v1/clarification-form/PUBLIC_TOKEN/submit \
+  -H 'Content-Type: application/json' \
+  -d '{"answers":{"QUESTION_ID":5000},"idempotency_key":"client-submit-001"}'
+```
+
+Validation failures return HTTP 422. Missing/expired/revoked public forms return 404. Unauthorized private resources return 401/404 according to the existing application conventions.
