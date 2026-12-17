@@ -4,7 +4,7 @@ from time import perf_counter
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.exc import OperationalError
 
 from app.config import get_settings
@@ -131,6 +131,35 @@ async def analyze_request(client_input: ClientInput | StatelessAnalysisRequest, 
     if not client_input.text.strip():
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
     return await analyze(client_input, provider, context)
+
+
+@app.post("/api/v1/analyze/stream")
+async def analyze_stream(client_input: ClientInput | StatelessAnalysisRequest, provider: GeminiProvider = Depends(get_analysis_provider)):
+    """Server-Sent Events wrapper around analyze().
+
+    Today emits two frames (progress then result) so the frontend can render a
+    loading state and swap to the final payload. A future change should split
+    the pipeline into per-stage frames (brief, verification, plan+stacks).
+    """
+    import json as _json
+    context = ""
+    if isinstance(client_input, StatelessAnalysisRequest):
+        context = client_input.project_context
+        client_input = client_input.input
+    if not client_input.text.strip():
+        raise HTTPException(status_code=422, detail="Client request cannot be blank")
+
+    async def events():
+        yield f"event: progress\ndata: {_json.dumps({'stage': 'analyzing'})}\n\n"
+        try:
+            result = await analyze(client_input, provider, context)
+        except GeminiServiceUnavailable as exc:
+            yield f"event: error\ndata: {_json.dumps({'code': 'gemini_unavailable', 'message': str(exc)})}\n\n"
+            return
+        yield f"event: result\ndata: {result.model_dump_json()}\n\n"
+        yield "event: done\ndata: {}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
 
 
 class ClarificationMessageRequest(BaseModel):
