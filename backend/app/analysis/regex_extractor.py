@@ -12,7 +12,6 @@ _DATE = re.compile(
 _MONEY = re.compile(r"(?:[$€£₹]\s?\d[\d,]*(?:\.\d{1,2})?|\b(?:USD|EUR|GBP|INR)\s?\d[\d,]*(?:\.\d{1,2})?)", re.IGNORECASE)
 _DURATION = re.compile(r"\b\d+(?:\.\d+)?\s*(?:business\s+)?(?:hours?|days?|weeks?|months?|years?)\b", re.IGNORECASE)
 _QUANTITY = re.compile(r"\b\d+\s+(?:pages?|screens?|users?|items?|products?|locations?|revisions?|features?)\b", re.IGNORECASE)
-_NUMBER = re.compile(r"\b\d+(?:\.\d+)?\b")
 
 
 def extract_regex(text: str) -> list[Finding]:
@@ -24,7 +23,6 @@ def extract_regex(text: str) -> list[Finding]:
         (_MONEY, "budget", RequirementCategory.CONSTRAINT),
         (_DURATION, "duration", RequirementCategory.CONSTRAINT),
         (_QUANTITY, "quantity", RequirementCategory.CONSTRAINT),
-        (_NUMBER, "number", RequirementCategory.CONSTRAINT),
     ]
     for pattern, topic, category in patterns:
         for match in pattern.finditer(text):
@@ -39,8 +37,6 @@ def extract_regex(text: str) -> list[Finding]:
             alternative = bool(re.search(r"\b(?:between|from|or)\b", sentence))
             if topic == "quantity":
                 specific_topic = f"quantity:{quote.split()[-1].casefold().rstrip('s')}"
-            elif topic == "number":
-                specific_topic = f"number:{match.start()}"
             elif topic == "budget" and not re.search(r"\b(?:budget|cost|price|limit|maximum)\b", before):
                 specific_topic = f"budget:{match.start()}"
             elif topic == "duration" and not re.search(r"\b(?:duration|timeline|deadline)\b", before):
