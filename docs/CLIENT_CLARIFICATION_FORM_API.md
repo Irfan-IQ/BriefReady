@@ -8,6 +8,8 @@ Answers are persisted only after the complete submission validates successfully.
 
 Lifecycle transitions prevent editing after publication and reject public access after close, revoke, or expiration.
 
+Rotation invalidates the previous token immediately.
+
 ## Management
 
 - `POST /` — create a draft. Body: `{project_id,title,description,brief_summary,expires_at,questions}`.
