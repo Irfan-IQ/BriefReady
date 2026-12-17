@@ -40,7 +40,12 @@ class SourceMetadata(BaseModel):
 
 
 class SourceSegment(BaseModel):
-    """A traceable segment of extracted content mapped to the final Markdown."""
+    """A traceable segment mapped with Python Unicode code-point offsets.
+
+    Offsets are zero-based, inclusive at the start and exclusive at the end.
+    JavaScript consumers must account for the difference between Python
+    code-point offsets and JavaScript UTF-16 indexing.
+    """
 
     text: str = Field(min_length=1)
     start_offset: int = Field(ge=0, description="Zero-based character offset in final Markdown, inclusive")
@@ -88,6 +93,8 @@ class ConversionResult(BaseModel):
             raise ValueError("character_count must equal len(markdown)")
         md_len = len(self.markdown)
         for index, segment in enumerate(self.segments):
+            if segment.text != self.markdown[segment.start_offset : segment.end_offset]:
+                raise ValueError(f"segment[{index}] text does not match its Markdown slice")
             if segment.end_offset > md_len:
                 raise ValueError(
                     f"segment[{index}] end_offset ({segment.end_offset}) exceeds markdown length ({md_len})"
