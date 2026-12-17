@@ -1,6 +1,7 @@
 import asyncio
 from uuid import uuid4
 
+from app.analysis.cache import cache_key, get_cached, set_cached
 from app.analysis.feedback import refine_brief
 from app.analysis.gemini_manager import GeminiServiceUnavailable
 from app.analysis.gemini_provider import GeminiProvider, MockGeminiProvider
@@ -46,6 +47,11 @@ def _requirements(output: GeminiBrief, text: str, source_id: str) -> list[Extrac
 async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_context: str = "", *, settings: Settings | None = None) -> AnalysisResponse:
     """Generate, independently verify, and conditionally revise an LLM brief."""
     source = normalize_plain_text(client_input)
+    key = cache_key(source.source_text, project_context)
+    if not isinstance(gemini, MockGeminiProvider):
+        cached = get_cached(key)
+        if cached is not None:
+            return cached
     output, spacy_source, regex_source = await asyncio.gather(
         gemini.extract(source.markdown, project_context) if project_context else gemini.extract(source.markdown),
         asyncio.to_thread(extract_spacy, source.source_text),
@@ -104,7 +110,7 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
         except Exception as exc:
             warnings.append(f"Technology recommendation failed: {type(exc).__name__}")
 
-    return AnalysisResponse(
+    response = AnalysisResponse(
         analysis_id=str(uuid4()), chat_title=normalize_generated_title(output.title) or derive_chat_title(client_input.text),
         analysis_status="degraded" if warnings else "complete", warnings=warnings,
         input=client_input, requirements=requirements,
@@ -112,3 +118,6 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
         questions=output.questions, tasks=tasks, stack_candidates=stack_candidates,
         brief_markdown=output.brief_markdown, verification=verification,
     )
+    if not isinstance(gemini, MockGeminiProvider) and response.analysis_status == "complete":
+        set_cached(key, response)
+    return response
