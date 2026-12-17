@@ -29,9 +29,18 @@ This document records the six hardening phases and their verification status.
 - Pytest verification remains pending because the current environment lacks
   `pytest` and the project runtime dependencies.
 
-## Phase 3
+## Phase 3 — Audio duration validation and transcription reliability
 
-Pending.
+- Container duration metadata is now an early rejection signal; PyAV packet
+  scanning continues to validate actual decoded duration.
+- Unexpected decode failures are rejected rather than returned as partial,
+  successful media.
+- Language overrides are checked against supported Whisper language codes.
+- Transcript durations and timestamps are required to be finite, non-negative,
+  ordered, and within the configured duration limit.
+- Verification: `python -m compileall -q backend/app/converters backend/tests`.
+- Real faster-whisper inference remains unverified because optional runtime
+  dependencies and model weights are unavailable in this environment.
 
 ## Phase 4
 

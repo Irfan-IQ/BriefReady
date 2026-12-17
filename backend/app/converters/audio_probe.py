@@ -58,13 +58,10 @@ def _probe_with_pyav(av_module: Any, content: bytes, max_duration_seconds: float
             if candidate > 0:
                 duration_seconds = candidate
 
+        # Container duration is useful for cheap early rejection, but is not
+        # authoritative (especially for MediaRecorder/WebM and malformed files).
         if duration_seconds is not None and math.isfinite(duration_seconds) and duration_seconds > 0:
             _raise_if_duration_exceeded(duration_seconds, max_duration_seconds)
-            return AudioProbeResult(
-                duration_seconds=duration_seconds,
-                container_format=container_format,
-                has_audio_stream=True,
-            )
 
         # Streaming/MediaRecorder containers (e.g. WebM) often omit Duration in headers.
         # Scan packets/frames and abort early as soon as accumulated duration exceeds limit.
@@ -89,11 +86,10 @@ def _probe_with_pyav(av_module: Any, content: bytes, max_duration_seconds: float
         except AudioDurationLimitError:
             raise
         except Exception as exc:
-            if not saw_packet:
-                raise InvalidFileError("Audio stream could not be decoded") from exc
+            raise InvalidFileError("Audio stream could not be decoded completely") from exc
 
         return AudioProbeResult(
-            duration_seconds=accumulated if saw_packet and accumulated > 0 else None,
+            duration_seconds=accumulated if saw_packet and accumulated > 0 else duration_seconds,
             container_format=container_format,
             has_audio_stream=True,
         )

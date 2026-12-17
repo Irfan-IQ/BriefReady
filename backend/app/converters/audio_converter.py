@@ -12,6 +12,24 @@ from app.converters.contracts import ConversionResult, ConversionWarning, Source
 from app.converters.errors import AudioDurationLimitError, EmptyInputError, InvalidFileError
 from app.converters.transcription import TranscriptionProvider, TranscriptSegment
 
+_WHISPER_LANGUAGE_CODES = {
+    "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bo", "br", "bs", "ca", "cs", "cy", "da", "de",
+    "el", "en", "es", "et", "eu", "fa", "fi", "fo", "fr", "gl", "gu", "ha", "haw", "he", "hi", "hr", "ht",
+    "hu", "hy", "id", "is", "it", "ja", "jw", "ka", "kk", "km", "kn", "ko", "la", "lb", "ln", "lo", "lt",
+    "lv", "mg", "mi", "mk", "ml", "mn", "mr", "ms", "mt", "my", "ne", "nl", "nn", "no", "oc", "pa", "pl",
+    "ps", "pt", "ro", "ru", "sa", "sd", "si", "sk", "sl", "sn", "so", "sq", "sr", "su", "sv", "sw", "ta",
+    "te", "tg", "th", "tk", "tl", "tr", "tt", "uk", "ur", "uz", "vi", "wo", "xh", "yi", "yo", "zh", "zu",
+}
+
+
+def _validate_language(language: str | None) -> str | None:
+    if language is None:
+        return None
+    normalized = language.strip().lower()
+    if normalized not in _WHISPER_LANGUAGE_CODES:
+        raise InvalidFileError("Unsupported transcription language override")
+    return normalized
+
 
 def _timestamp(seconds: float) -> str:
     milliseconds = round(seconds * 1000)
@@ -68,11 +86,14 @@ class AudioConverter(BaseConverter):
         """Override language per request; None asks the provider to auto-detect."""
         started = perf_counter()
         cfg = self._settings or get_settings()
+        language = _validate_language(language)
         max_duration = cfg.conversion_max_audio_duration_seconds
         probe = probe_audio_duration(validated_input.content, max_duration_seconds=max_duration)
 
         transcription = self.provider.transcribe(validated_input.content, language=language)
         audio_duration = transcription.duration_seconds if transcription.duration_seconds is not None else probe.duration_seconds
+        if audio_duration is not None and (not math.isfinite(audio_duration) or audio_duration < 0):
+            raise InvalidFileError("Transcription returned an invalid audio duration")
         if audio_duration is not None and audio_duration > max_duration:
             raise AudioDurationLimitError(
                 f"Audio duration ({audio_duration:.1f}s) exceeds maximum allowed limit ({max_duration:.1f}s)",
@@ -88,6 +109,8 @@ class AudioConverter(BaseConverter):
         for index, (_, segment) in enumerate(ordered, start=1):
             if not all(math.isfinite(value) for value in (segment.start_seconds, segment.end_seconds)) or segment.start_seconds < 0 or segment.end_seconds < segment.start_seconds:
                 raise InvalidFileError("Transcription returned invalid segment timestamps")
+            if segment.end_seconds > max_duration:
+                raise AudioDurationLimitError("Transcription segment exceeds the configured audio duration limit")
             text = " ".join(segment.text.split())
             if not text:
                 continue
