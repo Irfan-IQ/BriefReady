@@ -53,10 +53,13 @@ _MIME_TO_SOURCE_TYPE: dict[str, SourceType] = {
     "audio/mp3": SourceType.AUDIO,
     "audio/wav": SourceType.AUDIO,
     "audio/x-wav": SourceType.AUDIO,
+    "audio/wave": SourceType.AUDIO,
+    "audio/x-pn-wav": SourceType.AUDIO,
     "audio/mp4": SourceType.AUDIO,
     "audio/m4a": SourceType.AUDIO,
     "audio/x-m4a": SourceType.AUDIO,
     "audio/ogg": SourceType.AUDIO,
+    "audio/opus": SourceType.AUDIO,
     "audio/flac": SourceType.AUDIO,
     "audio/webm": SourceType.AUDIO,
     "audio/aac": SourceType.AUDIO,
@@ -110,6 +113,27 @@ def _normalize_mime_type(declared_mime_type: str | None) -> str | None:
         return None
     base = declared_mime_type.split(";")[0].strip().lower()
     return base or None
+
+
+def _sniff_audio_mime(content: bytes) -> str | None:
+    """Detect actual audio container MIME type from leading magic bytes."""
+    if len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WAVE":
+        return "audio/wav"
+    if content.startswith(b"OggS"):
+        return "audio/ogg"
+    if content.startswith(b"fLaC"):
+        return "audio/flac"
+    if content.startswith(b"\x1a\x45\xdf\xa3"):
+        return "audio/webm"
+    if len(content) >= 8 and content[4:8] == b"ftyp":
+        return "audio/mp4"
+    if content.startswith(b"ID3"):
+        return "audio/mpeg"
+    if content.startswith(b"ADIF"):
+        return "audio/aac"
+    if len(content) >= 2 and content[0] == 0xFF and (content[1] & 0xE0) == 0xE0:
+        return "audio/aac" if (content[1] & 0x06) == 0 else "audio/mpeg"
+    return None
 
 
 def _verify_magic_bytes(content: bytes, extension: str, mime_type: str) -> None:
@@ -201,6 +225,14 @@ def validate_input(
     elif source_type_hint == SourceType.TEXT and not extension and not normalized_declared_mime:
         detected_mime = "text/plain"
         detected_source_type = SourceType.TEXT
+    elif source_type_hint in {SourceType.AUDIO, SourceType.VOICE} and (
+        not normalized_declared_mime or normalized_declared_mime in {"application/octet-stream", "video/webm"}
+    ):
+        sniffed_mime = _sniff_audio_mime(content)
+        if sniffed_mime is None:
+            raise InvalidFileError("Audio payload does not match any supported audio container format")
+        detected_mime = sniffed_mime
+        detected_source_type = source_type_hint
     else:
         raise UnsupportedFormatError(
             f"Unsupported input format: {safe_name or normalized_declared_mime or 'unknown'}"
@@ -228,7 +260,13 @@ def validate_input(
             details={"byte_size": byte_size, "max_bytes": limit},
         )
 
-    _verify_magic_bytes(content, extension, detected_mime)
+    if detected_source_type in {SourceType.AUDIO, SourceType.VOICE}:
+        sniffed_mime = _sniff_audio_mime(content)
+        if sniffed_mime is None:
+            raise InvalidFileError(f"File does not have a valid audio container header ({detected_mime})")
+        detected_mime = sniffed_mime
+    else:
+        _verify_magic_bytes(content, extension, detected_mime)
 
     return ValidatedInput(
         content=content,

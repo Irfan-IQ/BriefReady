@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import logging
 import asyncio
+import logging
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from threading import Semaphore
 from time import perf_counter
 
 from app.config import Settings, get_settings
@@ -13,6 +14,7 @@ from app.converters.errors import (
     ConversionError,
     ConversionFailedError,
     ConversionTimeoutError,
+    TranscriptionOverloadError,
 )
 from app.converters.normalization import normalize_conversion_result
 from app.converters.registry import ConverterRegistry
@@ -21,12 +23,34 @@ from app.converters.validation import validate_input
 logger = logging.getLogger("briefready.converters")
 
 
+class _AudioConcurrencyGate:
+    """Bounded concurrency gate whose slots are released only when work actually finishes."""
+
+    def __init__(self, max_concurrent: int) -> None:
+        self._max_concurrent = max_concurrent
+        self._semaphore = Semaphore(max_concurrent)
+
+    @property
+    def max_concurrent(self) -> int:
+        return self._max_concurrent
+
+    def try_acquire(self, *, timeout_seconds: float = 0.0) -> bool:
+        if timeout_seconds <= 0:
+            return self._semaphore.acquire(blocking=False)
+        return self._semaphore.acquire(blocking=True, timeout=timeout_seconds)
+
+    def release(self) -> None:
+        self._semaphore.release()
+
+
 class ConversionService:
     """Executes input validation, converter lookup, timeout control, and normalization."""
 
     def __init__(self, registry: ConverterRegistry, settings: Settings | None = None) -> None:
         self._registry = registry
         self._settings = settings
+        cfg = settings or get_settings()
+        self._audio_gate = _AudioConcurrencyGate(cfg.conversion_audio_max_concurrent)
 
     @property
     def registry(self) -> ConverterRegistry:
@@ -57,11 +81,43 @@ class ConversionService:
             max_bytes_override=max_bytes_override,
         )
         converter = self._registry.resolve(validated)
-        budget = timeout_seconds if timeout_seconds is not None else cfg.conversion_timeout_seconds
+        is_audio = validated.source_type in {SourceType.AUDIO, SourceType.VOICE}
+        if timeout_seconds is not None:
+            budget = timeout_seconds
+        elif is_audio:
+            budget = cfg.conversion_audio_timeout_seconds
+        else:
+            budget = cfg.conversion_timeout_seconds
+
+        if is_audio and not self._audio_gate.try_acquire(timeout_seconds=cfg.conversion_audio_queue_timeout_seconds):
+            logger.warning(
+                "Audio transcription overloaded: source_type=%s byte_size=%d max_concurrent=%d",
+                validated.source_type.value,
+                validated.byte_size,
+                self._audio_gate.max_concurrent,
+            )
+            raise TranscriptionOverloadError(
+                f"Transcription service is busy (limit: {self._audio_gate.max_concurrent} concurrent operations); please retry shortly",
+                details={"max_concurrent": self._audio_gate.max_concurrent},
+            )
+
+        def _run_converter() -> ConversionResult:
+            try:
+                return converter.convert(validated)
+            finally:
+                # Release capacity only when the worker actually finishes, even if the caller timed out.
+                if is_audio:
+                    self._audio_gate.release()
 
         started = perf_counter()
         executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="converter")
-        future = executor.submit(converter.convert, validated)
+        try:
+            future = executor.submit(_run_converter)
+        except Exception:
+            if is_audio:
+                self._audio_gate.release()
+            executor.shutdown(wait=False)
+            raise
         try:
             raw_result = future.result(timeout=budget)
         except FutureTimeoutError as exc:

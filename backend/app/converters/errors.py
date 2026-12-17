@@ -56,6 +56,20 @@ class FileSizeLimitError(ConversionError):
     http_status = 413
 
 
+class AudioDurationLimitError(ConversionError):
+    """Raised when decoded audio duration exceeds configured limits."""
+
+    code = "audio_duration_limit_exceeded"
+    http_status = 413
+
+
+class TranscriptionOverloadError(ConversionError):
+    """Raised when concurrent transcription capacity is saturated."""
+
+    code = "transcription_overloaded"
+    http_status = 503
+
+
 class MissingDependencyError(ConversionError):
     """Raised when an optional converter dependency is not installed."""
 

@@ -2,6 +2,7 @@
 
 from app.converters.base import BaseConverter
 from app.converters.audio_converter import AudioConverter
+from app.converters.audio_probe import AudioProbeResult, probe_audio_duration
 from app.converters.faster_whisper_provider import FasterWhisperProvider
 from app.converters.transcription import FakeTranscriptionProvider, Transcription, TranscriptionProvider, TranscriptSegment
 from app.converters.contracts import (
@@ -16,6 +17,7 @@ from app.converters.csv_converter import CsvConverter
 from app.converters.docx_converter import DocxConverter, LegacyDocConverter
 from app.converters.pdf_converter import PdfConverter
 from app.converters.errors import (
+    AudioDurationLimitError,
     ConversionError,
     ConversionFailedError,
     ConversionTimeoutError,
@@ -24,6 +26,7 @@ from app.converters.errors import (
     InvalidFileError,
     MissingDependencyError,
     ModelUnavailableError,
+    TranscriptionOverloadError,
     UnsupportedFormatError,
 )
 from app.converters.normalization import (
@@ -44,9 +47,12 @@ from app.converters.validation import extract_extension, sanitize_filename, vali
 __all__ = [
     "BaseConverter",
     "AudioConverter",
+    "AudioDurationLimitError",
+    "AudioProbeResult",
     "FasterWhisperProvider",
     "FakeTranscriptionProvider",
     "Transcription",
+    "TranscriptionOverloadError",
     "TranscriptionProvider",
     "TranscriptSegment",
     "ConversionError",
@@ -79,6 +85,7 @@ __all__ = [
     "normalize_conversion_result",
     "normalize_markdown_with_map",
     "normalize_segments",
+    "probe_audio_duration",
     "register_default_converters",
     "sanitize_filename",
     "validate_input",

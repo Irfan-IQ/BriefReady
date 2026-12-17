@@ -5,9 +5,11 @@ from __future__ import annotations
 import math
 from time import perf_counter
 
+from app.config import Settings, get_settings
+from app.converters.audio_probe import probe_audio_duration
 from app.converters.base import BaseConverter
 from app.converters.contracts import ConversionResult, ConversionWarning, SourceSegment, SourceType, ValidatedInput
-from app.converters.errors import EmptyInputError, InvalidFileError
+from app.converters.errors import AudioDurationLimitError, EmptyInputError, InvalidFileError
 from app.converters.transcription import TranscriptionProvider, TranscriptSegment
 
 
@@ -41,16 +43,23 @@ class AudioConverter(BaseConverter):
     supported_source_types = (SourceType.AUDIO, SourceType.VOICE)
     supported_extensions = (".mp3", ".wav", ".m4a", ".ogg", ".flac", ".webm", ".aac")
     supported_mime_types = (
-        "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/mp4",
-        "audio/m4a", "audio/x-m4a", "audio/ogg", "audio/flac", "audio/webm", "audio/aac",
+        "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/x-pn-wav",
+        "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/ogg", "audio/opus", "audio/flac", "audio/webm", "audio/aac",
     )
 
-    def __init__(self, provider: TranscriptionProvider | None = None, *, language: str | None = None) -> None:
+    def __init__(
+        self,
+        provider: TranscriptionProvider | None = None,
+        *,
+        language: str | None = None,
+        settings: Settings | None = None,
+    ) -> None:
         if provider is None:
             from app.converters.faster_whisper_provider import FasterWhisperProvider
-            provider = FasterWhisperProvider()
+            provider = FasterWhisperProvider(settings=settings)
         self.provider = provider
         self.language = language
+        self._settings = settings
 
     def convert(self, validated_input: ValidatedInput) -> ConversionResult:
         return self.convert_with_language(validated_input, language=self.language)
@@ -58,7 +67,17 @@ class AudioConverter(BaseConverter):
     def convert_with_language(self, validated_input: ValidatedInput, *, language: str | None = None) -> ConversionResult:
         """Override language per request; None asks the provider to auto-detect."""
         started = perf_counter()
+        cfg = self._settings or get_settings()
+        max_duration = cfg.conversion_max_audio_duration_seconds
+        probe = probe_audio_duration(validated_input.content, max_duration_seconds=max_duration)
+
         transcription = self.provider.transcribe(validated_input.content, language=language)
+        audio_duration = transcription.duration_seconds if transcription.duration_seconds is not None else probe.duration_seconds
+        if audio_duration is not None and audio_duration > max_duration:
+            raise AudioDurationLimitError(
+                f"Audio duration ({audio_duration:.1f}s) exceeds maximum allowed limit ({max_duration:.1f}s)",
+                details={"duration_seconds": audio_duration, "max_duration_seconds": max_duration},
+            )
         ordered = sorted(enumerate(transcription.segments), key=lambda pair: (pair[1].start_seconds, pair[0]))
         warnings: list[ConversionWarning] = []
         if [index for index, _ in ordered] != list(range(len(ordered))):
@@ -88,6 +107,13 @@ class AudioConverter(BaseConverter):
             warnings.extend(_quality_warnings(segment, index))
         if not chunks:
             raise EmptyInputError("Audio contains no transcribed speech; it may be silent or only noise")
+        if audio_duration is None and segments:
+            inferred_end = max(s.audio_end_seconds for s in segments if s.audio_end_seconds is not None)
+            if inferred_end > max_duration:
+                raise AudioDurationLimitError(
+                    f"Audio duration ({inferred_end:.1f}s) exceeds maximum allowed limit ({max_duration:.1f}s)",
+                    details={"duration_seconds": inferred_end, "max_duration_seconds": max_duration},
+                )
         markdown = "\n\n".join(chunks)
         return ConversionResult(
             markdown=markdown,
@@ -97,7 +123,7 @@ class AudioConverter(BaseConverter):
             converter_name=self.name,
             character_count=len(markdown),
             conversion_duration_seconds=perf_counter() - started,
-            audio_duration_seconds=transcription.duration_seconds,
+            audio_duration_seconds=audio_duration,
             detected_language=transcription.language or language,
             warnings=warnings,
             segments=segments,

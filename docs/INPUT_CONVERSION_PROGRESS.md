@@ -54,6 +54,16 @@ Install audio dependencies separately from document conversion with `pip install
 
 `ConversionService.convert_bytes_async(...)` runs the synchronous conversion path in a worker thread for future FastAPI routes. `AudioConverter.convert_with_language(validated_input, language="es")` exposes per-request language override; `convert()` uses the optional constructor language or automatic detection. No routes or analysis pipeline were changed in this phase.
 
+### Phase 6: Browser Voice Compatibility and Audio Reliability
+
+Extended the existing `AudioConverter`, `validation.py`, and `ConversionService` rather than creating a second transcription engine:
+
+- **Browser container & actual-format validation** (`backend/app/converters/validation.py`): Supports `audio/webm`, `audio/webm;codecs=opus`, `audio/ogg`, `audio/mp4`, `audio/wav`, and browser variants (including `MediaRecorder` blobs without filenames or with generic/mislabeled MIME types). Sniffs actual container magic bytes so misdeclared MIME types resolve to the true decodable container while non-audio payloads are rejected with `InvalidFileError`. Preserves `SourceType.VOICE` vs `SourceType.AUDIO` in `ConversionResult` and `SourceMetadata` while routing both through the same `TranscriptionProvider`.
+- **Pre-transcription duration probing** (`backend/app/converters/audio_probe.py`): `probe_audio_duration` inspects audio containers before transcription using PyAV when installed (with early packet-scan abort when `MediaRecorder` WebM omits container duration headers, audio-stream presence verification, and interrupted-stream prefix handling) and lightweight pure-Python container parsers for WAV, OGG, MP4, and WebM as fallback. Rejects over-duration or compressed audio bombs with `AudioDurationLimitError` (`413`) before loading or invoking the transcription model.
+- **Configurable limits & bounded concurrency** (`backend/app/config.py`, `backend/app/converters/service.py`, `backend/app/converters/errors.py`): Added `conversion_max_audio_duration_seconds`, `conversion_audio_max_concurrent`, `conversion_audio_timeout_seconds`, and `conversion_audio_queue_timeout_seconds`. `ConversionService` enforces bounded audio/voice concurrency via `_AudioConcurrencyGate` and raises `TranscriptionOverloadError` (`503`) when saturated.
+- **Honest timeout & privacy** (`backend/app/converters/service.py`, `backend/app/converters/faster_whisper_provider.py`): On timeout, `ConversionService` raises `ConversionTimeoutError` (`504`) without releasing the concurrency slot until the worker thread's `finally:` block finishes, preventing abandoned native inference from oversubscribing capacity. Audio remains in-memory (`BytesIO`), closed after use, with no default persistence or external transmission.
+- **Tests**: `backend/tests/test_converters_voice_reliability.py` covers browser MIME/container formats, actual-format sniffing, `VOICE` vs `AUDIO` metadata, pre-transcription duration limits, PyAV missing-duration early abort and cleanup, upload size limits, short recordings, silence, noise warnings, bounded concurrency, async non-blocking execution, and honest timeout capacity retention.
+
 - **Complete isolation from analysis**: `app.converters` has zero imports from `app.analysis`, `app.engines`, `app.db`, or `app.routes`.
 - **Offset-preserving normalization**: `normalize_markdown_with_map` builds an O(N) character index map so `SourceSegment.start_offset` and `end_offset` always remain valid slices into the final normalized `ConversionResult.markdown`.
 - **Non-blocking timeout enforcement**: `ConversionService` runs synchronous converters in a single-worker `ThreadPoolExecutor` and shuts down with `wait=False` on timeout so timed-out requests do not block the caller.
@@ -70,7 +80,8 @@ Install audio dependencies separately from document conversion with `pip install
 - `app.converters.TextConverter`, `app.converters.MarkdownConverter`, `app.converters.CsvConverter`, `app.converters.PdfConverter`, `app.converters.DocxConverter`, `app.converters.LegacyDocConverter`, `app.converters.AudioConverter`
 - `app.converters.TranscriptionProvider`, `FasterWhisperProvider`, `FakeTranscriptionProvider`, `Transcription`, `TranscriptSegment`
 - `app.converters.decode_text_bytes`, `app.converters.DecodedText`
-- `app.converters` contracts & errors (`ConversionResult`, `SourceSegment`, `SourceMetadata`, `ConversionWarning`, `SourceType`, `ValidatedInput`, `ConversionError` subclasses)
+- `app.converters.probe_audio_duration`, `app.converters.AudioProbeResult`
+- `app.converters` contracts & errors (`ConversionResult`, `SourceSegment`, `SourceMetadata`, `ConversionWarning`, `SourceType`, `ValidatedInput`, `AudioDurationLimitError`, `TranscriptionOverloadError`, `ConversionError` subclasses)
 
 ## Dependencies
 
@@ -91,8 +102,8 @@ Install audio dependencies separately from document conversion with `pip install
 From `backend/`:
 
 ```powershell
-# Phase 1–3 converter tests
-.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider tests/test_converters_foundation.py tests/test_converters_text_csv.py tests/test_converters_pdf.py tests/test_converters_docx.py tests/test_converters_audio.py
+# Phase 1–6 converter tests
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider tests/test_converters_foundation.py tests/test_converters_text_csv.py tests/test_converters_pdf.py tests/test_converters_docx.py tests/test_converters_audio.py tests/test_converters_voice_reliability.py
 
 # Full backend suite in mock mode
 $env:ANALYSIS_PROVIDER="mock"; .venv\Scripts\python.exe -m pytest -q
