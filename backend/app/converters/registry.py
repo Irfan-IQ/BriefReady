@@ -40,3 +40,18 @@ class ConverterRegistry:
             f"No converter registered for {validated_input.source_type.value} "
             f"({validated_input.extension or validated_input.mime_type})"
         )
+
+
+def register_default_converters(registry: ConverterRegistry) -> ConverterRegistry:
+    """Register all built-in converters into `registry`."""
+    from app.converters.csv_converter import CsvConverter
+    from app.converters.text import MarkdownConverter, TextConverter
+
+    for converter in (TextConverter(), MarkdownConverter(), CsvConverter()):
+        registry.register(converter, replace=True)
+    return registry
+
+
+def create_default_registry() -> ConverterRegistry:
+    """Create a `ConverterRegistry` pre-populated with all built-in converters."""
+    return register_default_converters(ConverterRegistry())

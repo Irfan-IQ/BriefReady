@@ -9,6 +9,7 @@ from app.converters.contracts import (
     SourceType,
     ValidatedInput,
 )
+from app.converters.csv_converter import CsvConverter
 from app.converters.errors import (
     ConversionError,
     ConversionFailedError,
@@ -24,8 +25,14 @@ from app.converters.normalization import (
     normalize_markdown_with_map,
     normalize_segments,
 )
-from app.converters.registry import ConverterRegistry
+from app.converters.registry import (
+    ConverterRegistry,
+    create_default_registry,
+    register_default_converters,
+)
 from app.converters.service import ConversionService
+from app.converters.text import MarkdownConverter, TextConverter
+from app.converters.text_decoding import DecodedText, decode_text_bytes
 from app.converters.validation import extract_extension, sanitize_filename, validate_input
 
 __all__ = [
@@ -37,19 +44,26 @@ __all__ = [
     "ConversionTimeoutError",
     "ConversionWarning",
     "ConverterRegistry",
+    "CsvConverter",
+    "DecodedText",
     "EmptyInputError",
     "FileSizeLimitError",
     "InvalidFileError",
+    "MarkdownConverter",
     "MissingDependencyError",
     "SourceMetadata",
     "SourceSegment",
     "SourceType",
+    "TextConverter",
     "UnsupportedFormatError",
     "ValidatedInput",
+    "create_default_registry",
+    "decode_text_bytes",
     "extract_extension",
     "normalize_conversion_result",
     "normalize_markdown_with_map",
     "normalize_segments",
+    "register_default_converters",
     "sanitize_filename",
     "validate_input",
 ]

@@ -33,6 +33,8 @@ def normalize_markdown_with_map(markdown: str) -> tuple[str, list[int]]:
             if consecutive_newlines < 2:
                 out_chars.append("\n")
                 consecutive_newlines += 1
+        elif ord(ch) == 0x7F or (ord(ch) < 0x20 and ch != "\t"):
+            continue
         else:
             consecutive_newlines = 0
             out_chars.append(ch)

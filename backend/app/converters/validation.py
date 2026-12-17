@@ -13,6 +13,7 @@ from app.converters.errors import (
     InvalidFileError,
     UnsupportedFormatError,
 )
+from app.converters.text_decoding import decode_text_bytes
 
 
 @dataclass(frozen=True)
@@ -154,14 +155,7 @@ def _verify_magic_bytes(content: bytes, extension: str, mime_type: str) -> None:
         return
 
     if extension in {".txt", ".md", ".markdown", ".csv"} or mime_type.startswith("text/"):
-        if b"\x00" in content:
-            raise InvalidFileError("Text input contains binary null bytes")
-        try:
-            decoded = content.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise InvalidFileError("Text input is not valid UTF-8") from exc
-        if not decoded.strip():
-            raise EmptyInputError("Text input is empty")
+        decode_text_bytes(content)
 
 
 def _size_limit_for_source_type(source_type: SourceType, settings: Settings) -> int:

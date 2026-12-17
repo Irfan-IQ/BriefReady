@@ -17,6 +17,17 @@ Created the standalone `backend/app/converters/` subsystem without modifying the
 - `backend/app/config.py`: Added `conversion_max_file_bytes`, `conversion_max_text_bytes`, `conversion_max_audio_bytes`, `conversion_timeout_seconds`, and `conversion_max_filename_length` to `Settings`.
 - `backend/tests/test_converters_foundation.py`: Unit tests using fake converters covering independent imports (no `spacy` or `google.genai` loaded), registry resolution, offset remapping after normalization, validation failures, contract invariants, error propagation, timeouts, and unchanged `app.analysis.ingest` behavior.
 
+### Phase 2: Text, Markdown, and CSV Conversion
+
+Implemented faithful, deterministic converters for direct pasted text, `.txt`, `.md`, `.markdown`, and `.csv` without modifying the frontend or analysis pipeline:
+
+- `backend/app/converters/text_decoding.py`: Shared text decoder (`decode_text_bytes`, `DecodedText`) supporting UTF-8, UTF-8 BOM (`utf-8-sig`), UTF-16 (BOM and BOM-less LE/BE heuristic), and controlled `charset-normalizer` fallback (`errors="strict"`, chaos threshold `<= 0.2` with explicit `fallback_encoding` warning). Rejects binary files masquerading as text (magic-byte signatures, stray null bytes, excessive control characters) and empty/BOM-only/whitespace-only inputs, and strips invalid control characters while preserving `\t`, `\n`, `\r`, indentation, and punctuation.
+- `backend/app/converters/validation.py` & `backend/app/converters/normalization.py`: Updated text validation to use `decode_text_bytes` (enabling UTF-16 and controlled fallback encodings while still rejecting binary payloads) and updated `normalize_markdown_with_map` to strip invalid control characters while preserving offset mapping.
+- `backend/app/converters/text.py`: Implemented `TextConverter` (direct pasted text and `.txt`) and `MarkdownConverter` (`.md`, `.markdown`) with `build_text_segments` preserving Markdown headings, lists, fenced code blocks, tables, links, negations, deadlines, and monetary amounts while populating valid `SourceSegment` offsets.
+- `backend/app/converters/csv_converter.py`: Implemented `CsvConverter` (`.csv`) using Python's `csv.reader(..., strict=True)` to convert CSV into GitHub-Flavored Markdown tables, preserving exact cell values (leading zeros, currency, dates, quoted commas), escaping `|` as `\|`, preserving multiline cells via `<br>`, padding ragged rows with a warning, and raising `InvalidFileError` on malformed CSV.
+- `backend/app/converters/registry.py` & `backend/app/converters/__init__.py`: Added `register_default_converters` and `create_default_registry` and exported all Phase 2 converters and helpers.
+- `backend/tests/test_converters_text_csv.py`: Unit tests covering direct pasted text, `.txt`, `.md`, `.markdown`, `.csv`, UTF-8/BOM/UTF-16, `charset-normalizer` fallback and undecodable rejection, multilingual Unicode, CRLF/control-character normalization, Markdown code blocks/tables/links, CSV quoted commas/multiline cells/pipe escaping, empty/binary/malformed inputs, and preservation of negations, deadlines, and monetary amounts.
+
 ## Architectural Decisions
 
 - **Complete isolation from analysis**: `app.converters` has zero imports from `app.analysis`, `app.engines`, `app.db`, or `app.routes`.
@@ -31,15 +42,17 @@ Created the standalone `backend/app/converters/` subsystem without modifying the
 - `app.converters.BaseConverter` (`supports`, `convert`)
 - `app.converters.validate_input`, `sanitize_filename`, `extract_extension`
 - `app.converters.normalize_conversion_result`, `normalize_markdown_with_map`, `normalize_segments`
+- `app.converters.register_default_converters(registry)`, `app.converters.create_default_registry()`
+- `app.converters.TextConverter`, `app.converters.MarkdownConverter`, `app.converters.CsvConverter`
+- `app.converters.decode_text_bytes`, `app.converters.DecodedText`
 - `app.converters` contracts & errors (`ConversionResult`, `SourceSegment`, `SourceMetadata`, `ConversionWarning`, `SourceType`, `ValidatedInput`, `ConversionError` subclasses)
 
 ## Dependencies
 
-- No new third-party dependencies were added in Phase 1 (uses existing `pydantic`, `pydantic-settings`, and Python standard library).
+- `charset-normalizer>=3,<4` added to `backend/requirements.txt` for controlled fallback encoding detection.
 
 ## Remaining Tasks
 
-- Implement concrete converters for direct pasted text / plain text / Markdown / CSV.
 - Implement deterministic document converters (PDF, DOCX) with lazy optional dependency imports.
 - Implement audio and browser-captured voice recording transcription converters with lazy model initialization.
 - Expose dedicated conversion API endpoint(s) and rate limiting in a later phase.
@@ -49,8 +62,8 @@ Created the standalone `backend/app/converters/` subsystem without modifying the
 From `backend/`:
 
 ```powershell
-# Phase 1 converter foundation tests
-.venv\Scripts\python.exe -m pytest -q tests/test_converters_foundation.py
+# Phase 1 & Phase 2 converter tests
+.venv\Scripts\python.exe -m pytest -q tests/test_converters_foundation.py tests/test_converters_text_csv.py
 
 # Full backend suite in mock mode
 $env:ANALYSIS_PROVIDER="mock"; .venv\Scripts\python.exe -m pytest -q
