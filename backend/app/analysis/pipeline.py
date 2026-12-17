@@ -101,25 +101,45 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     if verification.issues:
         warnings.append(f"The final LLM draft has {len(verification.issues)} potential grounding issue(s). Review the verification details.")
     warnings.extend(verification.limitations)
+    telemetry.stop("refine")
 
-    # Downstream recommendations never rewrite the model's brief or findings.
-    tasks = []
-    try:
-        tasks = generate_action_brief(ActionBriefInput(
-            requirements=requirements,
-            clarification_question_ids=[question.id for question in output.questions if question.blocking],
-        )).ordered_tasks
-    except Exception as exc:
-        warnings.append(f"Action brief generation failed: {type(exc).__name__}")
+    # Downstream engines are pure, independent functions over the finalised
+    # requirements. Parallelise them so the hot path is max(action, tech)
+    # rather than their sum.
+    telemetry.start("engines")
 
-    stack_candidates = []
-    if client_input.project_type == "software":
+    async def _run_action_brief():
         try:
-            stack_candidates = rank_candidates(TechnologyRecommendationInput(
-                project_type="software", requirements=requirements,
-            )).ranked_candidates
+            result = await asyncio.to_thread(
+                generate_action_brief,
+                ActionBriefInput(
+                    requirements=requirements,
+                    clarification_question_ids=[q.id for q in output.questions if q.blocking],
+                ),
+            )
+            return result.ordered_tasks, None
         except Exception as exc:
-            warnings.append(f"Technology recommendation failed: {type(exc).__name__}")
+            return [], f"Action brief generation failed: {type(exc).__name__}"
+
+    async def _run_tech_rank():
+        if client_input.project_type != "software":
+            return [], None
+        try:
+            result = await asyncio.to_thread(
+                rank_candidates,
+                TechnologyRecommendationInput(project_type="software", requirements=requirements),
+            )
+            return result.ranked_candidates, None
+        except Exception as exc:
+            return [], f"Technology recommendation failed: {type(exc).__name__}"
+
+    (tasks, action_warning), (stack_candidates, tech_warning) = await asyncio.gather(
+        _run_action_brief(), _run_tech_rank(),
+    )
+    for warning in (action_warning, tech_warning):
+        if warning:
+            warnings.append(warning)
+    telemetry.stop("engines")
 
     status = "mock" if isinstance(gemini, MockGeminiProvider) else ("degraded" if warnings else "complete")
     response = AnalysisResponse(
@@ -130,7 +150,6 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
         questions=output.questions, tasks=tasks, stack_candidates=stack_candidates,
         brief_markdown=output.brief_markdown, verification=verification,
     )
-    telemetry.stop("refine")
     telemetry.set("revision_attempts", verification.revision_attempts)
     telemetry.set("final_issue_count", len(verification.issues))
     telemetry.set("analysis_status", response.analysis_status)
