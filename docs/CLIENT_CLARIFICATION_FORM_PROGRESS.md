@@ -9,16 +9,16 @@
 - [x] Phase 1 — repository audit and architecture planning
 - [x] Phase 2 — persistent database models
 - [x] Phase 3 — Alembic migration and database integration
-- [ ] Phase 4 — generic question types and API schemas
-- [ ] Phase 5 — deterministic client answer validation
-- [ ] Phase 6 — form management and authenticated ownership
-- [ ] Phase 7 — public token access
-- [ ] Phase 8 — client submissions and persistence
-- [ ] Phase 9 — lifecycle, expiry, closing and revocation
-- [ ] Phase 10 — token rotation and sharing controls
-- [ ] Phase 11 — limits, idempotency and reliability
-- [ ] Phase 12 — developer response retrieval and review
-- [ ] Phase 13 — security and reliability hardening
+- [x] Phase 4 — generic question types and API schemas
+- [x] Phase 5 — deterministic client answer validation
+- [x] Phase 6 — form management and authenticated ownership
+- [x] Phase 7 — public token access
+- [x] Phase 8 — client submissions and persistence
+- [x] Phase 9 — lifecycle, expiry, closing and revocation
+- [x] Phase 10 — token rotation and sharing controls
+- [x] Phase 11 — limits, idempotency and reliability
+- [x] Phase 12 — developer response retrieval and review
+- [x] Phase 13 — security and reliability hardening
 - [ ] Phase 14 — final testing and integration documentation
 
 ## Existing limitations
@@ -37,4 +37,4 @@ Phase 1 did not modify production code; existing clarification-ranking tests wer
 
 ## Remaining work and blockers
 
-Implement phases 2–14. Verify PostgreSQL-specific migration, locking, and concurrency behavior when a disposable PostgreSQL database is available.
+The implementation now covers phases 4–13 with generic contracts, deterministic validation, authenticated management, hashed public tokens, lifecycle controls, durable submissions, idempotency keys, review endpoints, and public rate limits. Verify PostgreSQL-specific migration, locking, and concurrency behavior when a disposable PostgreSQL database is available.
