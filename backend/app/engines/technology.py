@@ -10,6 +10,7 @@ estimates, not benchmarks.
 """
 
 from dataclasses import dataclass, field
+import re
 
 from app.engines.contracts import (
     TechnologyRecommendationInput,
@@ -20,6 +21,8 @@ from app.schemas import (
     ExtractedRequirement, RequirementStatus, TechnologyComponent,
     TechnologyStackCandidate,
 )
+from app.analysis.scope import accepted
+from app.analysis.scope import mandatory_capability
 
 
 CRITERIA = ("dev_speed", "deployment_simplicity", "scalability", "cost_efficiency", "maintainability", "team_familiarity")
@@ -190,6 +193,27 @@ RECIPES: tuple[_StackRecipe, ...] = (
         advantages=("Self-hostable internal tooling", "Open-source"),
         tradeoffs=("Smaller ecosystem than Retool",),
     ),
+    _StackRecipe(
+        "React + FastAPI + PostgreSQL + Auth0",
+        ("React", "FastAPI", "PostgreSQL", "Auth0", "Vercel", "Fly.io"),
+        requires_tags=("web", "auth"),
+        advantages=("Explicit account service", "Relational storage"),
+        tradeoffs=("Hosted identity service has recurring costs",),
+    ),
+    _StackRecipe(
+        "Next.js + Node.js + MongoDB + Auth0 + Socket.IO",
+        ("Next.js", "Node.js (Express)", "MongoDB", "Auth0", "Socket.IO", "Vercel"),
+        requires_tags=("web", "auth", "realtime"),
+        advantages=("Account service", "Real-time updates"),
+        tradeoffs=("Socket.IO requires a suitable persistent server deployment",),
+    ),
+    _StackRecipe(
+        "React + FastAPI + PostgreSQL + Auth0 + Socket.IO",
+        ("React", "FastAPI", "PostgreSQL", "Auth0", "Socket.IO", "Fly.io"),
+        requires_tags=("web", "auth", "realtime"),
+        advantages=("Account service", "Real-time updates"),
+        tradeoffs=("Socket.IO also requires a compatible real-time server",),
+    ),
 )
 
 
@@ -201,29 +225,31 @@ class _Scored:
     key: str = field(default="")
 
 
-def _detect_tags(requirements: list[ExtractedRequirement]) -> set[str]:
+def _detect_tags(requirements: list[ExtractedRequirement], semantic_tags: dict[str, list[str]] | None = None) -> set[str]:
     tags: set[str] = set()
-    confirmed = " ".join(req.statement.casefold() for req in requirements if req.status == RequirementStatus.CONFIRMED)
-    unresolved = " ".join(req.statement.casefold() for req in requirements if req.status != RequirementStatus.CONFIRMED)
-    text = f"{confirmed} {unresolved}"
-    if any(word in text for word in ("mobile", "ios", "android", "app store", "play store")):
+    text = " ".join(req.statement.casefold() for req in requirements
+                    if accepted(req) and req.polarity != "negative" and req.modality not in {"prohibited", "undecided"})
+    if re.search(r"\b(?:mobile|ios|android|app store|play store)\b", text):
         tags.add("mobile")
-    if any(word in text for word in ("pipeline", "etl", "data warehouse", "analytics", "transform")):
+    if re.search(r"\b(?:pipeline|etl|data warehouse|analytics|transform(?:ation)?)\b", text):
         tags.add("data")
-    if any(word in text for word in ("internal tool", "admin panel", "back office", "crm")):
+    if re.search(r"\b(?:internal tool|admin panel|back office|crm)\b", text):
         tags.add("internal")
+    if re.search(r"\b(?:login|log in|sign in|accounts?|auth(?:entication)?)\b", text):
+        tags.add("auth")
+    if re.search(r"\b(?:chat|real[ -]?time|websockets?|live updates?)\b", text):
+        tags.add("realtime")
+    if re.search(r"\b(?:upload(?:s|ed)?|files?|image gallery|photos?)\b", text):
+        tags.add("storage")
+    if re.search(r"\b(?:ai|gemini|llm|assistant)\b", text):
+        tags.add("ai")
+    if re.search(r"\b(?:ecommerce|payments?|checkout|orders?)\b", text):
+        tags.add("database")
+    for req in requirements:
+        if accepted(req) and req.polarity != "negative" and req.modality not in {"prohibited", "undecided"}:
+            tags.update((semantic_tags or {}).get(req.id, []))
     if not tags & {"mobile", "data", "internal"}:
         tags.add("web")
-    if any(word in text for word in ("login", "sign in", "account", "auth")):
-        tags.add("auth")
-    if any(word in text for word in ("chat", "realtime", "websocket", "live")):
-        tags.add("realtime")
-    if any(word in text for word in ("upload", "file", "image gallery", "photos")):
-        tags.add("storage")
-    if any(word in text for word in ("ai", "gemini", "llm", "assistant", "analysis")):
-        tags.add("ai")
-    if any(word in text for word in ("ecommerce", "payment", "checkout", "order")):
-        tags.add("database")
     return tags
 
 
@@ -244,19 +270,29 @@ def _components_from_recipe(recipe: _StackRecipe) -> list[TechnologyComponent]:
 def generate_rule_candidates(input_: TechnologyRecommendationInput) -> list[TechnologyStackCandidate]:
     if input_.project_type != "software":
         return []
-    tags = _detect_tags(input_.requirements)
+    tags = _detect_tags(input_.requirements, input_.semantic_tags)
+    hard_tags = _detect_tags([req for req in input_.requirements if mandatory_capability(req)], input_.semantic_tags)
     candidates: list[TechnologyStackCandidate] = []
-    requirement_ids = [req.id for req in input_.requirements if req.status == RequirementStatus.CONFIRMED]
+    requirement_ids = [req.id for req in input_.requirements if accepted(req) and req.polarity != "negative"]
     for index, recipe in enumerate(RECIPES, 1):
         if not set(recipe.requires_tags) <= tags:
             continue
         components = _components_from_recipe(recipe)
+        component_names = {component.name for component in components}
+        additions = {"auth": "Auth0", "storage": "S3", "ai": "Gemini API"}
+        if "realtime" in hard_tags and "Node.js (Express)" in component_names:
+            additions["realtime"] = "Socket.IO"
+        for tag, name in additions.items():
+            if tag in hard_tags and name not in component_names and not any(component.role == tag for component in components):
+                tech = CATALOGUE[name]
+                components.append(TechnologyComponent(role=tech.role, name=tech.name, description=tech.description))
+                component_names.add(name)
         if not components:
             continue
         candidates.append(TechnologyStackCandidate(
             id=f"s{index}",
             name=recipe.name,
-            rationale=f"Matches tags: {', '.join(sorted(tags & set(recipe.requires_tags) | {'web'}))}.",
+            rationale=f"Recommendation for accepted requirement IDs: {', '.join(requirement_ids) or 'none'}; project capabilities: {', '.join(sorted(tags))}.",
             components=components,
             advantages=list(recipe.advantages),
             tradeoffs=list(recipe.tradeoffs),
@@ -334,11 +370,32 @@ def rank_candidates(input_: TechnologyRecommendationInput) -> TechnologyRecommen
         combined = generate_rule_candidates(input_)
     validated, validation_warnings = _validate_candidates(combined)
     warnings.extend(validation_warnings)
+    hard_tags = _detect_tags([req for req in input_.requirements if mandatory_capability(req)], input_.semantic_tags)
+    required_roles = hard_tags & {"auth", "realtime", "storage", "ai", "mobile", "internal", "data"}
+    role_for = {"internal": "internal_tool", "data": "warehouse"}
+    if required_roles:
+        compliant = [candidate for candidate in validated if all(
+            (role_for.get(tag, tag) in {component.role for component in candidate.components})
+            for tag in required_roles)]
+        if not compliant:
+            warnings.append("No candidate satisfies all mandatory capability roles; technology selection needs review.")
+        validated = compliant
+    exclusions = " ".join(req.statement.casefold() for req in input_.requirements
+                          if accepted(req) and (req.polarity == "negative" or req.modality == "prohibited"))
+    if exclusions and any(word in exclusions for word in ("account", "login", "sign in", "authentication")):
+        without_auth = [candidate for candidate in validated
+                        if all(component.role != "auth" for component in candidate.components)]
+        if len(without_auth) != len(validated):
+            warnings.append("Stacks with explicit authentication components were excluded by client scope.")
+        validated = without_auth
     if not validated:
         return TechnologyRecommendationResult(ranked_candidates=[], warnings=warnings)
 
     raw_weights = input_.weights.model_dump()
     total = sum(raw_weights.values())
+    if not input_.team_familiarity:
+        raw_weights["team_familiarity"] = 0.0
+        total = sum(raw_weights.values())
     weights = {name: raw_weights[name] / total for name in CRITERIA}
 
     scored: list[_Scored] = []

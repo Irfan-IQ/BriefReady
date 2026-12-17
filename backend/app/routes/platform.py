@@ -7,6 +7,7 @@ from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session
 
 from app.analysis.context import build_knowledge, knowledge_context
+from app.analysis.identity import assign_stable_ids
 from app.analysis.project_metadata import apply_candidates, resolve_input_type
 from app.analysis.gemini_provider import GeminiProvider
 from app.analysis.pipeline import analyze
@@ -400,6 +401,7 @@ async def quick_analysis(
     chat_ref = chat.id if chat else None
     db.rollback()  # Release the read transaction during remote inference.
     response = await analyze(analysis_input, provider, context, cache_scope=f"{user_ref}:{project_ref or chat_ref or payload.request_token}")
+    response = assign_stable_ids(response, previous, project_ref or chat_ref or payload.request_token)
     project = require_project(db, project_ref, user_ref) if project_ref else None
     if created_chat:
         chat = Chat(project_id=project_ref, user_id=user_ref, title=derive_chat_title(payload.input.text))
@@ -488,7 +490,10 @@ async def create_analysis(
         raise HTTPException(status_code=422, detail="Client request cannot be blank")
     analysis_input = resolve_input_type(payload)
     context = _project_analysis_context(project)
-    previous = _collect_project_responses(db, project_id) if project else []
+    previous = (_collect_project_responses(db, project_id) if project else
+                [AnalysisResponse.model_validate(run.response_json) for run in db.scalars(
+                    select(AnalysisRun).where(AnalysisRun.chat_id == chat_id).order_by(AnalysisRun.created_at)
+                )])
     if project and (previous or project.shared_context):
         context += "\nPrior project knowledge:\n" + knowledge_context(build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project_id)))
     elif not project:
@@ -496,6 +501,7 @@ async def create_analysis(
     user_ref = current_user.id
     db.rollback()  # Release the read transaction during remote inference.
     response = await analyze(analysis_input, provider, context, cache_scope=f"{user_ref}:{project_id}:{chat_id}")
+    response = assign_stable_ids(response, previous, project_id if project else chat_id)
     chat = require_chat(db, project_id, chat_id, user_ref)
     project = require_project(db, project_id, user_ref) if project_id != "standalone" else None
     metadata_response = response

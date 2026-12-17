@@ -313,7 +313,7 @@ export function RequirementReview({ analysis, status, onStatusChange, initialSta
                           <ExtractorDots matched={matched} />
                         </div>
                         <p className="finding-statement">{requirement.statement}</p>
-                        <ConfidenceBar value={requirement.confidence} />
+                        <VerificationLabel requirement={requirement} />
                         {requirement.evidence.length > 0 ? (
                           <div className="evidence-list">
                             {requirement.evidence.map((evidence, index) => (
@@ -350,14 +350,19 @@ function ExtractorDots({ matched }: { matched: Set<ExtractorName> }) {
   )
 }
 
-function ConfidenceBar({ value }: { value: number }) {
-  const pct = Math.max(0, Math.min(100, Math.round(value * 100)))
-  return (
-    <div className="confidence-bar" aria-label={`${pct}% confidence`}>
-      <div className="confidence-track"><div className="confidence-fill" style={{ width: `${pct}%` }} /></div>
-      <small>{pct}% confidence</small>
-    </div>
-  )
+function VerificationLabel({ requirement }: { requirement: ExtractedRequirement }) {
+  if (requirement.change_type === 'possible_change') {
+    return <small className="verification-status">Possible scope change — review earlier client evidence</small>
+  }
+  const state = requirement.verification?.state
+  const label = state === 'supported' ? 'Evidence checked'
+    : state === 'contradicted' ? 'Conflicting evidence — review needed'
+    : state === 'unsupported' ? 'Source support not found — review needed'
+    : state === 'uncertain' ? 'Verification incomplete'
+    : state === 'pending' ? 'Provisional extraction'
+    : state === 'not_applicable' ? 'Suggested clarification'
+    : 'Evidence not independently checked'
+  return <small className="verification-status">{label}</small>
 }
 
 function segmentClass(segment: Segment, requirements: ExtractedRequirement[]): string {

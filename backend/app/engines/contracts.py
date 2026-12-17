@@ -47,6 +47,8 @@ class ActionBriefInput(BaseModel):
     requirements: list[ExtractedRequirement] = Field(default_factory=list)
     candidate_tasks: list[ActionTask] = Field(default_factory=list)
     clarification_question_ids: list[str] = Field(default_factory=list)
+    questions: list[ClarificationQuestion] = Field(default_factory=list)
+    semantic_matches: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class BlockedTask(BaseModel):
@@ -100,6 +102,7 @@ class TechnologyWeights(BaseModel):
 class TechnologyRecommendationInput(BaseModel):
     project_type: Literal["software", "other", "unknown"] = "software"
     requirements: list[ExtractedRequirement] = Field(default_factory=list)
+    semantic_tags: dict[str, list[str]] = Field(default_factory=dict)
     rule_candidates: list[TechnologyStackCandidate] = Field(default_factory=list)
     gemini_candidates: list[TechnologyStackCandidate] = Field(default_factory=list)
     team_familiarity: dict[str, float] = Field(default_factory=dict, description="Optional 0-1 familiarity by technology name")

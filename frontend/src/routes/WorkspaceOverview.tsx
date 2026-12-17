@@ -97,7 +97,10 @@ export function WorkspaceOverview() {
       response?.requirements.filter(
         (requirement) =>
           requirement.status === 'confirmed' &&
-          requirement.category === 'feature',
+          ['feature', 'deliverable'].includes(requirement.category) &&
+          requirement.polarity !== 'negative' &&
+          !['prohibited', 'preferred', 'optional', 'conditional', 'undecided'].includes(requirement.modality ?? '') &&
+          (!requirement.verification || requirement.verification.state === 'supported'),
       ) ?? [],
     [response],
   )
@@ -146,7 +149,7 @@ export function WorkspaceOverview() {
       <section className="br-brief-section" aria-label="Overall Brief">
         <header className="br-brief-header">
           <Sparkles size={20} />
-          <div><h2>Overall Brief</h2><p>Your structured, actionable project brief.</p></div>
+          <div><h2>Overall Brief</h2><p>Your structured, actionable project brief. {briefState.draft !== savedBriefContent ? 'Unsaved user edits are not independently verified.' : firstVersion?.origin === 'user_authored' || (firstVersion?.version ?? 1) > 1 ? 'Saved user edits are not independently verified.' : 'Generated from the checked analysis.'}</p></div>
         </header>
         <div className="br-brief-body">
           <BriefEditor

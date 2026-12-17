@@ -62,8 +62,8 @@ def test_ledger_quarantines_bad_evidence_and_renders_deterministically():
     assert ledger.get("R4").modality == Modality.PROHIBITED
     brief = render_brief(ledger)
     assert brief == render_brief(ledger)
-    assert "## Explicit exclusions" in brief and "Customer accounts are excluded." in brief
-    assert "## Preferences" in brief and "Launch by June 1, 2027 is preferred." in brief
+    assert "## Claims requiring review" in brief and "Customer accounts are excluded." in brief
+    assert "## Preferences" not in brief and "Launch by June 1, 2027 is preferred." in brief
     assert "Suggested clarification: Clarify fulfillment process." in brief
     assert "Use Stripe" not in brief
 

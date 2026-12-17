@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas import AnalysisResponse, ClientInput
 
@@ -157,6 +157,12 @@ class BriefVersionRead(BaseModel):
     version: int
     content: str
     created_at: datetime
+    origin: Literal["generated", "user_authored"] = "generated"
+
+    @model_validator(mode="after")
+    def label_origin(self):
+        self.origin = "generated" if self.version == 1 else "user_authored"
+        return self
 
 
 class QuickAnalysisRequest(BaseModel):

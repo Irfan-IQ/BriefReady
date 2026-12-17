@@ -42,6 +42,8 @@ class SourceEvidence(BaseModel):
 
 class ExtractedRequirement(BaseModel):
     id: str
+    stable_id: str | None = None
+    change_type: Literal["new", "unchanged", "clarified", "possible_change"] | None = None
     category: RequirementCategory
     statement: str = Field(min_length=1)
     status: RequirementStatus
@@ -88,10 +90,15 @@ class ActionTask(BaseModel):
     category: Literal["discovery", "design", "build", "integration", "testing", "launch", "other"] = "other"
     blocking_clarification_ids: list[str] = Field(default_factory=list)
     explanation: str = ""
+    blocked: bool = False
+    blocked_reason: str = ""
+    conditional: bool = False
+    preference: bool = False
 
 
 class TechnologyComponent(BaseModel):
-    role: Literal["frontend", "backend", "database", "auth", "deployment", "realtime", "storage", "ai"]
+    role: Literal["frontend", "backend", "database", "auth", "deployment", "realtime", "storage", "ai",
+                  "mobile", "orchestration", "transformation", "warehouse", "internal_tool"]
     name: str
     description: str = ""
 

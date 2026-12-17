@@ -22,6 +22,8 @@ export interface SourceEvidence {
 
 export interface ExtractedRequirement {
   id: string
+  stable_id?: string | null
+  change_type?: 'new' | 'unchanged' | 'clarified' | 'possible_change' | null
   category: RequirementCategory
   statement: string
   status: RequirementStatus
@@ -54,6 +56,10 @@ export type ActionTaskCategory = 'discovery' | 'design' | 'build' | 'integration
 
 export interface ActionTask {
   id: string
+  blocked?: boolean
+  blocked_reason?: string
+  conditional?: boolean
+  preference?: boolean
   title: string
   description: string
   priority: number // 1 (highest) through 3
@@ -64,7 +70,7 @@ export interface ActionTask {
   explanation: string
 }
 
-export type TechnologyRole = 'frontend' | 'backend' | 'database' | 'auth' | 'deployment' | 'realtime' | 'storage' | 'ai'
+export type TechnologyRole = 'frontend' | 'backend' | 'database' | 'auth' | 'deployment' | 'realtime' | 'storage' | 'ai' | 'mobile' | 'orchestration' | 'transformation' | 'warehouse' | 'internal_tool'
 
 export interface TechnologyComponent {
   role: TechnologyRole
@@ -222,6 +228,7 @@ export interface AnalysisRunSummary {
 }
 
 export interface BriefVersion {
+  origin?: 'generated' | 'user_authored'
   id: string
   analysis_run_id: string
   version: number

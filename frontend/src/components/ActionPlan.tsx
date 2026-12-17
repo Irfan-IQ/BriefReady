@@ -102,6 +102,8 @@ function TaskRow({ task, index, status, stageLabel, selected, blocked, questionM
           <span className="rm-step">{String(index).padStart(2, '0')}</span>
           <div className="rm-task-title">
             <h5>{task.title}</h5>
+            {task.conditional && <span className="rm-stage">Conditional</span>}
+            {task.preference && <span className="rm-stage">Client preference</span>}
             {stageLabel && <span className="rm-stage">{stageLabel}</span>}
           </div>
         </header>

@@ -18,6 +18,10 @@ from app.analysis.spacy_extractor import extract_spacy
 from app.analysis.verification import verify_brief
 from app.analysis.hybrid_verification import verify_ledger
 from app.analysis.reconciliation import reconcile
+from app.analysis.clarification_integration import final_questions
+from app.analysis.capabilities import semantic_capabilities
+from app.engines.clarifications import rank_clarifications
+from app.engines.contracts import ClarificationRankingInput
 from app.analysis.local_workers import run_local
 from app.analysis.semantic_runtime import get_semantic_models
 from app.engines.action_brief import generate_action_brief
@@ -84,6 +88,13 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
     warnings.extend(reconciliation_warnings)
     brief = render_brief(ledger)
     requirements = ledger.public_requirements()
+    ledger.questions = final_questions(requirements, ledger.questions, verification)
+    if ledger.questions:
+        ranked = rank_clarifications(ClarificationRankingInput(questions=ledger.questions, requirements=requirements),
+                                     source_text=client_input.text)
+        by_question_id = {q.id: q for q in ledger.questions}
+        ledger.questions = [by_question_id[item.question_id] for item in ranked.ranked]
+    brief = render_brief(ledger)
     if warnings:
         verification.limitations.extend(message for message in warnings if "quarantined" in message)
         if verification.status == "passed":
@@ -94,12 +105,22 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
     omissions = sum(item.state == "potential_omission" for item in verification.coverage_findings)
     if omissions:
         warnings.append(f"{omissions} actionable source clause(s) may be missing from the extracted requirements.")
+    try:
+        semantic_tasks, semantic_tags = await asyncio.wait_for(
+            semantic_capabilities(requirements, embedder, settings.semantic_deadline_seconds),
+            max(0.001, min(settings.semantic_deadline_seconds,
+                           deadline - monotonic() - settings.analysis_finalization_reserve_seconds)))
+    except Exception:
+        semantic_tasks, semantic_tags = {}, {}
     telemetry.start("engines")
     async def action():
         try:
             result = await run_local(generate_action_brief, ActionBriefInput(
-                requirements=requirements, clarification_question_ids=[q.id for q in ledger.questions if q.blocking]))
-            return result.ordered_tasks, None
+                requirements=requirements, questions=ledger.questions,
+                semantic_matches=semantic_tasks,
+                clarification_question_ids=[q.id for q in ledger.questions if q.blocking]))
+            return result.ordered_tasks, ("Action graph needs review: " + "; ".join(result.validation_errors)
+                                          if result.validation_errors else None)
         except Exception as exc:
             return [], f"Action brief generation failed: {type(exc).__name__}"
 
@@ -108,7 +129,7 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
             return [], None
         try:
             result = await run_local(rank_candidates, TechnologyRecommendationInput(
-                project_type="software", requirements=requirements))
+                project_type="software", requirements=requirements, semantic_tags=semantic_tags))
             return result.ranked_candidates, None
         except Exception as exc:
             return [], f"Technology recommendation failed: {type(exc).__name__}"

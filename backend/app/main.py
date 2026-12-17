@@ -266,6 +266,30 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/api/v1/ready")
+def ready():
+    """Report deployable dependencies without exposing credentials or model paths."""
+    from pathlib import Path
+    from sqlalchemy import text
+    from app.db import get_engine
+
+    settings = get_settings()
+    checks = {"provider": settings.analysis_provider == "mock" or bool(settings.gemini_api_keys())}
+    try:
+        with get_engine().connect() as connection:
+            connection.execute(text("SELECT 1"))
+        checks["database"] = True
+    except Exception:
+        checks["database"] = False
+    root = Path(settings.semantic_model_root)
+    checks["semantic"] = all((root / name / "model.onnx").is_file() and
+                             (root / name / "tokenizer.json").is_file() for name in ("embedding", "nli"))
+    required = checks["provider"] and checks["database"] and (settings.semantic_mode != "required" or checks["semantic"])
+    return JSONResponse(status_code=200 if required else 503,
+                        content={"status": "ready" if required else "not_ready", "checks": checks,
+                                 "semantic_mode": settings.semantic_mode})
+
+
 class StatelessAnalysisRequest(BaseModel):
     input: ClientInput
     project_context: str = Field(default="", max_length=25000)

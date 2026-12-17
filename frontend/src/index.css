@@ -689,6 +689,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .confidence-track { height: 5px; border-radius: var(--radius-pill); background: var(--color-surface); border: 1px solid var(--color-border); overflow: hidden; }
 .confidence-fill { height: 100%; background: linear-gradient(90deg, var(--color-primary), var(--color-primary-hover)); }
 .confidence-bar small { color: var(--color-muted); font-size: 11px; }
+.verification-status { color: var(--color-muted); font-size: 11px; font-weight: 600; }
 .finding-card .evidence-list { border-left: 2px solid var(--color-primary-soft); padding-left: 10px; margin: 0; }
 .finding-card .evidence-list blockquote { color: var(--color-muted); font-size: 12px; line-height: 1.5; margin: 2px 0 0; font-style: italic; }
 .finding-card .no-evidence { color: var(--color-missing); font-size: 12px; margin: 0; font-style: italic; }
