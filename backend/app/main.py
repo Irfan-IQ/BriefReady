@@ -50,6 +50,12 @@ async def initialize_gemini_manager() -> None:
     settings = get_settings()
     if settings.analysis_provider == "gemini" and not settings.gemini_mock_mode:
         get_gemini_manager(tuple(settings.gemini_api_keys()))
+        try:
+            import spacy
+            spacy.load("en_core_web_sm")
+        except (ImportError, OSError) as exc:
+            logger.error("[startup] en_core_web_sm is required in non-mock mode but is unavailable: %s", exc)
+            raise RuntimeError("en_core_web_sm is required; install `en-core-web-sm` from requirements.txt") from exc
 
 
 @app.middleware("http")
