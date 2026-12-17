@@ -250,11 +250,13 @@ class ClarificationFormQuestion(Base):
 
 class ClarificationFormSubmission(Base):
     __tablename__ = "clarification_form_submissions"
+    __table_args__ = (UniqueConstraint("form_id", "idempotency_key", name="uq_clarification_submission_idempotency"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     form_id: Mapped[str] = mapped_column(ForeignKey("clarification_forms.id", ondelete="CASCADE"), nullable=False, index=True)
     respondent_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     respondent_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False, index=True)
     review_status: Mapped[str] = mapped_column(String(20), nullable=False, default="unreviewed", index=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

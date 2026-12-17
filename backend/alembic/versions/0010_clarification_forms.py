@@ -51,10 +51,11 @@ def upgrade() -> None:
         "clarification_form_submissions",
         sa.Column("id", sa.String(36), primary_key=True),
         sa.Column("form_id", sa.String(36), sa.ForeignKey("clarification_forms.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("respondent_name", sa.String(200)), sa.Column("respondent_email", sa.String(320)),
+        sa.Column("respondent_name", sa.String(200)), sa.Column("respondent_email", sa.String(320)), sa.Column("idempotency_key", sa.String(128)),
         sa.Column("submitted_at", sa.DateTime(timezone=True), nullable=False), sa.Column("review_status", sa.String(20), nullable=False),
         sa.Column("reviewed_at", sa.DateTime(timezone=True)), sa.Column("reviewed_by_user_id", sa.String(36), sa.ForeignKey("users.id", ondelete="SET NULL")),
         sa.Column("developer_note", sa.Text()),
+        sa.UniqueConstraint("form_id", "idempotency_key", name="uq_clarification_submission_idempotency"),
     )
     op.create_index("ix_clarification_form_submissions_form_id", "clarification_form_submissions", ["form_id"])
     op.create_index("ix_clarification_form_submissions_submitted_at", "clarification_form_submissions", ["submitted_at"])
