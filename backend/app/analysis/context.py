@@ -24,6 +24,7 @@ class ProjectKnowledge:
     open_questions: list[ClarificationQuestion]
     latest_brief_markdown: str
     shared_context: str
+    shared_context_reviewed: bool = True
 
 
 def _topic_key(req: ExtractedRequirement) -> str:
@@ -90,8 +91,12 @@ def knowledge_context(knowledge: ProjectKnowledge) -> str:
     if len(brief) > _MAX_BRIEF_CHARS:
         brief = brief[:_MAX_BRIEF_CHARS] + "\n... [truncated]"
         truncated = True
+    # Unreviewed shared_context is withheld. A previously injected model can
+    # otherwise poison every subsequent analysis run on this project.
+    shared = knowledge.shared_context if knowledge.shared_context_reviewed else ""
     return json.dumps({
-        "shared_context": knowledge.shared_context,
+        "shared_context": shared,
+        "shared_context_withheld": not knowledge.shared_context_reviewed and bool(knowledge.shared_context),
         "confirmed_requirements": [item.model_dump(mode="json") for item in confirmed],
         "unresolved_requirements": [item.model_dump(mode="json") for item in unresolved],
         "open_questions": [item.model_dump(mode="json") for item in questions],

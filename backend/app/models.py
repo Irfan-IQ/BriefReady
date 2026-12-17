@@ -29,6 +29,10 @@ class Project(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     shared_context: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # Flagged when shared_context is edited; the analysis pipeline must not
+    # treat unreviewed content as trusted project context. Owner-only UI
+    # resets it to true after a human review.
+    shared_context_reviewed: Mapped[bool] = mapped_column(nullable=False, default=True)
     client_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     project_type: Mapped[str] = mapped_column(String(20), nullable=False, default="unknown")
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
