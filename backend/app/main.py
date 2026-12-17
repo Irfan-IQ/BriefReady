@@ -26,6 +26,8 @@ from app.engines.contracts import (
 from app.engines.technology import rank_candidates
 from app.routes.auth import router as auth_router
 from app.routes.clarification_form import router as clarification_form_router
+from app.routes.project_versions import router as project_versions_router
+from app.routes.project_versions import router as project_versions_router
 from app.routes.platform import router as platform_router
 from app.routes.conversion import get_conversion_service, router as conversion_router
 from app.integrations.gmail.router import router as gmail_router
@@ -46,6 +48,8 @@ app.include_router(auth_router)
 app.include_router(platform_router)
 app.include_router(gmail_router)
 app.include_router(clarification_form_router)
+app.include_router(project_versions_router)
+app.include_router(project_versions_router)
 app.include_router(conversion_router)
 
 

@@ -15,7 +15,7 @@
 - [x] Phase 4 — Generic snapshot contracts and validation
 - [x] Phase 5 — Project snapshot creation service
 - [x] Phase 6 — Safe version numbering and transaction reliability
-- [ ] Phase 7 — Project version management and retrieval APIs
+- [x] Phase 7 — Project version management and retrieval APIs
 - [ ] Phase 8 — Authorization, resource protection and snapshot safety
 - [ ] Phase 9 — Final testing, documentation and future integration handover
 
@@ -37,6 +37,8 @@ Phase 4 added a strict generic Pydantic envelope, bounded JSON validation (512 K
 Phase 5 exposed a reusable `create_project_version()` service contract. It verifies ownership, deep-copies snapshot/provenance data, calculates digests, persists independently of analysis objects, commits, refreshes, and exposes no mutation or restore operation.
 
 Phase 6 finalized the transaction protocol: lock the owned project row, replay or conflict on the project-scoped idempotency key, allocate `max(version_number) + 1`, insert, commit, and rely on database uniqueness constraints as the final safeguard. Focused contract tests cover deterministic digests and invalid payloads. PostgreSQL row-lock/concurrency tests remain unverified because dependencies and a disposable PostgreSQL service are not available in this environment.
+
+Phase 7 added authenticated create, paginated metadata history, latest, and detail endpoints under `/api/v1/projects/{project_id}/versions`. History excludes snapshot payloads, uses bounded descending pagination, and version IDs are constrained to the requested project. No frontend or comparison endpoint was added.
 
 ## Remaining blockers
 
