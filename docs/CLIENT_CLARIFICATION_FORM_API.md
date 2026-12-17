@@ -10,9 +10,13 @@ Lifecycle transitions prevent editing after publication and reject public access
 
 Rotation invalidates the previous token immediately.
 
-Idempotency keys make safe client retries return the original submission.
+Idempotency keys make safe client retries return the original submission; reusing a key with different answers or respondent fields returns 409.
 
 Review status and developer notes are private owner-only fields.
+
+Additional management endpoints are `GET /projects/{project_id}`, `DELETE /manage/{form_id}/questions/{question_id}`, `POST /manage/{form_id}/duplicate`, and `DELETE /manage/{form_id}` for owned projects and drafts. Forms expose a draft-configurable `max_submissions` from 1 through 100; existing historical counts are preserved and used during migration backfill.
+
+Public responses use `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Application request logs redact public token paths; Uvicorn and reverse-proxy access logs require deployment-level path redaction. An optional trusted `CLARIFICATION_FRONTEND_URL` produces `share_url` on publication/rotation. Multi-process deployments need an external shared rate limiter.
 
 Public read and submit operations are rate-limited with conservative per-IP limits.
 

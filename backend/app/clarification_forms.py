@@ -9,7 +9,7 @@ import json
 import re
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 
 class QuestionType(str, Enum):
@@ -158,6 +158,7 @@ class FormCreate(BaseModel):
     expires_at: datetime | None = None
     source_metadata: dict[str, Any] | None = None
     questions: list[QuestionCreate] = Field(default_factory=list, max_length=100)
+    max_submissions: int = Field(default=1, ge=1, le=100)
 
     @field_validator("title")
     @classmethod
@@ -167,6 +168,13 @@ class FormCreate(BaseModel):
             raise ValueError("title cannot be blank")
         return value
 
+    @field_validator("expires_at")
+    @classmethod
+    def expiration_must_be_aware(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("expires_at must include a timezone")
+        return value
+
 
 class FormUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -174,6 +182,7 @@ class FormUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=10000)
     brief_summary: str | None = Field(default=None, max_length=20000)
     expires_at: datetime | None = None
+    max_submissions: int | None = Field(default=None, ge=1, le=100)
 
     @field_validator("title")
     @classmethod
@@ -192,6 +201,19 @@ class FormUpdate(BaseModel):
             raise ValueError("field cannot be null")
         return value
 
+    @field_validator("expires_at")
+    @classmethod
+    def expiration_must_be_aware(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("expires_at must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def reject_explicit_nulls(self) -> "FormUpdate":
+        if "max_submissions" in self.model_fields_set and self.max_submissions is None:
+            raise ValueError("max_submissions cannot be null")
+        return self
+
 
 class OrderUpdate(BaseModel):
     question_ids: list[str] = Field(min_length=1, max_length=100)
@@ -201,7 +223,7 @@ class SubmissionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     answers: dict[str, Any]
     respondent_name: str | None = Field(default=None, max_length=200)
-    respondent_email: str | None = Field(default=None, max_length=320)
+    respondent_email: EmailStr | None = None
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=128)
 
 
@@ -243,6 +265,7 @@ class FormResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     questions: list[QuestionResponse]
+    max_submissions: int
 
 
 class FormSummary(BaseModel):
@@ -257,6 +280,7 @@ class FormSummary(BaseModel):
 
 class PublishResponse(FormResponse):
     public_token: str
+    share_url: str | None = None
 
 
 class PublicFormResponse(BaseModel):

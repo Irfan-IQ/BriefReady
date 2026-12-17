@@ -3,35 +3,59 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app.auth import check_rate_limit, current_user_required
+from app.auth import current_user_required
 from app.clarification_forms import (
     DeveloperSubmissionResponse, FormCreate, FormResponse, FormStatus, FormUpdate, FormSummary,
     OrderUpdate, PublishResponse, PublicFormResponse, PublicQuestionResponse, QuestionCreate, QuestionDefinition, QuestionResponse,
     QuestionUpdate, ReviewUpdate, SubmissionRequest, SubmissionResponse, validate_answer,
 )
 from app.db import get_db
+from app.rate_limit import clarification_limiter
+from app.config import get_settings
 from app.models import ClarificationForm, ClarificationFormAnswer, ClarificationFormQuestion, ClarificationFormSubmission, Project, User, new_id, utc_now
 
 router = APIRouter(prefix="/api/v1/clarification-form", tags=["clarification-form"])
+
+
+def _check_public_limit(request: Request, kind: str) -> None:
+    identity = request.client.host if request.client else "unknown"
+    if not clarification_limiter(kind).check_and_consume(f"{identity}:{kind}"):
+        raise HTTPException(429, "Too many requests. Please try again later.")
+
+
+def _share_url(token: str) -> str | None:
+    base = get_settings().clarification_frontend_url
+    return f"{base.rstrip('/')}/clarification/{token}" if base else None
+
+
+def _canonical_submission(answers: dict, name: str | None, email: str | None) -> str:
+    return json.dumps({"answers": answers, "respondent_name": name, "respondent_email": email}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 def _private_form(db: Session, form_id: str, user_id: str) -> ClarificationForm:
-    form = db.scalar(select(ClarificationForm).join(Project, Project.id == ClarificationForm.project_id).options(selectinload(ClarificationForm.questions)).where(ClarificationForm.id == form_id, Project.user_id == user_id))
+    form = db.scalar(select(ClarificationForm).join(Project, Project.id == ClarificationForm.project_id).options(selectinload(ClarificationForm.questions)).where(ClarificationForm.id == form_id, Project.user_id == user_id).with_for_update())
     if form is None:
         raise HTTPException(404, "Form not found")
     return form
 
-def _public_form(db: Session, token: str) -> ClarificationForm:
-    form = db.scalar(select(ClarificationForm).options(selectinload(ClarificationForm.questions)).where(ClarificationForm.public_token_digest == _digest(token)))
+def _public_form(db: Session, token: str, *, lock: bool = False) -> ClarificationForm:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,64}", token):
+        raise HTTPException(404, "Form not found or expired")
+    query = select(ClarificationForm).options(selectinload(ClarificationForm.questions)).where(ClarificationForm.public_token_digest == _digest(token))
+    if lock:
+        query = query.with_for_update()
+    form = db.scalar(query)
     now = utc_now()
     if form is None or form.status != FormStatus.PUBLISHED or form.revoked_at or form.closed_at or (form.expires_at and form.expires_at <= now):
         raise HTTPException(404, "Form not found or expired")
@@ -41,7 +65,7 @@ def _q(q: ClarificationFormQuestion) -> QuestionResponse:
     return QuestionResponse(id=q.id, question_text=q.question_text, question_type=q.question_type, description=q.description, required=q.required, display_order=q.display_order, options=q.options or [], validation_config=q.validation_config or {}, source_metadata=q.source_metadata or {}, created_at=q.created_at, updated_at=q.updated_at)
 
 def _form(form: ClarificationForm) -> FormResponse:
-    return FormResponse(id=form.id, project_id=form.project_id, title=form.title, description=form.description, brief_summary=form.brief_summary, status=form.status, expires_at=form.expires_at, published_at=form.published_at, closed_at=form.closed_at, revoked_at=form.revoked_at, created_at=form.created_at, updated_at=form.updated_at, questions=[_q(q) for q in sorted(form.questions, key=lambda x: x.display_order)])
+    return FormResponse(id=form.id, project_id=form.project_id, title=form.title, description=form.description, brief_summary=form.brief_summary, status=form.status, expires_at=form.expires_at, published_at=form.published_at, closed_at=form.closed_at, revoked_at=form.revoked_at, created_at=form.created_at, updated_at=form.updated_at, max_submissions=form.max_submissions, questions=[_q(q) for q in sorted(form.questions, key=lambda x: x.display_order)])
 
 def _public(form: ClarificationForm) -> PublicFormResponse:
     questions = [PublicQuestionResponse(id=q.id, question_text=q.question_text, description=q.description, question_type=q.question_type, required=q.required, display_order=q.display_order, options=q.options or [], validation_config=q.validation_config or {}) for q in sorted(form.questions, key=lambda x: x.display_order)]
@@ -61,7 +85,7 @@ def create_form(payload: FormCreate, current_user: User = Depends(current_user_r
         raise HTTPException(404, "Project not found")
     if len({q.display_order for q in payload.questions}) != len(payload.questions):
         raise HTTPException(422, "Question display_order values must be unique")
-    form = ClarificationForm(project_id=project.id, created_by_user_id=current_user.id, title=payload.title, description=payload.description, brief_summary=payload.brief_summary, expires_at=payload.expires_at, source_metadata=payload.source_metadata or {})
+    form = ClarificationForm(project_id=project.id, created_by_user_id=current_user.id, title=payload.title, description=payload.description, brief_summary=payload.brief_summary, expires_at=payload.expires_at, max_submissions=payload.max_submissions, source_metadata=payload.source_metadata or {})
     db.add(form); db.flush()
     form.questions = [_stored(q, form.id) for q in payload.questions]
     db.commit(); db.refresh(form)
@@ -138,7 +162,7 @@ def duplicate_form(form_id: str, current_user: User = Depends(current_user_requi
     source = _private_form(db, form_id, current_user.id)
     if source.status != FormStatus.DRAFT:
         raise HTTPException(409, "Only drafts can be duplicated")
-    form = ClarificationForm(project_id=source.project_id, created_by_user_id=current_user.id, title=f"{source.title} (copy)", description=source.description, brief_summary=source.brief_summary, source_metadata=source.source_metadata or {})
+    form = ClarificationForm(project_id=source.project_id, created_by_user_id=current_user.id, title=f"{source.title} (copy)", description=source.description, brief_summary=source.brief_summary, max_submissions=source.max_submissions, source_metadata=source.source_metadata or {})
     db.add(form); db.flush()
     form.questions = [ClarificationFormQuestion(id=new_id(), form_id=form.id, question_text=q.question_text, question_type=q.question_type, description=q.description, display_order=q.display_order, required=q.required, options=q.options or [], validation_config=q.validation_config or {}, source_metadata=q.source_metadata or {}) for q in source.questions]
     db.commit(); db.refresh(form); return _form(form)
@@ -151,15 +175,18 @@ def delete_draft(form_id: str, current_user: User = Depends(current_user_require
 def publish_form(form_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> PublishResponse:
     form = _private_form(db, form_id, current_user.id); _draft(form)
     if not form.questions: raise HTTPException(422, "A form must contain at least one question")
-    form.status = FormStatus.PUBLISHED; form.published_at = utc_now(); raw = secrets.token_urlsafe(32); form.public_token_digest = _digest(raw)
-    db.commit(); return PublishResponse(**_form(form).model_dump(), public_token=raw)
+    now = utc_now()
+    if form.expires_at is not None and (form.expires_at.replace(tzinfo=now.tzinfo) if form.expires_at.tzinfo is None else form.expires_at) <= now:
+        raise HTTPException(422, "Cannot publish an expired form")
+    form.status = FormStatus.PUBLISHED; form.published_at = now; raw = secrets.token_urlsafe(32); form.public_token_digest = _digest(raw)
+    db.commit(); return PublishResponse(**_form(form).model_dump(), public_token=raw, share_url=_share_url(raw))
 
 @router.post("/manage/{form_id}/rotate-token", response_model=PublishResponse)
 def rotate_token(form_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> PublishResponse:
     form = _private_form(db, form_id, current_user.id)
     if form.status != FormStatus.PUBLISHED: raise HTTPException(409, "Only published forms have public tokens")
     raw = secrets.token_urlsafe(32); form.public_token_digest = _digest(raw); db.commit()
-    return PublishResponse(**_form(form).model_dump(), public_token=raw)
+    return PublishResponse(**_form(form).model_dump(), public_token=raw, share_url=_share_url(raw))
 
 @router.post("/manage/{form_id}/close", response_model=FormResponse)
 def close_form(form_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> FormResponse:
@@ -175,15 +202,13 @@ def revoke_form(form_id: str, current_user: User = Depends(current_user_required
 
 @router.get("/{token}", response_model=PublicFormResponse)
 def read_public_form(token: str, request: Request, db: Session = Depends(get_db)) -> PublicFormResponse:
-    check_rate_limit(request, bucket="clarification-public-read", limit=60, window_seconds=60); return _public(_public_form(db, token))
+    _check_public_limit(request, "read"); return _public(_public_form(db, token))
 
 @router.post("/{token}/submit", response_model=SubmissionResponse, status_code=201)
 def submit_form(token: str, payload: SubmissionRequest, request: Request, db: Session = Depends(get_db)) -> SubmissionResponse:
-    check_rate_limit(request, bucket="clarification-public-submit", limit=10, window_seconds=60); form = _public_form(db, token)
-    if payload.idempotency_key:
-        existing = db.scalar(select(ClarificationFormSubmission).options(selectinload(ClarificationFormSubmission.answers)).where(ClarificationFormSubmission.form_id == form.id, ClarificationFormSubmission.idempotency_key == payload.idempotency_key))
-        if existing is not None:
-            return SubmissionResponse(id=existing.id, form_id=form.id, respondent_name=existing.respondent_name, respondent_email=existing.respondent_email, submitted_at=existing.submitted_at, answers={a.question_id: a.answer_value for a in existing.answers})
+    _check_public_limit(request, "submit")
+    form = _public_form(db, token, lock=True)
+    form_id = form.id
     by_id = {q.id: q for q in form.questions}
     if set(payload.answers) - set(by_id): raise HTTPException(422, "Answers contain an unknown question")
     validated = {}
@@ -193,13 +218,24 @@ def submit_form(token: str, payload: SubmissionRequest, request: Request, db: Se
             continue
         try: validated[question.id] = validate_answer(question, payload.answers[question.id])
         except ValueError as exc: raise HTTPException(422, f"Invalid answer for question {question.id}: {exc}") from exc
-    submission = ClarificationFormSubmission(form_id=form.id, respondent_name=payload.respondent_name, respondent_email=payload.respondent_email, idempotency_key=payload.idempotency_key)
+    existing = None
+    if payload.idempotency_key:
+        existing = db.scalar(select(ClarificationFormSubmission).options(selectinload(ClarificationFormSubmission.answers)).where(ClarificationFormSubmission.form_id == form_id, ClarificationFormSubmission.idempotency_key == payload.idempotency_key))
+        if existing is not None:
+            old_answers = {a.question_id: a.answer_value for a in existing.answers}
+            if _canonical_submission(validated, payload.respondent_name, str(payload.respondent_email) if payload.respondent_email else None) != _canonical_submission(old_answers, existing.respondent_name, existing.respondent_email):
+                raise HTTPException(409, "Idempotency key was already used with different content")
+            return SubmissionResponse(id=existing.id, form_id=form_id, respondent_name=existing.respondent_name, respondent_email=existing.respondent_email, submitted_at=existing.submitted_at, answers=old_answers)
+    count = db.scalar(select(func.count()).select_from(ClarificationFormSubmission).where(ClarificationFormSubmission.form_id == form_id)) or 0
+    if count >= form.max_submissions:
+        raise HTTPException(409, "Submission limit reached")
+    submission = ClarificationFormSubmission(form_id=form_id, respondent_name=payload.respondent_name, respondent_email=str(payload.respondent_email) if payload.respondent_email else None, idempotency_key=payload.idempotency_key)
     submission.answers = [ClarificationFormAnswer(question_id=qid, answer_value=value) for qid, value in validated.items() if value is not None]
     db.add(submission)
     try: db.commit()
     except IntegrityError as exc: db.rollback(); raise HTTPException(409, "Submission could not be saved") from exc
     db.refresh(submission)
-    return SubmissionResponse(id=submission.id, form_id=form.id, respondent_name=submission.respondent_name, respondent_email=submission.respondent_email, submitted_at=submission.submitted_at, answers=validated)
+    return SubmissionResponse(id=submission.id, form_id=form_id, respondent_name=submission.respondent_name, respondent_email=submission.respondent_email, submitted_at=submission.submitted_at, answers=validated)
 
 def _developer(item: ClarificationFormSubmission) -> DeveloperSubmissionResponse:
     return DeveloperSubmissionResponse(id=item.id, form_id=item.form_id, respondent_name=item.respondent_name, respondent_email=item.respondent_email, submitted_at=item.submitted_at, answers={a.question_id: a.answer_value for a in item.answers}, review_status=item.review_status, reviewed_at=item.reviewed_at, developer_note=item.developer_note)

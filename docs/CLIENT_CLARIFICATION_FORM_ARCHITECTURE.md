@@ -33,3 +33,5 @@ Raw public tokens are never persisted or logged. Private resource lookups are ow
 ## Expected files
 
 Production changes are limited to clarification-form schemas, validation/service/token helpers, the clarification route, SQLAlchemy model registration, settings, and a new Alembic migration. Tests and documentation will be added under `backend/tests` and `docs`. No frontend, analysis, conversion, Gemini, or Version Tracker files are part of this feature.
+
+Correction: public question serialization is explicit and excludes source metadata and internal timestamps. Submission limits and canonical idempotency are enforced by the form service; the Phase 2 PostgreSQL locking/concurrency tests remain unverified without a disposable PostgreSQL instance.

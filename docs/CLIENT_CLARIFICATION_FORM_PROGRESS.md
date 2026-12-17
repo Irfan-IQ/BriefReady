@@ -55,6 +55,10 @@ Phase 13 verification note: cross-form IDs are checked in every private lookup, 
 
 Phase 1 correction note: persisted JSON options are normalized during answer validation; choice cardinality, special responses, type-specific configuration, bounded defaults, public metadata filtering, project form listing, draft question deletion/duplication/deletion, question limits, and paginated submission listing are implemented. The phase commit is recorded in git history.
 
+Phase 2 correction note: `max_submissions` and migration `0011_clarification_submission_limits` are implemented; submission retries compare canonical answers and respondent fields under a PostgreSQL parent-row lock, public token paths are redacted in application logs, public responses are no-store, request bodies are bounded, and optional trusted `share_url` generation is configured with `CLARIFICATION_FRONTEND_URL`. PostgreSQL concurrency and deployment-level access-log redaction remain unverified here.
+
+Phase 2 test record: `tests/test_clarification_form_contracts.py` passed 9/9. Existing `tests/test_auth.py tests/test_platform.py` passed 19/19 with `ANALYSIS_PROVIDER=mock` and `GEMINI_MOCK_MODE=true`. The same regression command without mock mode was not usable because `en_core_web_sm` is not installed; this is an environment prerequisite, not a clarification-form test failure. `alembic heads` reports `0011_clarification_submission_limits`.
+
 ## Remaining work and blockers
 
 The implementation now covers phases 4–14 with generic contracts, deterministic validation, authenticated management, hashed public tokens, lifecycle controls, durable submissions, idempotency keys, review endpoints, public rate limits, and frontend/Option B handover documentation. Verify PostgreSQL-specific migration, locking, and concurrency behavior when a disposable PostgreSQL database is available.

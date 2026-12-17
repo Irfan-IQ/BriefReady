@@ -52,6 +52,13 @@ class TokenBucketLimiter:
 
 _analyze_limiter = TokenBucketLimiter()
 
+_clarification_read_limiter = TokenBucketLimiter(capacity=60, refill_per_second=1, max_buckets=10000, bucket_ttl_seconds=900)
+_clarification_submit_limiter = TokenBucketLimiter(capacity=10, refill_per_second=10 / 60, max_buckets=10000, bucket_ttl_seconds=900)
+
 
 def analyze_limiter() -> TokenBucketLimiter:
     return _analyze_limiter
+
+
+def clarification_limiter(kind: str) -> TokenBucketLimiter:
+    return _clarification_submit_limiter if kind == "submit" else _clarification_read_limiter

@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     google_redirect_uri: str | None = None
     gmail_token_encryption_key: str | None = None
     frontend_url: str = "http://localhost:5173"  # used by Gmail OAuth redirects
+    clarification_frontend_url: str | None = None
+    clarification_public_read_capacity: int = Field(default=60, ge=1, le=1000)
+    clarification_public_submit_capacity: int = Field(default=10, ge=1, le=1000)
+    clarification_request_max_bytes: int = Field(default=1024 * 1024, ge=1024, le=10 * 1024 * 1024)
     gmail_cookie_secure: bool = False
     session_cookie_name: str = "briefready_session"
     session_cookie_secure: bool = False  # True in prod

@@ -53,6 +53,10 @@ class _ConversionBodyTooLarge(Exception):
     pass
 
 
+class _ClarificationBodyTooLarge(Exception):
+    pass
+
+
 @app.middleware("http")
 async def limit_conversion_request_body(request: Request, call_next):
     """Bound conversion request bytes before Starlette parses multipart/JSON."""
@@ -87,6 +91,37 @@ async def limit_conversion_request_body(request: Request, call_next):
         return JSONResponse(status_code=413, content={"error": {"code": "file_too_large", "message": "Conversion request body exceeds the configured limit"}})
 
 
+@app.middleware("http")
+async def limit_clarification_request_body(request: Request, call_next):
+    if not request.url.path.startswith("/api/v1/clarification-form") or request.method not in {"POST", "PATCH", "PUT"}:
+        return await call_next(request)
+    limit = get_settings().clarification_request_max_bytes
+    declared = request.headers.get("content-length")
+    if declared:
+        try:
+            if int(declared) > limit:
+                return JSONResponse(status_code=413, content={"error": {"code": "request_too_large", "message": "Clarification form request exceeds the configured limit"}})
+        except ValueError:
+            return JSONResponse(status_code=400, content={"error": {"code": "invalid_request", "message": "Invalid Content-Length header"}})
+    received = 0
+    original_receive = request._receive
+
+    async def limited_receive():
+        nonlocal received
+        message = await original_receive()
+        if message.get("type") == "http.request":
+            received += len(message.get("body", b""))
+            if received > limit:
+                raise _ClarificationBodyTooLarge
+        return message
+
+    request._receive = limited_receive
+    try:
+        return await call_next(request)
+    except _ClarificationBodyTooLarge:
+        return JSONResponse(status_code=413, content={"error": {"code": "request_too_large", "message": "Clarification form request exceeds the configured limit"}})
+
+
 @app.on_event("startup")
 async def initialize_gemini_manager() -> None:
     """Discover credentials early without making a provider/network request."""
@@ -111,7 +146,15 @@ async def shutdown_conversion_service() -> None:
 async def log_requests(request: Request, call_next):
     started = perf_counter()
     response = await call_next(request)
-    logger.info("%s %s %s %.1fms", request.method, request.url.path, response.status_code, (perf_counter() - started) * 1000)
+    path = request.url.path
+    if path.startswith("/api/v1/clarification-form/"):
+        parts = path.split("/")
+        if len(parts) >= 5 and parts[4] not in {"manage", "projects"}:
+            parts[4] = "[REDACTED_FORM_TOKEN]"
+        path = "/".join(parts)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    logger.info("%s %s %s %.1fms", request.method, path, response.status_code, (perf_counter() - started) * 1000)
     return response
 
 

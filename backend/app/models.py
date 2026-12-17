@@ -216,6 +216,7 @@ class ClarificationForm(Base):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source_metadata: Mapped[dict] = mapped_column(JsonData, nullable=False, default=dict)
+    max_submissions: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
     questions: Mapped[list["ClarificationFormQuestion"]] = relationship(
