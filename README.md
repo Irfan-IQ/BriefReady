@@ -95,15 +95,15 @@ The updated product overview identifies these as future work:
 Client request
       |
       v
-Text normalization and project context
+Offset-preserving source segmentation and project context
       |
       v
-Hybrid analysis: Gemini + NLP + Regex
+Gemini atomic extraction + independent NLP and regex checks
       |
       v
-Confirmed / Vague / Missing requirements
+Canonical requirement ledger
       |
-      +-- Editable brief and evidence
+      +-- Deterministically rendered editable brief and original evidence
       +-- Ranked clarification questions
       +-- Dependency-aware action plan
       +-- MCDA-ranked technology stacks
@@ -125,10 +125,11 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 ### Main analysis pipeline
 
 1. Normalize the client request and any shared project context.
-2. Extract candidate requirements using a combination of Gemini, NLP, and regex-based signals.
-3. Preserve source evidence and classify each requirement by certainty.
-4. Generate an editable Markdown brief.
-5. Rank clarifications, generate an actionable draft, and recommend technology stacks when requested.
+2. Segment the original source with stable IDs and exact character offsets.
+3. Ask Gemini once for atomic requirements and source segment IDs; resolve those IDs to original evidence.
+4. Keep classification, modality, and verification separate in an in-memory requirement ledger. Run independent spaCy and regex checks.
+5. Render the editable Markdown brief from the ledger without adding commitments.
+6. Rank clarifications, generate an actionable draft, and recommend technology stacks when requested.
 
 ## Technology stack
 

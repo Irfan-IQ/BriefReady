@@ -6,7 +6,10 @@ from app.analysis.feedback import refine_brief
 from app.analysis.telemetry import PipelineTelemetry
 from app.analysis.gemini_manager import GeminiServiceUnavailable
 from app.analysis.gemini_provider import GeminiProvider, MockGeminiProvider
-from app.analysis.models import GeminiBrief
+from app.analysis.models import GeminiBrief, NormalizedInput
+from app.analysis.ledger import AtomicExtraction, VerificationState, build_ledger
+from app.analysis.segments import SourceSegment, segment_source
+from app.analysis.render import render_brief
 from app.analysis.normalization import normalize_plain_text
 from app.analysis.regex_extractor import extract_regex
 from app.analysis.spacy_extractor import extract_spacy
@@ -17,6 +20,85 @@ from app.engines.technology import rank_candidates
 from app.config import Settings, get_settings
 from app.schemas import AnalysisResponse, ClientInput, ExtractedRequirement, ExtractorResult, SourceEvidence, VerificationReport
 from app.titles import derive_chat_title, normalize_generated_title
+
+
+async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, output: AtomicExtraction,
+                          source: NormalizedInput, segments: list[SourceSegment], spacy_source,
+                          regex_source, project_context: str, telemetry: PipelineTelemetry,
+                          key: str) -> AnalysisResponse:
+    ledger, warnings = build_ledger(output, segments)
+    if isinstance(gemini, MockGeminiProvider):
+        warnings.append("Preview mode: this is a mock response; no LLM generated this brief.")
+    telemetry.stop("extract")
+    brief = render_brief(ledger)
+    requirements = ledger.public_requirements()
+    telemetry.start("verify")
+    try:
+        verification, check_results = await asyncio.to_thread(
+            verify_brief, source, brief, requirements, spacy_source, regex_source, project_context)
+    except Exception as exc:
+        verification = VerificationReport(status="limited", limitations=[f"Grounding checks could not complete ({type(exc).__name__})."])
+        check_results = []
+    issue_ids = {issue.requirement_id for issue in verification.issues if issue.requirement_id}
+    for item in ledger.requirements:
+        if item.status == "missing":
+            item.verification.state = VerificationState.NOT_APPLICABLE
+        elif item.id in issue_ids:
+            kinds = {issue.kind for issue in verification.issues if issue.requirement_id == item.id}
+            item.verification.state = (VerificationState.CONTRADICTED if "contradiction" in kinds else
+                                       VerificationState.UNSUPPORTED if "unsupported_value" in kinds else
+                                       VerificationState.UNCERTAIN)
+            item.verification.method = "spaCy/regex signals"
+            item.verification.issues = [issue.message for issue in verification.issues if issue.requirement_id == item.id]
+        else:
+            # Matching an evidence ID establishes traceability, not entailment.
+            item.verification.state = VerificationState.PENDING
+    requirements = ledger.public_requirements()
+    if warnings:
+        verification.limitations.extend(message for message in warnings if "quarantined" in message)
+        if verification.status == "passed":
+            verification.status = "limited"
+    warnings.extend(verification.limitations)
+    if verification.issues:
+        warnings.append(f"The draft has {len(verification.issues)} potential grounding issue(s). Review the verification details.")
+    telemetry.stop("verify")
+    telemetry.start("engines")
+    async def action():
+        try:
+            result = await asyncio.to_thread(generate_action_brief, ActionBriefInput(
+                requirements=requirements, clarification_question_ids=[q.id for q in ledger.questions if q.blocking]))
+            return result.ordered_tasks, None
+        except Exception as exc:
+            return [], f"Action brief generation failed: {type(exc).__name__}"
+
+    async def technology():
+        if client_input.project_type != "software":
+            return [], None
+        try:
+            result = await asyncio.to_thread(rank_candidates, TechnologyRecommendationInput(
+                project_type="software", requirements=requirements))
+            return result.ranked_candidates, None
+        except Exception as exc:
+            return [], f"Technology recommendation failed: {type(exc).__name__}"
+
+    (tasks, action_warning), (stacks, tech_warning) = await asyncio.gather(action(), technology())
+    warnings.extend(message for message in (action_warning, tech_warning) if message)
+    telemetry.stop("engines")
+    response = AnalysisResponse(
+        analysis_id=str(uuid4()), chat_title=normalize_generated_title(ledger.title) or derive_chat_title(client_input.text),
+        analysis_status="mock" if isinstance(gemini, MockGeminiProvider) else "degraded" if warnings or verification.issues else "complete",
+        warnings=list(dict.fromkeys(warnings)), input=client_input, requirements=requirements,
+        extractor_results=[ExtractorResult(extractor="gemini", requirements=requirements), *check_results],
+        questions=ledger.questions, tasks=tasks, stack_candidates=stacks,
+        brief_markdown=brief, verification=verification)
+    telemetry.set("revision_attempts", 0)
+    telemetry.set("final_issue_count", len(verification.issues))
+    telemetry.set("analysis_status", response.analysis_status)
+    telemetry.stop("total")
+    telemetry.emit()
+    if response.analysis_status == "complete" and key:
+        set_cached(key, response)
+    return response
 
 
 def _requirements(output: GeminiBrief, text: str, source_id: str) -> list[ExtractedRequirement]:
@@ -45,13 +127,16 @@ def _requirements(output: GeminiBrief, text: str, source_id: str) -> list[Extrac
     return requirements
 
 
-async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_context: str = "", *, settings: Settings | None = None) -> AnalysisResponse:
-    """Generate, independently verify, and conditionally revise an LLM brief."""
+async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_context: str = "", *, settings: Settings | None = None,
+                  cache_scope: str = "") -> AnalysisResponse:
+    """Extract a requirement ledger, check signals, and compose the public response."""
     source = normalize_plain_text(client_input)
     telemetry = PipelineTelemetry(source_id=source.source_id)
     telemetry.start("total")
-    key = cache_key(source.source_text, project_context)
-    if not isinstance(gemini, MockGeminiProvider):
+    settings = settings or get_settings()
+    key = cache_key(source.source_text, project_context, scope=cache_scope,
+                    configuration=f"{client_input.source_id}|{client_input.project_type}|{type(gemini).__name__}|{getattr(gemini, 'model', '')}|{settings.analysis_max_revisions}")
+    if cache_scope and not isinstance(gemini, MockGeminiProvider):
         cached = get_cached(key)
         if cached is not None:
             telemetry.set("cache_hit", True)
@@ -59,12 +144,17 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
             telemetry.emit()
             return cached
     telemetry.start("extract")
+    segments = segment_source(source.source_text, source.source_id)
+    numbered = "\n".join(f"[{s.id}] {s.normalized_text}" for s in segments)
     output, spacy_source, regex_source = await asyncio.gather(
-        gemini.extract(source.markdown, project_context) if project_context else gemini.extract(source.markdown),
+        gemini.extract(numbered, project_context) if project_context else gemini.extract(numbered),
         asyncio.to_thread(extract_spacy, source.source_text),
         asyncio.to_thread(extract_regex, source.source_text),
         return_exceptions=True,
     )
+    if isinstance(output, AtomicExtraction):
+        return await _analyze_atomic(client_input, gemini, output, source, segments, spacy_source,
+                                     regex_source, project_context, telemetry, key if cache_scope else "")
     try:
         if isinstance(output, BaseException):
             raise output
@@ -72,8 +162,15 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
             raise ValueError("The LLM did not return a final brief")
         requirements = _requirements(output, source.source_text, source.source_id)
     except GeminiServiceUnavailable:
+        telemetry.set("analysis_status", "failed")
+        telemetry.stop("total")
+        telemetry.emit()
         raise
     except Exception as exc:
+        telemetry.set("analysis_status", "failed")
+        telemetry.set("failure_type", type(exc).__name__)
+        telemetry.stop("total")
+        telemetry.emit()
         # Never manufacture a rule-based brief after a failed model response.
         raise GeminiServiceUnavailable("The LLM could not generate a valid brief; please try again.") from exc
 
@@ -95,7 +192,7 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     output, requirements, verification, check_results, revision_warnings = await refine_brief(
         output, requirements, verification, check_results, provider=gemini, source=source,
         spacy_source=spacy_source, regex_source=regex_source, project_context=project_context,
-        settings=settings or get_settings(), validate=_requirements,
+        settings=settings, validate=_requirements,
     )
     warnings.extend(revision_warnings)
     if verification.issues:
@@ -155,6 +252,6 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
     telemetry.set("analysis_status", response.analysis_status)
     telemetry.stop("total")
     telemetry.emit()
-    if not isinstance(gemini, MockGeminiProvider) and response.analysis_status == "complete":
+    if cache_scope and not isinstance(gemini, MockGeminiProvider) and response.analysis_status == "complete":
         set_cached(key, response)
     return response

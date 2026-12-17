@@ -383,9 +383,7 @@ async def quick_analysis(
 
     created_chat = False
     if payload.chat_id is None:
-        chat = Chat(project_id=project.id if project else None, user_id=current_user.id, title=derive_chat_title(payload.input.text))
-        db.add(chat)
-        db.flush()
+        chat = None
         created_chat = True
     else:
         chat = require_chat(db, project.id if project else "standalone", payload.chat_id, current_user.id)
@@ -397,7 +395,18 @@ async def quick_analysis(
         context += "\nPrior project knowledge:\n" + knowledge_context(build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id)))
     elif not project and payload.chat_id:
         context += "\nPrior chat knowledge:\n" + knowledge_context(_chat_knowledge(db, chat.id))
-    response = await analyze(analysis_input, provider, context)
+    user_ref = current_user.id
+    project_ref = project.id if project else None
+    chat_ref = chat.id if chat else None
+    db.rollback()  # Release the read transaction during remote inference.
+    response = await analyze(analysis_input, provider, context, cache_scope=f"{user_ref}:{project_ref or chat_ref or payload.request_token}")
+    project = require_project(db, project_ref, user_ref) if project_ref else None
+    if created_chat:
+        chat = Chat(project_id=project_ref, user_id=user_ref, title=derive_chat_title(payload.input.text))
+        db.add(chat)
+        db.flush()
+    else:
+        chat = require_chat(db, project_ref or "standalone", chat_ref, user_ref)
     metadata_response = response
 
     message = Message(chat_id=chat.id, role="client", content=payload.input.text)
@@ -484,7 +493,11 @@ async def create_analysis(
         context += "\nPrior project knowledge:\n" + knowledge_context(build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project_id)))
     elif not project:
         context += "\nPrior chat knowledge:\n" + knowledge_context(_chat_knowledge(db, chat_id))
-    response = await analyze(analysis_input, provider, context)
+    user_ref = current_user.id
+    db.rollback()  # Release the read transaction during remote inference.
+    response = await analyze(analysis_input, provider, context, cache_scope=f"{user_ref}:{project_id}:{chat_id}")
+    chat = require_chat(db, project_id, chat_id, user_ref)
+    project = require_project(db, project_id, user_ref) if project_id != "standalone" else None
     metadata_response = response
     message = Message(chat_id=chat_id, role="client", content=payload.text)
     db.add(message)

@@ -6,6 +6,7 @@ pipeline for the same client text.
 """
 
 import hashlib
+from uuid import uuid4
 import threading
 from collections import OrderedDict
 from time import monotonic
@@ -51,16 +52,21 @@ class _TTLCache:
 _cache = _TTLCache()
 
 
-def cache_key(source_text: str, project_context: str) -> str:
+def cache_key(source_text: str, project_context: str, *, scope: str = "", configuration: str = "") -> str:
     h = hashlib.sha256()
     h.update(source_text.encode("utf-8"))
     h.update(b"\x00")
     h.update(project_context.encode("utf-8"))
+    h.update(b"\x00")
+    h.update(scope.encode("utf-8"))
+    h.update(b"\x00")
+    h.update(configuration.encode("utf-8"))
     return h.hexdigest()
 
 
 def get_cached(key: str) -> AnalysisResponse | None:
-    return _cache.get(key)
+    response = _cache.get(key)
+    return response.model_copy(deep=True, update={"analysis_id": str(uuid4())}) if response else None
 
 
 def set_cached(key: str, value: AnalysisResponse) -> None:

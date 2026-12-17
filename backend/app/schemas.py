@@ -47,10 +47,14 @@ class ExtractedRequirement(BaseModel):
     status: RequirementStatus
     confidence: float = Field(ge=0, le=1)
     evidence: list[SourceEvidence] = Field(default_factory=list)
+    modality: Literal["required", "preferred", "optional", "conditional", "prohibited", "undecided"] | None = None
+    polarity: Literal["positive", "negative"] | None = None
+    evidence_ids: list[str] = Field(default_factory=list)
+    verification: dict | None = None
 
     @model_validator(mode="after")
     def evidence_matches_status(self) -> "ExtractedRequirement":
-        if self.status == RequirementStatus.MISSING and self.evidence:
+        if self.status == RequirementStatus.MISSING and self.evidence and self.modality is None:
             raise ValueError("missing decisions cannot cite absent text")
         if self.status != RequirementStatus.MISSING and not self.evidence:
             raise ValueError("confirmed and unclear requirements need evidence")

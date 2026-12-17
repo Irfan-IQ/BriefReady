@@ -27,6 +27,10 @@ export interface ExtractedRequirement {
   status: RequirementStatus
   confidence: number // 0 through 1
   evidence: SourceEvidence[]
+  modality?: 'required' | 'preferred' | 'optional' | 'conditional' | 'prohibited' | 'undecided' | null
+  polarity?: 'positive' | 'negative' | null
+  evidence_ids?: string[]
+  verification?: { state: 'pending' | 'supported' | 'contradicted' | 'unsupported' | 'uncertain' | 'not_applicable'; method: string | null; issues: string[] } | null
 }
 
 export interface ExtractorResult {
