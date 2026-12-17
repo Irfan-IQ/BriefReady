@@ -36,6 +36,12 @@ Image-only pages are detected individually. Tesseract OCR is opt-in (`conversion
 
 PyMuPDF is dual-licensed under AGPLv3 or a commercial Artifex license. This implementation does not change the project license. Before distributing a closed-source or networked proprietary release, the project must satisfy the applicable AGPL obligations or obtain a commercial license. OCR is separate: it requires optional `pytesseract` and Pillow packages plus the Tesseract executable and language data.
 
+### Phase 4: Structured Word Document Conversion
+
+Implemented `DocxConverter` with lazy `python-docx` loading and validated ZIP-container handling. It limits ZIP members and decompressed size, rejects unsafe paths and suspicious compression ratios, preserves body paragraph/table order, converts heading styles and nested lists to Markdown, retains practical bold/italic/hyperlink formatting, converts tables, deduplicates repeated headers/footers, records paragraph indices, section headings, and source offsets, and emits warnings for images, floating text boxes, embedded objects, macros, and ambiguous merged cells. Macros, embedded objects, and external references are never executed.
+
+Implemented `LegacyDocConverter` as an optional LibreOffice headless adapter for legacy `.doc` files. It detects `soffice`, uses an isolated temporary profile and directory, invokes subprocesses without `shell=True`, applies a strict timeout and output-size bound, disables normal UI/macro behavior with headless safe-mode flags, and cleans up generated files. If LibreOffice is unavailable it returns `MissingDependencyError`; LibreOffice is not installed automatically and is not required at startup.
+
 ## Architectural Decisions
 
 - **Complete isolation from analysis**: `app.converters` has zero imports from `app.analysis`, `app.engines`, `app.db`, or `app.routes`.
@@ -51,7 +57,7 @@ PyMuPDF is dual-licensed under AGPLv3 or a commercial Artifex license. This impl
 - `app.converters.validate_input`, `sanitize_filename`, `extract_extension`
 - `app.converters.normalize_conversion_result`, `normalize_markdown_with_map`, `normalize_segments`
 - `app.converters.register_default_converters(registry)`, `app.converters.create_default_registry()`
-- `app.converters.TextConverter`, `app.converters.MarkdownConverter`, `app.converters.CsvConverter`, `app.converters.PdfConverter`
+- `app.converters.TextConverter`, `app.converters.MarkdownConverter`, `app.converters.CsvConverter`, `app.converters.PdfConverter`, `app.converters.DocxConverter`, `app.converters.LegacyDocConverter`
 - `app.converters.decode_text_bytes`, `app.converters.DecodedText`
 - `app.converters` contracts & errors (`ConversionResult`, `SourceSegment`, `SourceMetadata`, `ConversionWarning`, `SourceType`, `ValidatedInput`, `ConversionError` subclasses)
 
@@ -59,11 +65,12 @@ PyMuPDF is dual-licensed under AGPLv3 or a commercial Artifex license. This impl
 
 - `charset-normalizer>=3,<4` added to `backend/requirements.txt` for controlled fallback encoding detection.
 - `pymupdf>=1.23,<2` added to `backend/requirements.txt` for deterministic PDF extraction. Review its dual AGPL/commercial licensing before release.
+- `python-docx>=1.1,<2` added to `backend/requirements.txt` for structured DOCX parsing.
 - OCR is intentionally absent from normal requirements; install `pytesseract`, Pillow, and Tesseract only when OCR is enabled.
+- Legacy `.doc` conversion requires an externally installed LibreOffice/`soffice`; it is optional and not part of application startup.
 
 ## Remaining Tasks
 
-- Implement deterministic document converters (DOCX) with lazy optional dependency imports.
 - Implement audio and browser-captured voice recording transcription converters with lazy model initialization.
 - Expose dedicated conversion API endpoint(s) and rate limiting in a later phase.
 
@@ -73,7 +80,7 @@ From `backend/`:
 
 ```powershell
 # Phase 1–3 converter tests
-.venv\Scripts\python.exe -m pytest -q tests/test_converters_foundation.py tests/test_converters_text_csv.py tests/test_converters_pdf.py
+.venv\Scripts\python.exe -m pytest -q tests/test_converters_foundation.py tests/test_converters_text_csv.py tests/test_converters_pdf.py tests/test_converters_docx.py
 
 # Full backend suite in mock mode
 $env:ANALYSIS_PROVIDER="mock"; .venv\Scripts\python.exe -m pytest -q

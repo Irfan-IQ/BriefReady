@@ -10,6 +10,7 @@ from app.converters.contracts import (
     ValidatedInput,
 )
 from app.converters.csv_converter import CsvConverter
+from app.converters.docx_converter import DocxConverter, LegacyDocConverter
 from app.converters.pdf_converter import PdfConverter
 from app.converters.errors import (
     ConversionError,
@@ -46,6 +47,8 @@ __all__ = [
     "ConversionWarning",
     "ConverterRegistry",
     "CsvConverter",
+    "DocxConverter",
+    "LegacyDocConverter",
     "PdfConverter",
     "DecodedText",
     "EmptyInputError",

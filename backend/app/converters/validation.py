@@ -32,6 +32,7 @@ _EXTENSION_MAP: dict[str, _FormatSpec] = {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         SourceType.DOCUMENT,
     ),
+    ".doc": _FormatSpec("application/msword", SourceType.DOCUMENT),
     ".mp3": _FormatSpec("audio/mpeg", SourceType.AUDIO),
     ".wav": _FormatSpec("audio/wav", SourceType.AUDIO),
     ".m4a": _FormatSpec("audio/mp4", SourceType.AUDIO),
@@ -47,6 +48,7 @@ _MIME_TO_SOURCE_TYPE: dict[str, SourceType] = {
     "text/csv": SourceType.TEXT,
     "application/pdf": SourceType.DOCUMENT,
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": SourceType.DOCUMENT,
+    "application/msword": SourceType.DOCUMENT,
     "audio/mpeg": SourceType.AUDIO,
     "audio/mp3": SourceType.AUDIO,
     "audio/wav": SourceType.AUDIO,
@@ -120,6 +122,11 @@ def _verify_magic_bytes(content: bytes, extension: str, mime_type: str) -> None:
     if extension == ".docx" or mime_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
         if not (content.startswith(b"PK\x03\x04") or content.startswith(b"PK\x05\x06")):
             raise InvalidFileError("File does not have a valid DOCX archive header")
+        return
+
+    if extension == ".doc" or mime_type == "application/msword":
+        if not content.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+            raise InvalidFileError("File does not have a valid legacy DOC container signature")
         return
 
     if extension == ".wav" or mime_type in {"audio/wav", "audio/x-wav"}:

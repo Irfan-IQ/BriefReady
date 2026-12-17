@@ -45,10 +45,11 @@ class ConverterRegistry:
 def register_default_converters(registry: ConverterRegistry) -> ConverterRegistry:
     """Register all built-in converters into `registry`."""
     from app.converters.csv_converter import CsvConverter
+    from app.converters.docx_converter import DocxConverter, LegacyDocConverter
     from app.converters.pdf_converter import PdfConverter
     from app.converters.text import MarkdownConverter, TextConverter
 
-    for converter in (TextConverter(), MarkdownConverter(), CsvConverter(), PdfConverter()):
+    for converter in (TextConverter(), MarkdownConverter(), CsvConverter(), PdfConverter(), DocxConverter(), LegacyDocConverter()):
         registry.register(converter, replace=True)
     return registry
 

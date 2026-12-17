@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     conversion_pdf_ocr_enabled: bool = False
     conversion_pdf_ocr_language: str = "eng"
     conversion_pdf_ocr_dpi: int = Field(default=200, ge=72, le=600)
+    conversion_docx_max_members: int = Field(default=10000, ge=1, le=100000)
+    conversion_docx_max_uncompressed_bytes: int = Field(default=100 * 1024 * 1024, ge=1)
+    conversion_docx_max_compression_ratio: int = Field(default=1000, ge=1, le=100000)
+    conversion_legacy_doc_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    conversion_libreoffice_binary: str = "soffice"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
