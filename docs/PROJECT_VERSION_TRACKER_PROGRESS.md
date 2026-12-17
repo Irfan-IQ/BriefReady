@@ -16,7 +16,7 @@
 - [x] Phase 5 — Project snapshot creation service
 - [x] Phase 6 — Safe version numbering and transaction reliability
 - [x] Phase 7 — Project version management and retrieval APIs
-- [ ] Phase 8 — Authorization, resource protection and snapshot safety
+- [x] Phase 8 — Authorization, resource protection and snapshot safety
 - [ ] Phase 9 — Final testing, documentation and future integration handover
 
 ## Findings and decisions
@@ -39,6 +39,8 @@ Phase 5 exposed a reusable `create_project_version()` service contract. It verif
 Phase 6 finalized the transaction protocol: lock the owned project row, replay or conflict on the project-scoped idempotency key, allocate `max(version_number) + 1`, insert, commit, and rely on database uniqueness constraints as the final safeguard. Focused contract tests cover deterministic digests and invalid payloads. PostgreSQL row-lock/concurrency tests remain unverified because dependencies and a disposable PostgreSQL service are not available in this environment.
 
 Phase 7 added authenticated create, paginated metadata history, latest, and detail endpoints under `/api/v1/projects/{project_id}/versions`. History excludes snapshot payloads, uses bounded descending pagination, and version IDs are constrained to the requested project. No frontend or comparison endpoint was added.
+
+Phase 8 reviewed authorization and safety: every route uses the existing session dependency and `require_project()` semantics; standalone chats and cross-project version IDs are excluded; snapshot JSON is never logged; list queries defer payloads; and POST requests to the version endpoint enforce declared and streamed request-byte limits with controlled 413 responses. Historical versions have no mutation endpoint and project deletion follows the existing cascade.
 
 ## Remaining blockers
 

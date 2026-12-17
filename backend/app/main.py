@@ -27,7 +27,6 @@ from app.engines.technology import rank_candidates
 from app.routes.auth import router as auth_router
 from app.routes.clarification_form import router as clarification_form_router
 from app.routes.project_versions import router as project_versions_router
-from app.routes.project_versions import router as project_versions_router
 from app.routes.platform import router as platform_router
 from app.routes.conversion import get_conversion_service, router as conversion_router
 from app.integrations.gmail.router import router as gmail_router
@@ -58,6 +57,10 @@ class _ConversionBodyTooLarge(Exception):
 
 
 class _ClarificationBodyTooLarge(Exception):
+    pass
+
+
+class _ProjectVersionBodyTooLarge(Exception):
     pass
 
 
@@ -126,6 +129,37 @@ async def limit_clarification_request_body(request: Request, call_next):
         return JSONResponse(status_code=413, content={"error": {"code": "request_too_large", "message": "Clarification form request exceeds the configured limit"}})
 
 
+@app.middleware("http")
+async def limit_project_version_request_body(request: Request, call_next):
+    if not request.url.path.startswith("/api/v1/projects/") or not request.url.path.endswith("/versions") or request.method != "POST":
+        return await call_next(request)
+    limit = 512 * 1024 + 64 * 1024
+    declared = request.headers.get("content-length")
+    if declared:
+        try:
+            if int(declared) > limit:
+                return JSONResponse(status_code=413, content={"error": {"code": "request_too_large", "message": "Project version request exceeds the configured limit"}})
+        except ValueError:
+            return JSONResponse(status_code=400, content={"error": {"code": "invalid_request", "message": "Invalid Content-Length header"}})
+    received = 0
+    original_receive = request._receive
+
+    async def limited_receive():
+        nonlocal received
+        message = await original_receive()
+        if message.get("type") == "http.request":
+            received += len(message.get("body", b""))
+            if received > limit:
+                raise _ProjectVersionBodyTooLarge
+        return message
+
+    request._receive = limited_receive
+    try:
+        return await call_next(request)
+    except _ProjectVersionBodyTooLarge:
+        return JSONResponse(status_code=413, content={"error": {"code": "request_too_large", "message": "Project version request exceeds the configured limit"}})
+
+
 @app.on_event("startup")
 async def initialize_gemini_manager() -> None:
     """Discover credentials early without making a provider/network request."""
@@ -176,6 +210,7 @@ async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
         403: "forbidden",
         404: "not_found",
         409: "conflict",
+        413: "request_too_large",
         422: "validation_error",
         429: "rate_limited",
         503: "service_unavailable",
