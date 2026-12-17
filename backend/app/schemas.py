@@ -137,7 +137,7 @@ class VerificationReport(BaseModel):
 class AnalysisResponse(BaseModel):
     analysis_id: str
     chat_title: str = Field(default="", description="Short title for a chat based on this client request")
-    analysis_status: Literal["complete", "degraded"] = "complete"
+    analysis_status: Literal["complete", "degraded", "mock"] = "complete"
     warnings: list[str] = Field(default_factory=list)
     input: ClientInput
     requirements: list[ExtractedRequirement]

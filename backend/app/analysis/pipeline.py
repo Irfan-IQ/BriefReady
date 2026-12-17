@@ -110,9 +110,10 @@ async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_con
         except Exception as exc:
             warnings.append(f"Technology recommendation failed: {type(exc).__name__}")
 
+    status = "mock" if isinstance(gemini, MockGeminiProvider) else ("degraded" if warnings else "complete")
     response = AnalysisResponse(
         analysis_id=str(uuid4()), chat_title=normalize_generated_title(output.title) or derive_chat_title(client_input.text),
-        analysis_status="degraded" if warnings else "complete", warnings=warnings,
+        analysis_status=status, warnings=warnings,
         input=client_input, requirements=requirements,
         extractor_results=[ExtractorResult(extractor="gemini", requirements=requirements), *check_results],
         questions=output.questions, tasks=tasks, stack_candidates=stack_candidates,

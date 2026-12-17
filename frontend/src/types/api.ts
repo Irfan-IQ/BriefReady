@@ -109,7 +109,7 @@ export interface VerificationReport {
 export interface AnalysisResponse {
   analysis_id: string
   chat_title: string
-  analysis_status: 'complete' | 'degraded'
+  analysis_status: 'complete' | 'degraded' | 'mock'
   warnings: string[]
   input: ClientInput
   requirements: ExtractedRequirement[]
