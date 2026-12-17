@@ -35,6 +35,24 @@ Phase 2 added persistent form, question, submission, and answer models with owne
 
 Phase 1 did not modify production code; existing clarification-ranking tests were not rerun. Phase 2/3 static checks are pending the targeted test run. A live PostgreSQL migration is not yet verified because no test database has been configured.
 
+Phase 4–5 added explicit Pydantic contracts and deterministic answer validation. Phases 6–12 are implemented in the persistent route/service module: ownership, public access, submissions, lifecycle, token rotation, idempotency, and review retrieval.
+
+Phase 6 verification note: private form creation and management use the existing session dependency and owner-scoped project lookup; no second authentication system was introduced.
+
+Phase 7 verification note: public reads resolve only a SHA-256 token digest and expose the published question snapshot.
+
+Phase 8 verification note: submissions validate against stored questions before opening a persistence transaction, and duplicate question answers are prevented by a database constraint.
+
+Phase 9 verification note: expiry is checked on every public request; close and revoke retain private historical submissions while stopping new public access.
+
+Phase 10 verification note: publish and token rotation return the raw token only in the authenticated response; only its digest is persisted.
+
+Phase 11 verification note: public endpoints use bounded existing process-local rate limiting and submissions support durable form-scoped idempotency keys.
+
+Phase 12 verification note: developer retrieval and review operations are owner-scoped, preserve answer JSON, and store review notes separately.
+
+Phase 13 verification note: cross-form IDs are checked in every private lookup, public responses omit review fields, and raw tokens/answers are not logged by this subsystem.
+
 ## Remaining work and blockers
 
 The implementation now covers phases 4–13 with generic contracts, deterministic validation, authenticated management, hashed public tokens, lifecycle controls, durable submissions, idempotency keys, review endpoints, and public rate limits. Verify PostgreSQL-specific migration, locking, and concurrency behavior when a disposable PostgreSQL database is available.
