@@ -188,3 +188,37 @@ def action_brief(payload: ActionBriefInput) -> ActionBriefResult:
 @app.post("/api/v1/technology/rank", response_model=TechnologyRecommendationResult)
 def technology_rank(payload: TechnologyRecommendationInput) -> TechnologyRecommendationResult:
     return rank_candidates(payload)
+
+
+class FocusedClarificationRequest(BaseModel):
+    original_text: str = Field(min_length=1)
+    answered_questions: list[dict[str, str]] = Field(default_factory=list, description="[{question_id, question, answer}]")
+    project_context: str = Field(default="", max_length=25000)
+    project_type: str = "unknown"
+
+
+@app.post("/api/v1/analyze/clarified", response_model=AnalysisResponse)
+async def analyze_with_clarifications(
+    payload: FocusedClarificationRequest,
+    provider: GeminiProvider = Depends(get_analysis_provider),
+) -> AnalysisResponse:
+    """Re-run the pipeline with answered clarifications folded into the source.
+
+    Cheaper than a full re-prompt that rebuilds project context from scratch:
+    the answers are appended to the original text with a clear separator so
+    the LLM upgrades the affected requirements without re-litigating settled
+    scope.
+    """
+    if not payload.answered_questions:
+        raise HTTPException(status_code=422, detail="At least one answered question is required")
+    addendum_lines = ["", "--- Client clarifications ---"]
+    for entry in payload.answered_questions:
+        q = entry.get("question", "").strip()
+        a = entry.get("answer", "").strip()
+        if q and a:
+            addendum_lines.append(f"Q: {q}")
+            addendum_lines.append(f"A: {a}")
+    combined = payload.original_text.rstrip() + "\n" + "\n".join(addendum_lines) + "\n"
+    project_type = payload.project_type if payload.project_type in {"software", "hardware", "other", "unknown"} else "unknown"
+    client_input = ClientInput(text=combined, project_type=project_type)
+    return await analyze(client_input, provider, payload.project_context)
