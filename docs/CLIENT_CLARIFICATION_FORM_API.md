@@ -10,6 +10,8 @@ Lifecycle transitions prevent editing after publication and reject public access
 
 Rotation invalidates the previous token immediately.
 
+Idempotency keys make safe client retries return the original submission.
+
 ## Management
 
 - `POST /` — create a draft. Body: `{project_id,title,description,brief_summary,expires_at,questions}`.
