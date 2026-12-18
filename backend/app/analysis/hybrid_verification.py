@@ -30,6 +30,25 @@ _GENERIC_FACT = {"budget", "cost", "price", "deadline", "launch", "delivery", "p
                  "minimum", "amount", "total", "within", "day", "week", "hour", "time"}
 
 
+def _associated_clauses(source: str, claim: str) -> list[str]:
+    """Locate the capability named by a claim before applying modal markers.
+
+    Coordinated actions can share a subject, but a marker on a neighbouring
+    action must not be promoted to a sentence-wide fact. Ambiguous matches
+    stay with semantic verification.
+    """
+    source = re.sub(r"\bif\b[^,;]+,\s*", lambda match: match.group().replace(",", " "), source, flags=re.I)
+    clauses = [part.strip() for part in re.split(
+        r"\s*(?:;|,(?!\d)|\bbut\b|\bwhile\b|\bwhereas\b|\band\b)\s*", source, flags=re.I
+    ) if part.strip()]
+    claim_words = content_tokens(claim) - {"customer", "user", "staff", "website", "site", "product"}
+    if not claim_words:
+        return []
+    overlaps = [(len(claim_words & content_tokens(part)), part) for part in clauses]
+    best = max((score for score, _ in overlaps), default=0)
+    return [part for score, part in overlaps if score == best] if best else []
+
+
 def _fact_context(text: str, offset: int) -> set[str]:
     boundaries = [0, *[match.end() for match in re.finditer(r";|,(?!\d)|\band\b", text, re.I)], len(text)]
     start = max(value for value in boundaries if value <= offset)
@@ -71,18 +90,19 @@ def _exact_findings(item, evidence_text: str) -> list[tuple[str, str]]:
     if claim_facts and source_facts and ((_UPPER_BOUND.search(evidence_text) and _LOWER_BOUND.search(item.statement)) or
                                          (_LOWER_BOUND.search(evidence_text) and _UPPER_BOUND.search(item.statement))):
         findings.append(("contradicted", "Numerical comparison direction differs from cited evidence"))
-    source_negative = bool(_NEGATION.search(evidence_text))
+    associated = _associated_clauses(evidence_text, item.statement)
+    source_negative = any(_NEGATION.search(part) for part in associated)
+    source_positive = bool(associated) and not source_negative
     capability = item.category in {"feature", "deliverable", "responsibility"}
     if capability and source_negative and item.polarity == "positive" and item.modality != Modality.UNDECIDED:
-        if content_tokens(item.statement) & content_tokens(evidence_text):
-            findings.append(("contradicted", "Cited evidence excludes the claimed capability"))
-    if capability and not source_negative and item.polarity == "negative" and not _UNDECIDED.search(evidence_text):
+        findings.append(("contradicted", "Cited evidence excludes the claimed capability"))
+    if capability and source_positive and item.polarity == "negative" and not any(_UNDECIDED.search(part) for part in associated):
         findings.append(("contradicted", "Claim excludes a capability not excluded by cited evidence"))
-    if _PREFERENCE.search(evidence_text) and item.modality == Modality.REQUIRED:
+    if any(_PREFERENCE.search(part) for part in associated) and item.modality == Modality.REQUIRED:
         findings.append(("contradicted", "A preference was promoted to a mandatory requirement"))
-    if _CONDITIONAL.search(evidence_text) and item.modality == Modality.REQUIRED:
+    if any(_CONDITIONAL.search(part) for part in associated) and item.modality == Modality.REQUIRED:
         findings.append(("contradicted", "A conditional request was promoted to an unconditional requirement"))
-    if _UNDECIDED.search(evidence_text) and item.status == "confirmed" and item.modality != Modality.UNDECIDED:
+    if any(_UNDECIDED.search(part) for part in associated) and item.status == "confirmed" and item.modality != Modality.UNDECIDED:
         findings.append(("unsupported", "An unresolved decision was presented as confirmed"))
     return findings
 
@@ -236,6 +256,11 @@ async def verify_ledger(ledger: RequirementLedger, baseline: VerificationReport,
                 rows.append(scores[joined])
             has_contradiction = any(row["contradiction"] >= settings.semantic_contradiction_threshold for row in rows)
             has_entailment = any(row["entailment"] >= settings.semantic_entailment_threshold for row in rows)
+            cited_pairs = [(segments[segment_index[ref]].text, item.statement) for ref in item.evidence_ids]
+            if len(item.evidence_ids) > 1:
+                cited_pairs.append(joined)
+            cited_entailment = any(scores.get(pair, {}).get("entailment", 0) >=
+                                   settings.semantic_entailment_threshold for pair in cited_pairs)
             if strong_by_id.get(item.id) or any(kind == "contradicted" for kind, _ in exact):
                 state, explanation, method = VerificationState.CONTRADICTED, "Deterministic constraint or polarity conflict", "deterministic"
             elif any(kind == "unsupported" for kind, _ in exact):
@@ -247,7 +272,10 @@ async def verify_ledger(ledger: RequirementLedger, baseline: VerificationReport,
             elif has_contradiction:
                 state, explanation, method = VerificationState.CONTRADICTED, "Relevant evidence contradicts the claim", "nli"
             elif has_entailment:
-                state, explanation, method = VerificationState.SUPPORTED, "Relevant evidence entails the claim", "nli"
+                if cited_entailment:
+                    state, explanation, method = VerificationState.SUPPORTED, "Cited evidence entails the claim", "nli"
+                else:
+                    state, explanation, method = VerificationState.UNCERTAIN, "Retrieved support is not in the displayed evidence", "nli"
             elif rows and all(row["neutral"] >= settings.semantic_entailment_threshold for row in rows):
                 state, explanation, method = VerificationState.UNSUPPORTED, "Relevant evidence does not establish the claim", "nli"
             else:

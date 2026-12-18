@@ -103,6 +103,39 @@ def test_exact_constraints_and_modality_override_nli_entailment():
     assert equivalent.requirement_results[0].state == "supported"
 
 
+def test_markers_apply_to_their_own_action_only():
+    cases = [
+        ("Customers can browse products but must not register.",
+         "Customers can browse products.", "entailment"),
+        ("Ordering is required while modern design is preferred.",
+         "Ordering is required.", "entailment"),
+        ("Customers must order products, and if demand grows add analytics.",
+         "Customers must order products.", "entailment"),
+    ]
+    for source, statement, label in cases:
+        _, report = run(source, [record("R1", statement)], {(source, statement): label})
+        assert report.requirement_results[0].state == "supported"
+        assert not report.requirement_results[0].deterministic_findings
+
+
+def test_explicit_exclusion_overrides_entailment():
+    source = "Customers must not register."
+    statement = "Customers can register."
+    _, report = run(source, [record("R1", statement)], {(source, statement): "entailment"})
+    assert report.requirement_results[0].state == "contradicted"
+
+
+def test_retrieved_support_does_not_validate_irrelevant_displayed_evidence():
+    source = "The website uses blue branding. Customers can browse products."
+    statement = "Customers can browse products."
+    _, report = run(source, [record("R1", statement)],
+                    {("Customers can browse products.", statement): "entailment"})
+    result = report.requirement_results[0]
+    assert result.state == "uncertain"
+    assert result.cited_evidence_ids == ["S001"]
+    assert "S002" in result.retrieved_evidence_ids
+
+
 def test_reverse_coverage_finds_one_missing_action_without_promoting_it():
     source = "Hello team. Customers can browse products, view prices and place orders."
     records = [record("R1", "Customers can browse products.", "S002"),
