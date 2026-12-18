@@ -4,6 +4,7 @@ import { Dashboard } from './routes/Dashboard'
 import { ProjectOverview } from './routes/ProjectOverview'
 import { Conversation } from './routes/Conversation'
 import { WorkspaceOverview } from './routes/WorkspaceOverview'
+import { PublicClarificationPage } from './routes/PublicClarificationPage'
 import { LoginPage } from './routes/auth/LoginPage'
 import { SignupPage } from './routes/auth/SignupPage'
 import { SettingsPage } from './routes/auth/SettingsPage'
@@ -54,6 +55,7 @@ function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
+          <Route path="/clarification/:token" element={<PublicClarificationPage />} />
           <Route path="/" element={<AppLayout />}>
             <Route index element={<Dashboard />} />
             <Route path="about" element={<AboutPage />} />

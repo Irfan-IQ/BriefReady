@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, Copy, FileText, HelpCircle, History, Layers3, MessageCircle, MoreVertical, Send, Sparkles, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardList, Clock3, Copy, FileText, HelpCircle, History, Layers3, MessageCircle, MoreVertical, Send, Sparkles, Zap } from 'lucide-react'
 import { FloatingMenu } from '../components/FloatingMenu'
 import { BriefEditor } from '../components/BriefEditor'
 import { MustHaveFeatures } from '../components/MustHaveFeatures'
@@ -8,10 +8,14 @@ import { Modal } from '../components/Modal'
 import { RequirementReview } from '../components/RequirementReview'
 import { requirementStatusCopy } from '../components/requirementStatusCopy'
 import { QuestionsPanel } from '../components/QuestionsPanel'
+import { ClarificationFormBuilder } from '../components/ClarificationFormBuilder'
+import { ClarificationFormManager } from '../components/ClarificationFormManager'
 import { ActionPlan } from '../components/ActionPlan'
 import { StackPanel } from '../components/StackPanel'
 import { ChangesTab } from '../components/ChangesTab'
 import { useAnalysisLoading } from '../components/analysisLoadingContext'
+import { useAuth } from '../lib/auth'
+import { clarificationFormApi } from '../lib/clarificationFormApi'
 import { useApi, useProject, useRun, useRuns } from '../lib/hooks'
 import type { ClarificationQuestion, RequirementStatus } from '../types/api'
 
@@ -40,6 +44,61 @@ export function WorkspaceOverview() {
   const [followUpOpen, setFollowUpOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const { state: authState } = useAuth()
+  const [formBuilderOpen, setFormBuilderOpen] = useState(false)
+  const [formBuilderQuestions, setFormBuilderQuestions] = useState<ClarificationQuestion[]>([])
+  const [editingFormId, setEditingFormId] = useState<string | null>(null)
+  const [formManagementOpen, setFormManagementOpen] = useState(false)
+  const [projectFormsCount, setProjectFormsCount] = useState<number>(0)
+  const [formNotice, setFormNotice] = useState('')
+  const isGuestOrUnauthenticated = authState.kind !== 'user'
+  const isStandalone = projectId === 'standalone'
+  const canCreateForm = !isGuestOrUnauthenticated && !isStandalone
+
+  useEffect(() => {
+    if (!canCreateForm) return
+    let cancelled = false
+    clarificationFormApi.listProjectForms(projectId).then((forms) => {
+      if (!cancelled) setProjectFormsCount(forms.length)
+    }).catch(() => {
+      // Non-fatal: keep count at 0
+    })
+    return () => { cancelled = true }
+  }, [canCreateForm, projectId])
+
+  function handleLaunchFormBuilder(selectedQuestions: ClarificationQuestion[]) {
+    setFormNotice('')
+    if (isGuestOrUnauthenticated) {
+      setFormNotice('Sign in to create and manage client clarification forms.')
+      return
+    }
+    if (isStandalone) {
+      setFormNotice('Save this analysis to a project to create a client clarification form.')
+      return
+    }
+    if (selectedQuestions.length === 0) {
+      setFormNotice('No suggested questions are available to include in a form.')
+      return
+    }
+    setQuestionsOpen(false)
+    setEditingFormId(null)
+    setFormBuilderQuestions(selectedQuestions)
+    setFormBuilderOpen(true)
+  }
+
+  function handleOpenFormManagement() {
+    setFormNotice('')
+    if (isGuestOrUnauthenticated) {
+      setFormNotice('Sign in to manage client clarification forms and responses.')
+      return
+    }
+    if (isStandalone) {
+      setFormNotice('Save this analysis to a project to manage client clarification forms.')
+      return
+    }
+    setFormManagementOpen(true)
+  }
+
   const [error, setError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
@@ -205,6 +264,33 @@ export function WorkspaceOverview() {
         </div>
         {shownQuestions.length ? <div className="br-question-list">{shownQuestions.map((item) => <div className="br-question-row" key={item.id}><span>{item.question}</span><button type="button" aria-label={`Copy question: ${item.question}`} title="Copy question" onClick={() => void copyQuestion(item)}><Copy size={16} /></button><button type="button" aria-label="Open all questions" title="Open full question panel" onClick={() => openQuestions(item.id)}><Send size={16} /></button></div>)}</div> : <p className="br-empty">No clarification questions for this request.</p>}
         {response.questions.length > 3 && <button type="button" className="br-see-all br-see-all-btn" onClick={() => openQuestions(null)}>View All Questions <ArrowRight size={14} /></button>}
+        <div className="br-clarification-form-card">
+          <div className="br-clarification-form-card-head">
+            <span className="br-clarification-form-icon" aria-hidden><ClipboardList size={18} /></span>
+            <div className="br-clarification-form-copy">
+              <strong>Client Clarification Form</strong>
+              <p>Turn these questions into a shareable form and collect answers from your client.</p>
+            </div>
+          </div>
+          <div className="br-clarification-form-actions">
+            <button
+              type="button"
+              className="primary-button br-clarification-form-btn"
+              onClick={() => handleLaunchFormBuilder(response.questions)}
+              disabled={response.questions.length === 0}
+            >
+              Create clarification form
+            </button>
+            <button
+              type="button"
+              className="br-clarification-form-link"
+              onClick={handleOpenFormManagement}
+            >
+              Manage forms and responses{canCreateForm && projectFormsCount > 0 ? ` (${projectFormsCount})` : ''}
+            </button>
+          </div>
+          {formNotice && <p className="br-inline-notice" role="status">{formNotice}</p>}
+        </div>
       </section>
 
       {followUpOpen ? <form className="br-composer" onSubmit={(event) => void submitFollowUp(event)}><input aria-label="Follow-up details" placeholder="Ask a follow-up or add more details..." value={followUp} onChange={(event) => setFollowUp(event.target.value)} /><button type="submit" aria-label="Analyze follow-up" className="br-send" disabled={busy || !followUp.trim()}><ArrowRight size={19} /></button></form> : <button type="button" className="br-continue-conversation" onClick={() => setFollowUpOpen(true)}>Continue conversation <ArrowRight size={15} /></button>}
@@ -241,8 +327,45 @@ export function WorkspaceOverview() {
       title="Suggested clarification questions"
       subtitle="Adjust priorities, re-rank, and draft clarification messages."
     >
-      <QuestionsPanel projectId={projectId} chatId={chatId} runId={runId} questions={response.questions} focusQuestionId={focusedQuestionId} />
+      <QuestionsPanel
+        projectId={projectId}
+        chatId={chatId}
+        runId={runId}
+        questions={response.questions}
+        focusQuestionId={focusedQuestionId}
+        onCreateForm={handleLaunchFormBuilder}
+      />
     </Modal>
+
+    <ClarificationFormBuilder
+      open={formBuilderOpen}
+      onClose={() => {
+        setFormBuilderOpen(false)
+        setEditingFormId(null)
+      }}
+      projectId={projectId}
+      projectName={project?.name}
+      runId={runId}
+      initialQuestions={formBuilderQuestions}
+      existingFormId={editingFormId}
+      onPublished={() => setProjectFormsCount((c) => c + 1)}
+      onOpenManagement={() => setFormManagementOpen(true)}
+    />
+
+    <ClarificationFormManager
+      open={formManagementOpen}
+      onClose={() => setFormManagementOpen(false)}
+      projectId={projectId}
+      chatId={chatId}
+      onEditDraft={(fid) => {
+        setEditingFormId(fid)
+        setFormBuilderQuestions([])
+        setFormBuilderOpen(true)
+      }}
+      onApplied={() => {
+        setNotice('Clarification answers applied to project.')
+      }}
+    />
 
     <Modal
       open={openPane === 'plan'}
