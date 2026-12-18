@@ -36,8 +36,10 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
                           source: NormalizedInput, segments: list[SourceSegment], spacy_source,
                           regex_source, project_context: str, telemetry: PipelineTelemetry,
                           key: str, settings: Settings, embedder, nli, source_task,
-                          deadline: float, progress: Callable[[str, dict], None] | None = None) -> AnalysisResponse:
+                          deadline: float, progress: Callable[[str, dict], None] | None = None,
+                          auxiliary_warnings: list[str] | None = None) -> AnalysisResponse:
     ledger, warnings = build_ledger(output, segments)
+    warnings.extend(auxiliary_warnings or [])
     if isinstance(gemini, MockGeminiProvider):
         warnings.append("Preview mode: this is a mock response; no LLM generated this brief.")
     telemetry.stop("extract")
@@ -59,7 +61,8 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
     source_error = None
     if source_task is not None:
         try:
-            source_vectors = await asyncio.wait_for(source_task, max(0.001, deadline - monotonic()))
+            source_vectors = await asyncio.wait_for(
+                source_task, max(0.001, deadline - monotonic() - settings.analysis_finalization_reserve_seconds))
         except Exception as exc:
             source_error = f"Source embedding unavailable ({type(exc).__name__})"
     try:
@@ -143,7 +146,8 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
 
     try:
         (tasks, action_warning), (stacks, tech_warning) = await asyncio.wait_for(
-            asyncio.gather(action(), technology()), max(0.001, deadline - monotonic()))
+            asyncio.gather(action(), technology()),
+            max(0.001, deadline - monotonic() - settings.analysis_finalization_reserve_seconds))
     except TimeoutError:
         tasks, stacks = [], []
         action_warning = "Secondary outputs exceeded the analysis deadline."
@@ -229,14 +233,16 @@ async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, proje
     source_task = (asyncio.create_task(embedder.embed([segment.text for segment in segments[:settings.semantic_max_source_segments]], settings.semantic_deadline_seconds))
                    if embedder is not None and len(segments) > 5 and len(source.source_text) <= settings.semantic_max_input_chars else None)
     numbered = "\n".join(f"[{s.id}] {s.normalized_text}" for s in segments)
+    auxiliary = [asyncio.create_task(run_local(function, source.source_text))
+                 for function in (extract_spacy, extract_regex)]
     try:
-        output, spacy_source, regex_source = await asyncio.wait_for(asyncio.gather(
-        gemini.extract(numbered, project_context) if project_context else gemini.extract(numbered),
-        run_local(extract_spacy, source.source_text),
-        run_local(extract_regex, source.source_text),
-        return_exceptions=True,
-        ), min(settings.analysis_extraction_budget_seconds, max(0.001, deadline - monotonic())))
+        output = await asyncio.wait_for(
+            gemini.extract(numbered, project_context) if project_context else gemini.extract(numbered),
+            min(settings.analysis_extraction_budget_seconds,
+                max(0.001, deadline - monotonic() - settings.analysis_finalization_reserve_seconds)))
     except TimeoutError as exc:
+        for task in auxiliary:
+            task.cancel()
         if source_task is not None:
             source_task.cancel()
         telemetry.set("analysis_status", "failed")
@@ -244,6 +250,29 @@ async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, proje
         telemetry.stop("total")
         telemetry.emit()
         raise GeminiServiceUnavailable("Initial extraction exceeded the analysis deadline") from exc
+    except Exception as exc:
+        for task in auxiliary:
+            task.cancel()
+        telemetry.set("analysis_status", "failed")
+        telemetry.set("failure_type", getattr(exc, "category", type(exc).__name__))
+        telemetry.stop("total")
+        telemetry.emit()
+        if isinstance(exc, GeminiServiceUnavailable):
+            raise
+        raise GeminiServiceUnavailable("The LLM could not generate a valid brief; please try again.") from exc
+    auxiliary_budget = max(0, min(1.0, deadline - monotonic() - settings.analysis_finalization_reserve_seconds))
+    done, pending = await asyncio.wait(auxiliary, timeout=auxiliary_budget)
+    for task in pending:
+        task.cancel()
+    auxiliary_warnings = []
+    auxiliary_results = []
+    for name, task in zip(("spaCy", "regex"), auxiliary):
+        if task in done and not task.cancelled() and task.exception() is None:
+            auxiliary_results.append(task.result())
+        else:
+            auxiliary_results.append([])
+            auxiliary_warnings.append(f"{name} auxiliary extraction was unavailable or exceeded its bounded time.")
+    spacy_source, regex_source = auxiliary_results
     if isinstance(output, AtomicExtraction):
         telemetry.set("provider_duration_ms", getattr(gemini, "last_model_duration_ms", None))
         telemetry.set("provider_usage", getattr(gemini, "last_usage", {}))
@@ -251,7 +280,7 @@ async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, proje
         telemetry.set("credential_failovers", getattr(gemini, "last_run_stats", {}).get("failovers", 0))
         return await _analyze_atomic(client_input, gemini, output, source, segments, spacy_source,
                                      regex_source, project_context, telemetry, key if cache_scope else "",
-                                     settings, embedder, nli, source_task, deadline, progress)
+                                     settings, embedder, nli, source_task, deadline, progress, auxiliary_warnings)
     if source_task is not None:
         source_task.cancel()
     telemetry.set("provider_duration_ms", getattr(gemini, "last_model_duration_ms", None))
@@ -278,7 +307,7 @@ async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, proje
         # Never manufacture a rule-based brief after a failed model response.
         raise GeminiServiceUnavailable("The LLM could not generate a valid brief; please try again.") from exc
 
-    warnings = []
+    warnings = list(auxiliary_warnings)
     if isinstance(gemini, MockGeminiProvider):
         warnings.append("Preview mode: this is a mock response; no LLM generated this brief.")
 

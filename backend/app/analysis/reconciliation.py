@@ -166,19 +166,31 @@ async def reconcile(ledger: RequirementLedger, report: VerificationReport,
     accepted = {item.id: item.model_dump() for item in ledger.requirements
                 if item.verification.state == VerificationState.SUPPORTED}
     warnings = []
+    candidate = ledger
+    staged: list[tuple[ReconciliationOperation, str | None]] = []
     for operation in batch.operations:
-        if deadline - monotonic() <= settings.analysis_finalization_reserve_seconds:
-            warnings.append("Reconciliation verification stopped at the analysis deadline.")
-            break
         try:
-            candidate = _candidate(ledger, operation, authorized, omissions)
+            next_candidate = _candidate(candidate, operation, authorized, omissions)
+            changed_id = next_candidate.requirements[-1].id if operation.operation == "add" else operation.requirement_id
+            candidate = next_candidate
+            staged.append((operation, changed_id))
+            if operation.requirement_id:
+                authorized.discard(operation.requirement_id)
+        except Exception as exc:
+            warnings.append(f"Reconciliation patch rejected: {type(exc).__name__}.")
+    if staged:
+        try:
+            remaining = deadline - monotonic() - settings.analysis_finalization_reserve_seconds
+            if remaining <= 0:
+                raise TimeoutError("Reconciliation verification deadline")
             baseline, results = await asyncio.wait_for(run_local(
                 verify_brief, source, render_brief(candidate), candidate.public_requirements(),
-                spacy_source, regex_source, project_context),
-                deadline - monotonic() - settings.analysis_finalization_reserve_seconds)
+                spacy_source, regex_source, project_context), remaining)
+            remaining = deadline - monotonic() - settings.analysis_finalization_reserve_seconds
+            if remaining <= 0:
+                raise TimeoutError("Reconciliation verification deadline")
             candidate_report = await asyncio.wait_for(
-                verify_ledger(candidate, baseline, settings, embedder, nli),
-                deadline - monotonic() - settings.analysis_finalization_reserve_seconds)
+                verify_ledger(candidate, baseline, settings, embedder, nli), remaining)
             if any(candidate.get(key) is None or candidate.get(key).model_dump() != value
                    for key, value in accepted.items()):
                 raise ValueError("Accepted requirement changed")
@@ -188,31 +200,22 @@ async def reconcile(ledger: RequirementLedger, report: VerificationReport,
                        {VerificationState.CONTRADICTED, VerificationState.UNSUPPORTED}}
             if new_bad - old_bad:
                 raise ValueError("Patch introduced an unsupported claim")
-            if operation.operation in {"add", "update"}:
-                changed = next(item for item in candidate.requirements
-                               if item.id == (operation.requirement_id or candidate.requirements[-1].id))
-                if changed.verification.state != VerificationState.SUPPORTED:
+            for operation, changed_id in staged:
+                if operation.operation in {"add", "update"} and candidate.get(changed_id).verification.state != VerificationState.SUPPORTED:
                     raise ValueError("Patch did not verify as supported")
-            if operation.operation == "add" and len(candidate.requirements) <= len(ledger.requirements):
-                raise ValueError("Addition was lost")
-            if operation.operation == "add" and any(
-                finding.segment_id == operation.omission_segment_id and finding.state == "potential_omission"
-                for finding in candidate_report.coverage_findings):
-                raise ValueError("Addition did not cover the omitted clause")
-            if operation.operation == "update" and not (old_bad - new_bad):
-                raise ValueError("Update did not resolve the disputed claim")
-            if operation.operation == "mark_uncertain" and candidate.get(operation.requirement_id).verification.state in {
-                VerificationState.CONTRADICTED, VerificationState.UNSUPPORTED}:
-                raise ValueError("Uncertain mark did not resolve the claim")
+                if operation.operation == "add" and any(
+                    finding.segment_id == operation.omission_segment_id and finding.state == "potential_omission"
+                    for finding in candidate_report.coverage_findings):
+                    raise ValueError("Addition did not cover the omitted clause")
+                if operation.operation == "update" and changed_id in new_bad:
+                    raise ValueError("Update did not resolve the disputed claim")
+                if operation.operation == "mark_uncertain" and changed_id in new_bad:
+                    raise ValueError("Uncertain mark did not resolve the claim")
             ledger, report, check_results = candidate, candidate_report, results
-            accepted = {item.id: item.model_dump() for item in ledger.requirements
-                        if item.verification.state == VerificationState.SUPPORTED}
-            if operation.requirement_id:
-                authorized.discard(operation.requirement_id)
             attempt.accepted = True
             attempt.outcome = "improved"
         except Exception as exc:
-            warnings.append(f"Reconciliation patch rejected: {type(exc).__name__}.")
+            warnings.append(f"Reconciliation batch rejected: {type(exc).__name__}.")
     attempt.issues_after = sum(item.verification.state in {VerificationState.CONTRADICTED,
                                                             VerificationState.UNSUPPORTED}
                                for item in ledger.requirements)

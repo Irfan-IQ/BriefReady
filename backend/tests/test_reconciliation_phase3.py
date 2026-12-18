@@ -68,7 +68,7 @@ def test_invalid_omission_and_duplicate_are_rejected():
                     modality="required", polarity="positive", evidence_ids=["S002"]), {"R002"}, {"S002"})
 
 
-def test_reconcile_reverifies_each_patch_and_preserves_accepted(monkeypatch):
+def test_reconcile_batches_valid_patches_and_preserves_accepted(monkeypatch):
     ledger, report = fixture()
     original = ledger.get("R001").model_dump()
     batch = ReconciliationBatch(operations=[
@@ -85,7 +85,10 @@ def test_reconcile_reverifies_each_patch_and_preserves_accepted(monkeypatch):
     def fake_verify(source, brief, requirements, *args):
         return VerificationReport(status="passed"), []
 
+    semantic_calls = []
+
     async def fake_semantic(candidate, baseline, *args):
+        semantic_calls.append(len(candidate.requirements))
         for item in candidate.requirements:
             item.verification.state = (VerificationState.CONTRADICTED if "$7,000" in item.statement
                                        else VerificationState.SUPPORTED)
@@ -107,6 +110,66 @@ def test_reconcile_reverifies_each_patch_and_preserves_accepted(monkeypatch):
     assert result.get("R002").statement == "Budget is $5,000."
     assert result.get("R003").statement == "Staff can update inventory."
     assert checked.revision_history[0].accepted
+    assert semantic_calls == [3]
+
+
+def test_rejected_reconciliation_batch_leaves_original_ledger_unchanged(monkeypatch):
+    ledger, report = fixture()
+    original = ledger.model_dump()
+    provider = MockGeminiProvider(reconciliations=[ReconciliationBatch(operations=[
+        ReconciliationOperation(operation="update", requirement_id="R002",
+                                statement="Budget is $6,000.", evidence_ids=["S003"]),
+    ])])
+
+    async def reject(candidate, baseline, *args):
+        raise ValueError("unsupported patch")
+
+    monkeypatch.setattr("app.analysis.reconciliation.verify_ledger", reject)
+    result, _, _, warnings = asyncio.run(reconcile(
+        ledger, report, [], provider=provider, source=NormalizedInput(SOURCE, SOURCE, "client"),
+        spacy_source=[], regex_source=[], project_context="", settings=Settings(),
+        embedder=None, nli=None, deadline=monotonic() + 10))
+    assert result.model_dump() == original
+    assert any("rejected" in warning for warning in warnings)
+
+
+def test_slow_auxiliary_extractors_do_not_discard_gemini(monkeypatch):
+    from app.analysis import pipeline
+
+    original_run_local = pipeline.run_local
+
+    async def slow_auxiliary(function, *args):
+        if function in (pipeline.extract_spacy, pipeline.extract_regex):
+            await asyncio.sleep(2)
+        return await original_run_local(function, *args)
+
+    monkeypatch.setattr(pipeline, "run_local", slow_auxiliary)
+    output = AtomicExtraction(requirements=[requirement("R001", "Customers can browse products.", "S001")])
+    response = asyncio.run(analyze(ClientInput(text=SOURCE), MockGeminiProvider(output),
+                                   settings=Settings(semantic_mode="off", analysis_max_revisions=0,
+                                                     analysis_deadline_seconds=3)))
+    assert response.requirements[0].statement == "Customers can browse products."
+    assert any("auxiliary extraction" in warning for warning in response.warnings)
+
+
+def test_verification_deadline_after_extraction_returns_qualified_result(monkeypatch):
+    from app.analysis import pipeline
+
+    original_run_local = pipeline.run_local
+
+    async def slow_verifier(function, *args):
+        if function is pipeline.verify_brief:
+            await asyncio.sleep(0.2)
+        return await original_run_local(function, *args)
+
+    monkeypatch.setattr(pipeline, "run_local", slow_verifier)
+    output = AtomicExtraction(requirements=[requirement("R001", "Customers can browse products.", "S001")])
+    response = asyncio.run(analyze(ClientInput(text=SOURCE), MockGeminiProvider(output),
+                                   settings=Settings(semantic_mode="off", analysis_max_revisions=0,
+                                                     analysis_verification_budget_seconds=0.01)))
+    assert response.requirements[0].verification["state"] == "supported"
+    assert response.verification.status == "limited"
+    assert any("Grounding checks could not complete" in warning for warning in response.warnings)
 
 
 def test_reconciliation_timeout_preserves_ledger():
