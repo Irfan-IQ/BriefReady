@@ -9,7 +9,7 @@
 - [x] Phase 1 — Integration Audit and Architecture Contracts
 - [x] Phase 2 — Structured Question Types and Intelligent Options
 - [x] Phase 3 — Stable Requirement References and Question Provenance
-- [ ] Phase 4 — Generate Editable Form Drafts from Option B
+- [x] Phase 4 — Generate Editable Form Drafts from Option B
 - [ ] Phase 5 — Client Answer Review and Application Tracking
 - [ ] Phase 6 — Convert Client Answers into Traceable Evidence
 - [ ] Phase 7 — Integrate Answer Verification and Project Ledger Updates
@@ -35,3 +35,9 @@
 - Created `backend/app/clarification_form_integration.py` with `QuestionProvenance`, `RequirementRevisionRef`, `build_question_provenance()`, `ledger_fingerprint()`, `check_provenance_freshness()`, `mark_provenance_on_edit()`, `sanitize_provenance_for_duplicate()`, and `strip_untrusted_provenance()`.
 - Updated `backend/app/routes/clarification_form.py` to strip forged `_integration_provenance` from manual form/question creation, flag substantive draft edits as `needs_review` while preserving `original_snapshot`, keep reordering neutral, sanitize duplicated drafts, and add `POST /manage/{form_id}/questions/{question_id}/confirm-linkage`.
 - Test run (`test_clarification_provenance.py`, `test_clarification_form_contracts.py`, `test_clarification_form_regressions.py`): **15 passed, 0 failed**.
+
+## Phase 4 Notes & Tests
+
+- Added `FormSuggestionsRequest`, `SuggestedFormQuestion`, `FormSuggestionsResponse`, `GenerateFormRequest`, `build_form_suggestions()`, and `suggestions_to_question_creates()` in `backend/app/clarification_form_integration.py`.
+- Added `POST /api/v1/clarification-form/projects/{project_id}/suggestions` and `POST /api/v1/clarification-form/projects/{project_id}/generate` in `backend/app/routes/clarification_form.py`, enforcing project ownership + Gmail project access, TOPSIS order, stale-ledger fingerprint rejection (409), atomic draft creation without auto-publishing, and publish-time provenance validation.
+- Test run (`test_clarification_form_generation.py`, `test_clarification_provenance.py`, `test_clarification_form_contracts.py`, `test_clarification_form_regressions.py`, `test_platform.py`): **23 passed, 0 failed**.
