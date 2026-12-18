@@ -1114,11 +1114,24 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .migration-banner .guest-banner-close { color: var(--color-unclear); }
 
 /* Shared chat composer */
+.composer-wrap { margin-bottom: 20px; }
+.composer-wrap .composer-shell, .br-shell .composer-wrap .project-composer { margin-bottom: 0; }
 .composer-shell { padding: 0; overflow: hidden; margin-bottom: 20px; }
 .composer-shell .intake-form { padding: 12px 14px 10px; }
 .composer-shell textarea { display:block; width:100%; min-height:112px; max-height:360px; resize:none; padding:9px 10px; border:0; outline:0; background:transparent; color:var(--color-text); font:inherit; font-size:14px; line-height:1.55; }
 .composer-shell .intake-actions,.project-composer .intake-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:nowrap; margin:0; padding:0; border:0; }
-.composer-shell .intake-actions-left { min-width:0; }
+.composer-shell .intake-actions-left { min-width:0; gap:6px; }
+.composer-icon-btn { flex:none; display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:32px; height:32px; padding:0 8px; border:1px solid var(--color-border); border-radius:9px; background:var(--color-surface); color:var(--color-muted); cursor:pointer; transition:background .15s, color .15s, border-color .15s; }
+.composer-icon-btn:hover:not(:disabled) { background:var(--color-primary-soft); color:var(--color-primary); border-color:var(--color-border-strong); }
+.composer-icon-btn:disabled { opacity:.48; cursor:not-allowed; }
+.composer-voice-btn.is-recording { background:#fef2f2; border-color:#fca5a5; color:#dc2626; animation:composer-pulse 1.4s ease-in-out infinite; }
+.composer-voice-btn.is-recording:hover:not(:disabled) { background:#fee2e2; color:#b91c1c; border-color:#f87171; }
+.composer-voice-timer { font-size:11px; font-weight:650; font-variant-numeric:tabular-nums; }
+.composer-status-note { margin-top:8px; font-size:12px; color:var(--color-primary); font-weight:500; }
+.composer-hint { display:inline-flex; align-items:center; gap:7px; margin:10px 4px 0; padding:5px 11px; border-radius:999px; background:var(--color-primary-soft); border:1px solid var(--color-border); color:var(--color-muted); font-size:12px; line-height:1.4; }
+.composer-hint svg { flex:none; color:var(--color-primary); }
+.composer-hint strong { color:var(--color-ink); font-weight:600; }
+@keyframes composer-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.25); } 50% { box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.08); } }
 .composer-submit { flex:none; display:grid; place-items:center; width:34px; height:34px; margin-left:auto; border:0; border-radius:10px; background:var(--color-primary); color:#fff; cursor:pointer; }
 .composer-submit:hover:not(:disabled) { background:var(--color-primary-hover); }
 .composer-submit:disabled { opacity:.48; cursor:not-allowed; }
