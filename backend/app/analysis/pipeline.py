@@ -203,8 +203,26 @@ def _requirements(output: GeminiBrief, text: str, source_id: str) -> list[Extrac
     return requirements
 
 
+def _validate_source_segments(
+    segments: list[SourceSegment],
+    source_text: str,
+    source_id: str,
+) -> list[SourceSegment]:
+    if not segments:
+        raise ValueError("source_segments cannot be empty")
+    for seg in segments:
+        if seg.source_id != source_id:
+            raise ValueError(f"Segment {seg.id} source_id mismatch")
+        if seg.start < 0 or seg.end > len(source_text) or seg.end <= seg.start:
+            raise ValueError(f"Segment {seg.id} has out-of-bounds offsets")
+        if source_text[seg.start:seg.end] != seg.text:
+            raise ValueError(f"Segment {seg.id} text does not match canonical source slice")
+    return segments
+
+
 async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, project_context: str = "", *, settings: Settings | None = None,
-                        cache_scope: str = "", progress: Callable[[str, dict], None] | None = None) -> AnalysisResponse:
+                        cache_scope: str = "", progress: Callable[[str, dict], None] | None = None,
+                        source_segments: list[SourceSegment] | None = None) -> AnalysisResponse:
     """Extract a requirement ledger, check signals, and compose the public response."""
     source = normalize_plain_text(client_input)
     telemetry = PipelineTelemetry(source_id=source.source_id)
@@ -212,7 +230,7 @@ async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, proje
     settings = settings or get_settings()
     deadline = monotonic() + settings.analysis_deadline_seconds
     key = _key(client_input, gemini, project_context, settings, cache_scope)
-    if cache_scope and not isinstance(gemini, MockGeminiProvider):
+    if cache_scope and source_segments is None and not isinstance(gemini, MockGeminiProvider):
         cached = get_cached(key)
         if cached is not None:
             telemetry.set("cache_hit", True)
@@ -225,7 +243,11 @@ async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, proje
     if progress:
         progress("analysis_started", {"source_id": source.source_id})
     telemetry.start("preprocess")
-    segments = segment_source(source.source_text, source.source_id)
+    segments = (
+        _validate_source_segments(source_segments, source.source_text, source.source_id)
+        if source_segments is not None
+        else segment_source(source.source_text, source.source_id)
+    )
     telemetry.stop("preprocess")
     if progress:
         progress("source_processed", {"segment_count": len(segments)})
@@ -427,11 +449,13 @@ def _key(client_input: ClientInput, gemini: GeminiProvider, project_context: str
 
 async def analyze(client_input: ClientInput, gemini: GeminiProvider, project_context: str = "", *,
                   settings: Settings | None = None, cache_scope: str = "",
-                  progress: Callable[[str, dict], None] | None = None) -> AnalysisResponse:
+                  progress: Callable[[str, dict], None] | None = None,
+                  source_segments: list[SourceSegment] | None = None) -> AnalysisResponse:
     settings = settings or get_settings()
-    if not cache_scope or isinstance(gemini, MockGeminiProvider) or progress:
+    if not cache_scope or isinstance(gemini, MockGeminiProvider) or progress or source_segments is not None:
         return await _analyze_once(client_input, gemini, project_context, settings=settings,
-                                   cache_scope=cache_scope, progress=progress)
+                                   cache_scope=cache_scope, progress=progress,
+                                   source_segments=source_segments)
     key = (asyncio.get_running_loop(), _key(client_input, gemini, project_context, settings, cache_scope))
     task = _inflight.get(key)
     if task is None:

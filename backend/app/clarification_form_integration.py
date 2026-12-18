@@ -713,3 +713,390 @@ def fail_submission_application(
         record.failure_code = failure_code
         record.lease_expires_at = None
         db.commit()
+
+
+MAX_CLARIFICATION_ANSWERS = 25
+MAX_CLARIFICATION_SOURCE_CHARS = 12000
+
+
+class NormalizedClarificationAnswer(BaseModel):
+    question_id: str
+    answer_id: str
+    form_id: str
+    submission_id: str
+    question_text: str
+    question_type: str
+    unit: str | None = None
+    original_value: Any
+    selected_option_ids: list[str] = Field(default_factory=list)
+    selected_labels: list[str] = Field(default_factory=list)
+    other_text: str | None = None
+    meaningful: bool
+    unresolved_reason: str | None = None
+    rendered_response: str
+    stable_requirement_ids: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ClarificationManifestEntry(BaseModel):
+    segment_id: str
+    form_id: str
+    submission_id: str
+    answer_id: str
+    question_id: str
+    question_type: str
+    stable_requirement_ids: list[str] = Field(default_factory=list)
+    original_value: Any
+    block_start: int
+    block_end: int
+    answer_start: int
+    answer_end: int
+
+
+class ClarificationSourceBundle(BaseModel):
+    source_id: str
+    source_format: Literal["clarification_structured_v1"] = "clarification_structured_v1"
+    canonical_text: str
+    segments: list[Any] = Field(default_factory=list)
+    normalized_answers: list[NormalizedClarificationAnswer] = Field(default_factory=list)
+    skipped_question_ids: list[str] = Field(default_factory=list)
+    manifest: list[ClarificationManifestEntry] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+def normalize_stored_answer(
+    *,
+    form_id: str,
+    submission_id: str,
+    question_id: str,
+    question_text: str,
+    question_type: str,
+    options: list[dict[str, Any]] | None,
+    validation_config: dict[str, Any] | None,
+    source_metadata: dict[str, Any] | None,
+    answer_id: str,
+    answer_value: Any,
+) -> NormalizedClarificationAnswer:
+    """Normalize a persisted ClarificationFormAnswer against its immutable published question."""
+    prov = get_question_provenance(source_metadata)
+    stable_ids = list(prov.stable_requirement_ids) if prov else []
+    unit = (validation_config or {}).get("unit")
+    warnings: list[str] = []
+
+    if answer_value is None:
+        return NormalizedClarificationAnswer(
+            question_id=question_id,
+            answer_id=answer_id,
+            form_id=form_id,
+            submission_id=submission_id,
+            question_text=question_text,
+            question_type=question_type,
+            unit=unit,
+            original_value=answer_value,
+            meaningful=False,
+            unresolved_reason="omitted",
+            rendered_response="",
+            stable_requirement_ids=stable_ids,
+        )
+
+    if question_type in {QuestionType.SINGLE_CHOICE.value, QuestionType.MULTIPLE_CHOICE.value}:
+        option_map = {str(opt.get("id")): str(opt.get("label")) for opt in (options or []) if isinstance(opt, dict)}
+        selected_ids = list(answer_value.get("selected", [])) if isinstance(answer_value, dict) else []
+        other_text = answer_value.get("other_text") if isinstance(answer_value, dict) else None
+        if isinstance(other_text, str):
+            other_text = other_text.strip() or None
+
+        if not selected_ids or selected_ids == ["__unsure__"]:
+            return NormalizedClarificationAnswer(
+                question_id=question_id,
+                answer_id=answer_id,
+                form_id=form_id,
+                submission_id=submission_id,
+                question_text=question_text,
+                question_type=question_type,
+                unit=unit,
+                original_value=answer_value,
+                selected_option_ids=selected_ids,
+                meaningful=False,
+                unresolved_reason="unsure" if "__unsure__" in selected_ids else "empty",
+                rendered_response="",
+                stable_requirement_ids=stable_ids,
+            )
+
+        labels: list[str] = []
+        parts: list[str] = []
+        for sid in selected_ids:
+            if sid == "__unsure__":
+                warnings.append(f"Question {question_id} included unsure alongside concrete selections.")
+                continue
+            if sid == "__other__":
+                if other_text:
+                    labels.append(f"Other ({other_text})")
+                    parts.append(f"Other ({other_text})")
+                continue
+            label = option_map.get(sid)
+            if label is None:
+                warnings.append(f"Unknown stored option identifier '{sid}' on question {question_id}.")
+                continue
+            labels.append(label)
+            parts.append(label)
+
+        if not parts:
+            return NormalizedClarificationAnswer(
+                question_id=question_id,
+                answer_id=answer_id,
+                form_id=form_id,
+                submission_id=submission_id,
+                question_text=question_text,
+                question_type=question_type,
+                unit=unit,
+                original_value=answer_value,
+                selected_option_ids=selected_ids,
+                selected_labels=labels,
+                other_text=other_text,
+                meaningful=False,
+                unresolved_reason="unknown_options",
+                rendered_response="",
+                stable_requirement_ids=stable_ids,
+                warnings=warnings,
+            )
+        rendered = f"Client selected: {', '.join(parts)}."
+        return NormalizedClarificationAnswer(
+            question_id=question_id,
+            answer_id=answer_id,
+            form_id=form_id,
+            submission_id=submission_id,
+            question_text=question_text,
+            question_type=question_type,
+            unit=unit,
+            original_value=answer_value,
+            selected_option_ids=selected_ids,
+            selected_labels=labels,
+            other_text=other_text,
+            meaningful=True,
+            rendered_response=rendered,
+            stable_requirement_ids=stable_ids,
+            warnings=warnings,
+        )
+
+    if question_type == QuestionType.BOOLEAN.value:
+        if not isinstance(answer_value, bool):
+            return NormalizedClarificationAnswer(
+                question_id=question_id,
+                answer_id=answer_id,
+                form_id=form_id,
+                submission_id=submission_id,
+                question_text=question_text,
+                question_type=question_type,
+                original_value=answer_value,
+                meaningful=False,
+                unresolved_reason="invalid_type",
+                rendered_response="",
+                stable_requirement_ids=stable_ids,
+                warnings=[f"Expected boolean answer on question {question_id}."],
+            )
+        return NormalizedClarificationAnswer(
+            question_id=question_id,
+            answer_id=answer_id,
+            form_id=form_id,
+            submission_id=submission_id,
+            question_text=question_text,
+            question_type=question_type,
+            original_value=answer_value,
+            meaningful=True,
+            rendered_response=f"Client answered: {'Yes' if answer_value else 'No'}.",
+            stable_requirement_ids=stable_ids,
+        )
+
+    if question_type == QuestionType.NUMBER.value:
+        if isinstance(answer_value, bool) or not isinstance(answer_value, (int, float)):
+            return NormalizedClarificationAnswer(
+                question_id=question_id,
+                answer_id=answer_id,
+                form_id=form_id,
+                submission_id=submission_id,
+                question_text=question_text,
+                question_type=question_type,
+                unit=unit,
+                original_value=answer_value,
+                meaningful=False,
+                unresolved_reason="invalid_type",
+                rendered_response="",
+                stable_requirement_ids=stable_ids,
+                warnings=[f"Expected numeric answer on question {question_id}."],
+            )
+        num_str = str(int(answer_value)) if isinstance(answer_value, float) and answer_value.is_integer() else str(answer_value)
+        suffix = f" {unit}" if unit else ""
+        return NormalizedClarificationAnswer(
+            question_id=question_id,
+            answer_id=answer_id,
+            form_id=form_id,
+            submission_id=submission_id,
+            question_text=question_text,
+            question_type=question_type,
+            unit=unit,
+            original_value=answer_value,
+            meaningful=True,
+            rendered_response=f"Client answered: {num_str}{suffix}.",
+            stable_requirement_ids=stable_ids,
+        )
+
+    # short_text, long_text, date
+    text_val = str(answer_value).strip()
+    if not text_val:
+        return NormalizedClarificationAnswer(
+            question_id=question_id,
+            answer_id=answer_id,
+            form_id=form_id,
+            submission_id=submission_id,
+            question_text=question_text,
+            question_type=question_type,
+            original_value=answer_value,
+            meaningful=False,
+            unresolved_reason="empty",
+            rendered_response="",
+            stable_requirement_ids=stable_ids,
+        )
+    normalized_inline = " ".join(line.strip() for line in text_val.splitlines() if line.strip())
+    return NormalizedClarificationAnswer(
+        question_id=question_id,
+        answer_id=answer_id,
+        form_id=form_id,
+        submission_id=submission_id,
+        question_text=question_text,
+        question_type=question_type,
+        original_value=answer_value,
+        meaningful=True,
+        rendered_response=f"Client answered: {normalized_inline}",
+        stable_requirement_ids=stable_ids,
+    )
+
+
+def build_clarification_source_bundle(
+    *,
+    application_id: str,
+    form: Any,
+    submission: Any,
+    selected_question_ids: list[str],
+) -> ClarificationSourceBundle:
+    """Build a deterministic canonical clarification source, manifest, and answer-aware segments."""
+    from app.analysis.segments import SourceSegment
+
+    if len(selected_question_ids) > MAX_CLARIFICATION_ANSWERS:
+        raise ApplicationPolicyError(
+            422,
+            f"Too many answers selected ({len(selected_question_ids)}); maximum is {MAX_CLARIFICATION_ANSWERS}.",
+            "selection_too_large",
+        )
+
+    selected_set = set(selected_question_ids)
+    answers_by_qid = {a.question_id: a for a in submission.answers}
+    ordered_questions = [q for q in sorted(form.questions, key=lambda x: x.display_order) if q.id in selected_set]
+
+    normalized_list: list[NormalizedClarificationAnswer] = []
+    skipped: list[str] = []
+    all_warnings: list[str] = []
+
+    for q in ordered_questions:
+        ans = answers_by_qid.get(q.id)
+        if ans is None:
+            skipped.append(q.id)
+            continue
+        norm = normalize_stored_answer(
+            form_id=form.id,
+            submission_id=submission.id,
+            question_id=q.id,
+            question_text=q.question_text,
+            question_type=q.question_type,
+            options=q.options or [],
+            validation_config=q.validation_config or {},
+            source_metadata=q.source_metadata or {},
+            answer_id=ans.id,
+            answer_value=ans.answer_value,
+        )
+        normalized_list.append(norm)
+        all_warnings.extend(norm.warnings)
+        if not norm.meaningful:
+            skipped.append(q.id)
+
+    meaningful_items = [item for item in normalized_list if item.meaningful]
+    if not meaningful_items:
+        raise ApplicationPolicyError(
+            422,
+            "Selected answers contain no meaningful resolved responses (only omitted or unsure values).",
+            "no_meaningful_answers",
+        )
+
+    source_id = f"clarification:{application_id}"
+    chunks: list[str] = []
+    segments: list[SourceSegment] = []
+    manifest: list[ClarificationManifestEntry] = []
+    cursor = 0
+
+    for idx, item in enumerate(meaningful_items, 1):
+        if idx > 1:
+            chunks.append("\n\n")
+            cursor += 2
+        q_line = f"Question: {' '.join(item.question_text.split())}"
+        a_line = item.rendered_response
+        block = f"{q_line}\n{a_line}"
+        block_start = cursor
+        block_end = block_start + len(block)
+        answer_start = block_start + len(q_line) + 1
+        answer_end = block_end
+        chunks.append(block)
+        cursor = block_end
+
+        seg_id = f"c{idx}"
+        segments.append(
+            SourceSegment(
+                source_id=source_id,
+                id=seg_id,
+                text=block,
+                normalized_text=block,
+                start=block_start,
+                end=block_end,
+                order=idx - 1,
+                origin={
+                    "kind": "clarification_answer",
+                    "question_id": item.question_id,
+                    "answer_id": item.answer_id,
+                    "question_type": item.question_type,
+                    "stable_requirement_ids": ",".join(item.stable_requirement_ids),
+                },
+            )
+        )
+        manifest.append(
+            ClarificationManifestEntry(
+                segment_id=seg_id,
+                form_id=item.form_id,
+                submission_id=item.submission_id,
+                answer_id=item.answer_id,
+                question_id=item.question_id,
+                question_type=item.question_type,
+                stable_requirement_ids=item.stable_requirement_ids,
+                original_value=item.original_value,
+                block_start=block_start,
+                block_end=block_end,
+                answer_start=answer_start,
+                answer_end=answer_end,
+            )
+        )
+
+    canonical_text = "".join(chunks)
+    if len(canonical_text) > MAX_CLARIFICATION_SOURCE_CHARS:
+        raise ApplicationPolicyError(
+            422,
+            f"Selected answers exceed the maximum processing size ({len(canonical_text)} > {MAX_CLARIFICATION_SOURCE_CHARS} chars). Select fewer answers.",
+            "source_too_large",
+        )
+
+    return ClarificationSourceBundle(
+        source_id=source_id,
+        canonical_text=canonical_text,
+        segments=segments,
+        normalized_answers=normalized_list,
+        skipped_question_ids=skipped,
+        manifest=manifest,
+        warnings=list(dict.fromkeys(all_warnings)),
+    )

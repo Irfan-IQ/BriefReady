@@ -11,7 +11,7 @@
 - [x] Phase 3 — Stable Requirement References and Question Provenance
 - [x] Phase 4 — Generate Editable Form Drafts from Option B
 - [x] Phase 5 — Client Answer Review and Application Tracking
-- [ ] Phase 6 — Convert Client Answers into Traceable Evidence
+- [x] Phase 6 — Convert Client Answers into Traceable Evidence
 - [ ] Phase 7 — Integrate Answer Verification and Project Ledger Updates
 - [ ] Phase 8 — Complete Integration APIs, Security and Reliability
 - [ ] Phase 9 — End-to-End Testing and Final Integration Documentation
@@ -47,3 +47,9 @@
 - Added `ClarificationFormApplication` model in `backend/app/models.py` and Alembic migration `0014_clarification_applications` (down_revision `0013_project_requirement_ledger`) with `(submission_id, idempotency_key)` uniqueness and partial unique index preventing duplicate `completed` applications per submission.
 - Added `claim_submission_application()`, `finalize_submission_application()`, and `fail_submission_application()` in `backend/app/clarification_form_integration.py` enforcing reviewed-only selection, persisted answer validation, idempotent replay/conflict detection, short claim transactions, and lease-expiry recovery.
 - Test run (`test_clarification_applications.py`, `test_clarification_form_generation.py`, `test_clarification_provenance.py`, `test_project_ledger_migration.py`): **7 passed, 0 failed**.
+
+## Phase 6 Notes & Tests
+
+- Added `normalize_stored_answer()` and `build_clarification_source_bundle()` in `backend/app/clarification_form_integration.py` covering all 7 answer types, published option label resolution, `"__other__"` preservation, `"__unsure__"`/empty exclusion, `False`/`0` preservation, `clarification:<application_id>` source IDs, exact offset manifests, answer-aware `SourceSegment`s, and input bounds (`MAX_CLARIFICATION_ANSWERS=25`, `MAX_CLARIFICATION_SOURCE_CHARS=12000`).
+- Updated `backend/app/analysis/pipeline.py` to accept and validate explicit `source_segments` against canonical source slices and bypass plain-text caching for specialized clarification segmentation.
+- Test run (`test_clarification_evidence.py`, `test_clarification_applications.py`, `test_atomic_foundation.py`): **13 passed, 0 failed**.
