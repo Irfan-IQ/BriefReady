@@ -58,3 +58,15 @@ curl -X POST http://localhost:8000/api/v1/clarification-form/PUBLIC_TOKEN/submit
 ```
 
 Validation failures return HTTP 422. Missing/expired/revoked public forms return 404. Unauthorized private resources return 401/404 according to the existing application conventions.
+
+
+## Option B Integration Endpoints
+
+- `POST /projects/{project_id}/suggestions` — preview TOPSIS-ranked Option B questions with `answer_spec`, `provenance`, `ledger_fingerprint`, and private `proposed_brief_summary`.
+- `POST /projects/{project_id}/generate` — atomically create an editable `draft` form from selected suggestions (validates `expected_ledger_fingerprint`, returns `409` on stale state).
+- `POST /manage/{form_id}/questions/{question_id}/confirm-linkage` — owner confirmation of requirement linkage after substantive draft edits.
+- `POST /manage/{form_id}/submissions/{submission_id}/apply-preview` — deterministic preview of selected persisted answers, linked requirements, and eligibility without calling Gemini.
+- `POST /manage/{form_id}/submissions/{submission_id}/apply` — apply selected reviewed answers (`{question_ids, request_token, expected_ledger_fingerprint?, chat_id?}`) through Option B and reconcile into `Project.requirement_ledger`.
+- `GET /manage/{form_id}/submissions/{submission_id}/application` — retrieve durable application status, `resulting_analysis_run_id`, `result_summary`, and `failure_code`.
+
+Error codes: `409` (`submission_not_reviewed`, `stale_project_state`, `idempotency_conflict`, `already_applied`, `application_in_progress`, `attempt_superseded`), `422` (`empty_selection`, `invalid_selection`, `no_meaningful_answers`, `selection_too_large`, `source_too_large`), `503` (`provider_unavailable`), `504` (`provider_timeout`).

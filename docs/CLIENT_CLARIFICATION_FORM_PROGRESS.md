@@ -64,3 +64,8 @@ Phase 2 test record: `tests/test_clarification_form_contracts.py` passed 9/9. Ex
 The implementation now covers phases 4–14 with generic contracts, deterministic validation, authenticated management, hashed public tokens, lifecycle controls, durable submissions, idempotency keys, review endpoints, public rate limits, and frontend/Option B handover documentation. Verify PostgreSQL-specific migration, locking, and concurrency behavior when a disposable PostgreSQL database is available.
 
 The earlier compile-only verification and unavailable-dependency note describe the pre-fix environment. Subsequent targeted runtime regressions for clarification submissions and expiration handling passed 3/3 in the existing backend virtual environment. Live PostgreSQL migration and concurrency verification remain unverified. No frontend, analysis pipeline, conversion subsystem, or Version Tracker files were changed.
+
+
+## Option B Integration Status
+
+Option B integration (structured `answer_spec`s, stable requirement provenance, draft generation, durable application tracking, traceable evidence conversion, verification-gated reconciliation, and full APIs) is now implemented. See `docs/CLIENT_CLARIFICATION_INTEGRATION_PROGRESS.md`.

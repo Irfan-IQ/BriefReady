@@ -1,14 +1,20 @@
-# Future Option B Integration Boundary
+# Option B Pipeline Integration
 
-The future flow is:
+The Client Clarification Form subsystem is integrated with Option B through `backend/app/clarification_form_integration.py` while keeping `backend/app/clarification_forms.py` independent of analysis schemas:
 
 ```text
-Question generator -> pipeline adapter -> generic question definitions -> clarification form service
-Persisted answers -> human review -> future answer-to-evidence adapter -> Option B pipeline
+Option B (project_outputs / AnalysisRun)
+   -> ClarificationQuestion + answer_spec (Phase 2)
+   -> build_form_suggestions() + QuestionProvenance (Phases 3-4)
+   -> ClarificationForm draft -> publish -> public submit -> developer review
+
+Reviewed ClarificationFormSubmission
+   -> claim_submission_application() (Phase 5)
+   -> build_clarification_source_bundle() + answer-aware SourceSegments (Phase 6)
+   -> analyze() + hybrid verification + reconcile_clarification_into_ledger() (Phase 7)
+   -> atomic Message + AnalysisRun + BriefVersion + Project.requirement_ledger + project_outputs()
 ```
 
-The adapter supplies `question_text`, one of the explicit question types, options, validation configuration, ordering, and optional schema-versioned `source_metadata`. The form service owns persistence, validation, publication, sharing, submission, and review. It does not import the analysis engine, require an `AnalysisRun`, create canonical requirement IDs, infer types, call Gemini, update `Project.shared_context`, or trigger analysis.
-
-The future answer adapter is responsible for interpreting reviewed answers, associating them with future requirement identities, updating evidence, and requesting reanalysis/semantic verification. No current analysis contract is assumed by this subsystem.
-
-The current clarification-form implementation does not generate questions or interpret answers. Its persisted answers remain generic JSON and its submission policy/idempotency rules are independent of the analysis and conversion contracts.
+- Manual forms without `_integration_provenance` continue to work unchanged.
+- Public endpoints never trigger Gemini, never mutate project state, and never expose `provenance`, `stable_id`, or `developer_note`.
+- See `docs/CLIENT_CLARIFICATION_INTEGRATION_ARCHITECTURE.md` for full contract and security details.

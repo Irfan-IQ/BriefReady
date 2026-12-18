@@ -14,7 +14,7 @@
 - [x] Phase 6 — Convert Client Answers into Traceable Evidence
 - [x] Phase 7 — Integrate Answer Verification and Project Ledger Updates
 - [x] Phase 8 — Complete Integration APIs, Security and Reliability
-- [ ] Phase 9 — End-to-End Testing and Final Integration Documentation
+- [x] Phase 9 — End-to-End Testing and Final Integration Documentation
 
 ## Phase 1 Notes & Baseline Tests
 
@@ -66,3 +66,11 @@
 - Added `ApplyPreviewRequest`, `ApplyPreviewResponse`, `ApplySubmissionRequest`, `ApplySubmissionResponse`, `ApplicationStatusResponse`, and `build_apply_preview()` in `backend/app/clarification_form_integration.py`.
 - Added `POST /manage/{form_id}/submissions/{submission_id}/apply-preview`, `POST /manage/{form_id}/submissions/{submission_id}/apply`, and `GET /manage/{form_id}/submissions/{submission_id}/application` in `backend/app/routes/clarification_form.py` with project ownership + Gmail access checks, error envelope preservation, and no private answer/token logging.
 - Test run (`test_clarification_integration_api.py`, `test_clarification_reconciliation.py`, `test_clarification_form_contracts.py`, `test_clarification_form_regressions.py`, `test_platform.py`, `test_auth.py`): **35 passed, 0 failed**.
+
+## Phase 9 Notes & Final Verification
+
+- Added `backend/tests/test_clarification_e2e_workflow.py` covering the full 20-step E2E workflow (Option B analysis -> ledger -> suggestions -> draft generation -> edits -> publish -> anonymous public submit -> review -> apply-preview -> apply -> verified ledger update -> downstream outputs -> idempotent replay).
+- **PostgreSQL 18 verification**: Upgraded `0001..0014_clarification_applications`, downgraded `0014 -> 0013_project_requirement_ledger`, and re-upgraded `0013 -> 0014` on disposable database `briefready_test_clarification` (note: `alembic_version.version_num` was widened to `VARCHAR(64)` because pre-existing revision `0011_clarification_submission_limits` is 36 chars).
+- **Full backend test suite** (`ANALYSIS_PROVIDER=mock GEMINI_MOCK_MODE=true SEMANTIC_MODE=off`): **326 passed, 1 failed, 0 skipped** (the single failure is the pre-existing macOS/Windows-backslash test `tests/test_converters_docx.py::test_legacy_doc_adapter_uses_isolated_subprocess_and_docx_converter`; all clarification, analysis, ledger, auth, platform, and engine tests passed).
+- **Live Gemini smoke test**: Not executed (no live `GEMINI_API_KEY` configured in environment; live inference remains unverified).
+- Updated `CLIENT_CLARIFICATION_FORM_API.md`, `CLIENT_CLARIFICATION_FORM_ARCHITECTURE.md`, `CLIENT_CLARIFICATION_FORM_FRONTEND_INTEGRATION.md` (16-step handover), `CLIENT_CLARIFICATION_FORM_PIPELINE_INTEGRATION.md`, and `CLIENT_CLARIFICATION_FORM_PROGRESS.md`.
