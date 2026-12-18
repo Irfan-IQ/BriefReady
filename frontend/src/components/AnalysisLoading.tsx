@@ -4,19 +4,19 @@ import { useLocation } from 'react-router-dom'
 import { AnalysisLoadingContext } from './analysisLoadingContext'
 import './analysis-loading.css'
 
-type LoadingState = { id: number; target: string | null; ready: boolean; started: number }
+type LoadingState = { id: number; target: string | null; ready: boolean; started: number; stage: string }
 const widths = [82, 64, 90, 58, 76, 70]
 const minimumDuration = 3300
-const progressTimeScale = 20000
 
 export function AnalysisLoadingProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<LoadingState | null>(null)
   const nextId = useRef(0)
-  const start = useCallback(() => setState({ id: ++nextId.current, target: null, ready: false, started: performance.now() }), [])
-  const complete = useCallback((target: string) => setState((value) => value && { ...value, target }), [])
+  const start = useCallback(() => setState({ id: ++nextId.current, target: null, ready: false, started: performance.now(), stage: 'Analyzing request' }), [])
+  const stage = useCallback((stage: string) => setState((value) => value && { ...value, stage }), [])
+  const complete = useCallback((target: string) => setState((value) => value && { ...value, target, stage: 'Analysis saved' }), [])
   const fail = useCallback(() => setState(null), [])
   const ready = useCallback((path: string) => setState((value) => value?.target === path && !value.ready ? { ...value, ready: true } : value), [])
-  return <AnalysisLoadingContext.Provider value={{ start, complete, fail, ready }}>
+  return <AnalysisLoadingContext.Provider value={{ start, stage, complete, fail, ready }}>
     {children}
     {state && createPortal(<LoadingScreen key={state.id} state={state} close={fail} />, document.body)}
   </AnalysisLoadingContext.Provider>
@@ -62,24 +62,21 @@ function LoadingScreen({ state, close }: { state: LoadingState; close: () => voi
     return () => window.clearTimeout(timer)
   }, [canReveal, close, reducedMotion])
 
-  // Approach completion gradually while the request runs; only real readiness reaches 100%.
-  const progress = canReveal ? 100 : 100 * elapsed / (elapsed + progressTimeScale)
-  const progressLabel = canReveal ? '100' : (Math.floor(progress * 10) / 10).toFixed(1)
-  const completedRows = canReveal ? widths.length : Math.min(widths.length - 1, Math.floor(progress / (100 / widths.length)))
+  const completedRows = canReveal ? widths.length : 0
 
   return <div className={`analysis-loading ${revealing ? 'analysis-loading-reveal' : ''} ${reducedMotion ? 'analysis-loading-reduced' : ''}`} role="status" aria-live="polite" aria-label="Writing your brief">
     <div className="analysis-loading-bg" />
     <div className="analysis-loading-card" ref={card} style={movement ? { transform: movement } : undefined}>
-      <div className="analysis-loading-head"><span>Writing your brief</span><b>{progressLabel}%</b></div>
-      <div className="analysis-loading-track"><i style={{ transform: `scaleX(${progress / 100})` }} /></div>
+      <div className="analysis-loading-head"><span>Writing your brief</span><b>{state.stage}</b></div>
+      <div className="analysis-loading-track"><i style={{ transform: `scaleX(${canReveal ? 1 : 0})` }} /></div>
       <div className="analysis-loading-rows" aria-hidden="true">{widths.map((width, index) => {
-        const rowProgress = reducedMotion ? 0 : Math.min(1, Math.max(0, progress / (100 / widths.length) - index))
+        const rowProgress = canReveal ? 1 : 0
         return <div className={`analysis-loading-row ${index < completedRows ? 'done' : ''}`} key={index}>
           <span className="analysis-loading-check"><svg viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 6.5 5 9l4.5-5.5" /></svg></span>
           <span className="analysis-loading-bar"><i style={{ width: `${width}%`, transform: `scaleX(${canReveal ? 1 : rowProgress})` }} /></span>
         </div>
       })}</div>
-      <p className="analysis-loading-note">Gemini is preparing your brief. This can take a little time.</p>
+      <p className="analysis-loading-note">{state.stage}. This can take a little time.</p>
     </div>
   </div>
 }

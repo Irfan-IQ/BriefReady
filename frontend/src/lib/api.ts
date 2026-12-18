@@ -23,7 +23,7 @@ export interface BriefReadyApi {
     chat_id?: string | null
     input: ClientInput
     request_token: string
-  }): Promise<QuickAnalysisResult>
+  }, onProgress?: (stage: string) => void): Promise<QuickAnalysisResult>
   getProjectContext(projectId: string): Promise<ProjectContext>
   saveProjectContext(projectId: string, sharedContext: string): Promise<ProjectContext>
   getProjectKnowledge(projectId: string): Promise<ProjectKnowledge>
@@ -35,7 +35,7 @@ export interface BriefReadyApi {
   renameChat(projectId: string, chatId: string, title: string): Promise<Chat>
   deleteChat(projectId: string, chatId: string): Promise<void>
   listAnalyses(projectId: string, chatId: string): Promise<AnalysisRunSummary[]>
-  createAnalysis(projectId: string, chatId: string, input: ClientInput): Promise<AnalysisRun>
+  createAnalysis(projectId: string, chatId: string, input: ClientInput, onProgress?: (stage: string) => void): Promise<AnalysisRun>
   getAnalysis(projectId: string, chatId: string, runId: string): Promise<AnalysisRun>
   listBriefVersions(projectId: string, chatId: string, runId: string): Promise<BriefVersion[]>
   saveBriefVersion(projectId: string, chatId: string, runId: string, content: string, baseVersion: number): Promise<BriefVersion>

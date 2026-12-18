@@ -26,6 +26,7 @@ import type {
 } from '../types/engines'
 import { deriveChatTitle } from './titles'
 import type { BriefReadyApi, QuickAnalysisResult } from './api'
+import { readAnalysisStream } from './analysisStream'
 
 export const GUEST_STORAGE_KEY = 'briefready:guest:v1'
 const QUICK_TOKEN_STORAGE_KEY = 'briefready:guest:quick-tokens:v1'
@@ -248,13 +249,14 @@ function fallbackAnalysis(input: ClientInput, runId: string): AnalysisResponse {
   }
 }
 
-async function runStatelessAnalysis(input: ClientInput, runId: string, projectContext = ''): Promise<AnalysisResponse> {
+async function runStatelessAnalysis(input: ClientInput, runId: string, projectContext = '',
+                                    onProgress?: (stage: string) => void): Promise<AnalysisResponse> {
   if (isMockEnv) {
     return fallbackAnalysis(input, runId)
   }
   let response: Response
   try {
-    response = await fetch(`${baseUrl}/api/v1/analyze`, {
+    response = await fetch(`${baseUrl}/api/v1/analyze/stream`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(projectContext ? { input, project_context: projectContext } satisfies StatelessAnalysisRequest : input),
@@ -266,7 +268,7 @@ async function runStatelessAnalysis(input: ClientInput, runId: string, projectCo
     const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null
     throw new Error(body?.error?.message || `Analysis failed (${response.status})`)
   }
-  const parsed = (await response.json()) as AnalysisResponse
+  const parsed = await readAnalysisStream(response, onProgress)
   return { ...parsed, analysis_id: runId }
 }
 
@@ -645,7 +647,7 @@ export const guestStore: BriefReadyApi = {
       }))
   },
 
-  async createAnalysis(projectId, chatId, input) {
+  async createAnalysis(projectId, chatId, input, onProgress) {
     if (!input.text.trim()) throw new Error('Client request is required')
     const snapshotBefore = loadSnapshot()
     const chatsBefore = snapshotBefore.chats[projectId] ?? []
@@ -659,7 +661,7 @@ export const guestStore: BriefReadyApi = {
       project_type: project.project_type,
       deadline: project.deadline,
     }) : ''
-    let analysisResponse = await runStatelessAnalysis(input, runId, projectContext)
+    let analysisResponse = await runStatelessAnalysis(input, runId, projectContext, onProgress)
 
     // Reload snapshot after async analysis in case another local tab wrote meanwhile.
     const snapshot = loadSnapshot()
@@ -703,7 +705,7 @@ export const guestStore: BriefReadyApi = {
     return requireItem(runs.find((item) => item.id === runId), 'Analysis')
   },
 
-  async quickAnalysis({ project_id, chat_id, input, request_token }): Promise<QuickAnalysisResult> {
+  async quickAnalysis({ project_id, chat_id, input, request_token }, onProgress): Promise<QuickAnalysisResult> {
     if (!input.text.trim()) throw new Error('Client request is required')
 
     const tokens = loadQuickTokens()
@@ -739,7 +741,7 @@ export const guestStore: BriefReadyApi = {
       createdChat = true
     }
 
-    const run = await this.createAnalysis(projectId, chatId, input)
+    const run = await this.createAnalysis(projectId, chatId, input, onProgress)
     if (createdChat && run.response.chat_title?.trim()) {
       const snapshot = loadSnapshot()
       const chat = (snapshot.chats[projectId] ?? []).find((item) => item.id === chatId)

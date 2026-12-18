@@ -4,7 +4,7 @@
 .analysis-loading-card { position: relative; width: 392px; max-width: 88vw; padding: 17px 20px 20px; border: 1px solid #ddd0f2; border-radius: 18px; background: #fff; color: #1a1446; box-shadow: 0 28px 56px -21px rgba(76, 29, 149, .35); transform-origin: center; animation: analysis-card-in .6s cubic-bezier(.2,.8,.2,1) both; transition: transform 1s cubic-bezier(.7,0,.2,1), background .6s, border-color .6s, box-shadow .6s; }
 .analysis-loading-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 13px; }
 .analysis-loading-head span { font: 700 17px var(--font-display, Inter, sans-serif); }
-.analysis-loading-head b { font: 700 23px var(--font-display, Inter, sans-serif); color: #6d28d9; font-variant-numeric: tabular-nums; }
+.analysis-loading-head b { font: 600 13px var(--font-display, Inter, sans-serif); color: #6d28d9; text-align: right; }
 .analysis-loading-track { height: 5px; margin-bottom: 14px; overflow: hidden; border-radius: 14px; background: #eee6fb; }
 .analysis-loading-track i { display: block; width: 100%; height: 100%; transform-origin: left; background: linear-gradient(90deg, #8b4fe0, #6d28d9); }
 .analysis-loading-track { position: relative; }

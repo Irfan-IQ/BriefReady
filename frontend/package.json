@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:mock": "node scripts/test-mock-api.mjs",
+    "test:stream": "node scripts/test-analysis-stream.mjs",
     "test:real-api": "node scripts/test-real-api.mjs",
     "preview": "vite preview"
   },

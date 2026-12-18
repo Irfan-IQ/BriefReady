@@ -79,7 +79,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         chat_id: chatId ?? null,
         input: { text, source_id: 'client_request', project_type: defaultProjectType ?? 'unknown' },
         request_token: requestToken,
-      })
+      }, analysisLoading.stage)
       onAfterSubmit?.()
       const path = result.project_id ? `/app/p/${result.project_id}/c/${result.chat_id}/r/${result.run.id}` : `/app/c/${result.chat_id}/r/${result.run.id}`
       analysisLoading.complete(path)

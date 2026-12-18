@@ -337,6 +337,10 @@ async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, proje
         verification.revision_stop_reason = "deadline"
         revision_warnings = ["Legacy revision exceeded the analysis deadline; the checked draft was preserved."]
     warnings.extend(revision_warnings)
+    if auxiliary_warnings:
+        verification.limitations.extend(auxiliary_warnings)
+        if verification.status == "passed":
+            verification.status = "limited"
     if verification.issues:
         warnings.append(f"The final LLM draft has {len(verification.issues)} potential grounding issue(s). Review the verification details.")
     warnings.extend(verification.limitations)

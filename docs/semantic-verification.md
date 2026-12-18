@@ -30,3 +30,13 @@ Provision models at build time or mount a persistent model directory. Runtime in
 `requirements-semantic.txt` adds NumPy, ONNX Runtime, and Hugging Face Tokenizers but no PyTorch. Runtime dependency download size, cold start, warm latency, and peak memory have **not been measured on the deployment host**. The evaluation script prints cold first-case latency, mean warm latency, and peak process RSS when `psutil` is available, along with labelled-case accuracy. Install `psutil` only for that optional measurement. These numbers must be collected on the actual target CPU before choosing a memory plan or latency target. No real-model benchmark was run in the Phase 2 unit test environment because the ONNX assets and runtime packages are absent there.
 
 The service uses one process-local model instance and one CPU worker per model. Source embeddings are cached by model ID and source text. Inference requests have deadlines and bounded concurrency. A timed-out native inference may continue in its worker; the worker permit is held until it completes. Requests that arrive while that worker is busy return an incomplete semantic result instead of opening an unbounded queue.
+
+## Live Gemini extraction diagnostic
+
+From `backend/`, run the diagnostic only when you intend to send your local input file to Gemini:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/diagnose_gemini_extraction.py --live --input-file .\my-request.txt --model gemini-3.8-flash
+```
+
+Repeat `--model` to compare model IDs available to your account. The script reports each model ID, elapsed time, success or failure category, returned input and output token counts, and whether the response parsed as `AtomicExtraction`. It prints neither the document nor API keys. A timeout records a timeout; it does not establish that a model ID is invalid. Each model choice makes one live extraction call and can incur provider charges.

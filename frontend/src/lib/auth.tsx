@@ -178,8 +178,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       renameChat: async (projectId, chatId, title) => (await resolveAdapter()).renameChat(projectId, chatId, title),
       deleteChat: async (projectId, chatId) => (await resolveAdapter()).deleteChat(projectId, chatId),
       listAnalyses: async (projectId, chatId) => (await resolveAdapter()).listAnalyses(projectId, chatId),
-      createAnalysis: async (projectId, chatId, input) => (await resolveAdapter()).createAnalysis(projectId, chatId, input),
-      quickAnalysis: async (body) => (await resolveAdapter()).quickAnalysis(body),
+      createAnalysis: async (projectId, chatId, input, onProgress) => (await resolveAdapter()).createAnalysis(projectId, chatId, input, onProgress),
+      quickAnalysis: async (body, onProgress) => (await resolveAdapter()).quickAnalysis(body, onProgress),
       getAnalysis: async (projectId, chatId, runId) => (await resolveAdapter()).getAnalysis(projectId, chatId, runId),
       listBriefVersions: async (projectId, chatId, runId) => (await resolveAdapter()).listBriefVersions(projectId, chatId, runId),
       saveBriefVersion: async (projectId, chatId, runId, content, baseVersion) =>

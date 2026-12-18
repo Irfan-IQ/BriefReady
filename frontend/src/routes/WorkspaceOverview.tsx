@@ -125,7 +125,7 @@ export function WorkspaceOverview() {
     if (!response || !projectId || !chatId || !followUp.trim()) return
     setBusy(true); setError(''); analysisLoading.start()
     try {
-      const result = await api.createAnalysis(projectId, chatId, { ...response.input, text: `${response.input.text.trim()}\n\nFollow-up: ${followUp.trim()}` })
+      const result = await api.createAnalysis(projectId, chatId, { ...response.input, text: `${response.input.text.trim()}\n\nFollow-up: ${followUp.trim()}` }, analysisLoading.stage)
       const path = projectId === 'standalone' ? `/app/c/${chatId}/r/${result.id}` : `/app/p/${projectId}/c/${chatId}/r/${result.id}`
       analysisLoading.complete(path)
       navigate(path)
