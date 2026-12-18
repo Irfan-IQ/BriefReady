@@ -13,11 +13,11 @@
 - [x] Phase 5 — Meaningful Snapshot Detection and Versioning Policy
 
 ### Batch 2 (Phases 6–10)
-- [ ] Phase 6 — Version Comparison Contracts
-- [ ] Phase 7 — Exact Matching and Stable Requirement Identity
-- [ ] Phase 8 — Semantic Matching of Unmatched Requirements
-- [ ] Phase 9 — Requirement Change Classification
-- [ ] Phase 10 — Contradiction and Conflict Detection
+- [x] Phase 6 — Version Comparison Contracts
+- [x] Phase 7 — Exact Matching and Stable Requirement Identity
+- [x] Phase 8 — Semantic Matching of Unmatched Requirements
+- [x] Phase 9 — Requirement Change Classification
+- [x] Phase 10 — Contradiction and Conflict Detection
 
 ### Batch 3 (Phases 11–15)
 - [ ] Phase 11 — Comparison Graph Data Generation
@@ -33,3 +33,8 @@
 - **Phase 3** (`test_canonical_snapshots.py`, `test_project_versions_api.py`, `test_project_versions.py`): **9 passed, 0 failed**. Added `CanonicalLedgerSnapshot`, `build_canonical_snapshot()`, `validate_canonical_snapshot()`, `is_canonical_snapshot()`, and reserved format guard (`project_requirement_ledger`).
 - **Phase 4** (`test_version_capture_service.py` + suite): **10 passed, 0 failed**. Refactored `ProjectVersionService.create_in_transaction()` and added `capture_project_version()`.
 - **Phase 5** (`test_versioning_policy.py` + suite): **11 passed, 0 failed**. Added `semantic_state_fingerprint()`, `latest_canonical_version()`, and `capture_if_meaningful_change()` with baseline capture and no-op/reordering suppression.
+- **Phase 6** (`test_comparison_contracts.py`): **1 passed, 0 failed**. Added `VersionComparisonResult`, `RequirementChange`, `ConflictItem`, `ComparisonSummaryCounts`, `GraphNode`, `GraphEdge`, `ComparisonGraph`, and `unsupported_comparison_result()`.
+- **Phase 7** (`test_version_matching.py`, `test_comparison_contracts.py`): **2 passed, 0 failed**. Implemented `exact_match_requirements()` with O(N) `stable_id` lookup, validated supersession chains, and unique exact-content matching.
+- **Phase 8** (`test_version_matching.py`, `test_comparison_contracts.py`): **3 passed, 0 failed**. Implemented `match_requirements()` with batched embedding top-k search, bidirectional NLI, ambiguity/split/merge detection, and graceful fallback when models are absent or time out.
+- **Phase 9** (`test_version_comparison.py`, `test_version_matching.py`, `test_comparison_contracts.py`): **4 passed, 0 failed**. Implemented `compare_canonical_snapshots()` with field diffing, unit/currency guards, verification-gated clarifications, and deterministic explanations.
+- **Phase 10** (`test_version_conflicts.py` + suite): **7 passed, 0 failed**. Implemented `detect_conflicts()` distinguishing intentional revisions/compatible roles from recorded conflicts, deterministic polarity/numeric incompatibilities, and bounded semantic contradictions.
