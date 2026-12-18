@@ -12,7 +12,7 @@
 - [x] Phase 4 — Generate Editable Form Drafts from Option B
 - [x] Phase 5 — Client Answer Review and Application Tracking
 - [x] Phase 6 — Convert Client Answers into Traceable Evidence
-- [ ] Phase 7 — Integrate Answer Verification and Project Ledger Updates
+- [x] Phase 7 — Integrate Answer Verification and Project Ledger Updates
 - [ ] Phase 8 — Complete Integration APIs, Security and Reliability
 - [ ] Phase 9 — End-to-End Testing and Final Integration Documentation
 
@@ -53,3 +53,10 @@
 - Added `normalize_stored_answer()` and `build_clarification_source_bundle()` in `backend/app/clarification_form_integration.py` covering all 7 answer types, published option label resolution, `"__other__"` preservation, `"__unsure__"`/empty exclusion, `False`/`0` preservation, `clarification:<application_id>` source IDs, exact offset manifests, answer-aware `SourceSegment`s, and input bounds (`MAX_CLARIFICATION_ANSWERS=25`, `MAX_CLARIFICATION_SOURCE_CHARS=12000`).
 - Updated `backend/app/analysis/pipeline.py` to accept and validate explicit `source_segments` against canonical source slices and bypass plain-text caching for specialized clarification segmentation.
 - Test run (`test_clarification_evidence.py`, `test_clarification_applications.py`, `test_atomic_foundation.py`): **13 passed, 0 failed**.
+
+## Phase 7 Notes & Tests
+
+- Added `clarification_accepted()` in `backend/app/analysis/scope.py` requiring explicit `verification.state == "supported"` and evidence (never applying the legacy `verification is None` exception to clarification-derived commitments).
+- Updated `_ATOMIC_SYSTEM` in `backend/app/analysis/gemini_provider.py` for structured clarification Q&A blocks.
+- Added `reconcile_clarification_into_ledger()` and `apply_clarification_submission()` in `backend/app/clarification_form_integration.py` with targeted provenance-based resolution, conflict review preservation, `Project` row locking, stale-ledger detection, atomic `Message` + `AnalysisRun` + `BriefVersion` + ledger + application persistence, and `project_outputs()` recomputation.
+- Test run (`test_clarification_reconciliation.py`, `test_clarification_evidence.py`, `test_clarification_applications.py`, `test_project_ledger_phase4.py`): **12 passed, 0 failed**.

@@ -1100,3 +1100,434 @@ def build_clarification_source_bundle(
         manifest=manifest,
         warnings=list(dict.fromkeys(all_warnings)),
     )
+
+
+class ClarificationReconciliationOutcome(BaseModel):
+    updated_ledger: list[dict[str, Any]]
+    requirements_resolved: list[str] = Field(default_factory=list)
+    requirements_remaining_unresolved: list[str] = Field(default_factory=list)
+    new_requirements: list[str] = Field(default_factory=list)
+    requirements_needing_review: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    remap: dict[str, str] = Field(default_factory=dict)
+
+
+def _match_manifest_entry(
+    req: Any,
+    manifest: list[ClarificationManifestEntry],
+) -> list[str]:
+    """Find stable_requirement_ids associated with this requirement via its cited segment or evidence."""
+    by_seg = {entry.segment_id: entry for entry in manifest}
+    for eid in getattr(req, "evidence_ids", []) or []:
+        if eid in by_seg:
+            return list(by_seg[eid].stable_requirement_ids)
+    for ev in getattr(req, "evidence", []) or []:
+        for entry in manifest:
+            if ev.start >= entry.block_start and ev.end <= entry.block_end:
+                return list(entry.stable_requirement_ids)
+    return []
+
+
+async def reconcile_clarification_into_ledger(
+    *,
+    existing_ledger: list[dict[str, Any]],
+    response: AnalysisResponse,
+    manifest: list[ClarificationManifestEntry],
+    embedder: Any = None,
+    nli: Any = None,
+    deadline: float = 4.0,
+) -> ClarificationReconciliationOutcome:
+    """Reconcile clarification-derived requirements into Project.requirement_ledger conservatively."""
+    from app.analysis.project_ledger import _event, update_project_ledger
+    from app.analysis.scope import clarification_accepted
+    from app.schemas import RequirementStatus as ReqStatus
+
+    records = [ProjectRequirementRecord.model_validate(item) for item in existing_ledger]
+    by_id = {r.stable_id: r for r in records}
+    resolved: list[str] = []
+    new_reqs: list[str] = []
+    warnings: list[str] = []
+    remap: dict[str, str] = {}
+    unmatched_reqs = []
+
+    for req in response.requirements:
+        is_verified = clarification_accepted(req)
+        target_ids = _match_manifest_entry(req, manifest)
+        # Pick the best matching linked record (exact category match first for compound questions)
+        candidates = [by_id[sid] for sid in target_ids if sid in by_id]
+        unresolved_candidates = [
+            c for c in candidates
+            if c.lifecycle in {"review", "active"} and c.requirement.status != ReqStatus.CONFIRMED
+        ]
+        target = next((c for c in unresolved_candidates if c.requirement.category == req.category), None)
+        if target is None and unresolved_candidates:
+            target = unresolved_candidates[0]
+
+        if target is not None:
+            if is_verified:
+                updated_req = req.model_copy(update={"stable_id": target.stable_id, "change_type": "clarified"})
+                target.requirement = updated_req
+                target.lifecycle = "active"
+                target.review_reason = ""
+                target.history.append(_event(updated_req, response.analysis_id, "resolved_by_clarification"))
+                resolved.append(target.stable_id)
+                remap[req.id] = target.stable_id
+            else:
+                ver_state = (req.verification or {}).get("state", "pending")
+                target.lifecycle = "review"
+                target.review_reason = f"Clarification interpretation is {ver_state}; owner review required."
+                target.history.append(_event(req, response.analysis_id, "clarification_needs_review"))
+                warnings.append(f"Requirement {target.stable_id} remains in review ({ver_state}).")
+                remap[req.id] = target.stable_id
+            continue
+
+        # Check if linked to an already-confirmed active requirement (possible conflict / negation)
+        confirmed_target = next(
+            (c for c in candidates if c.lifecycle == "active" and c.requirement.status == ReqStatus.CONFIRMED),
+            None,
+        )
+        if confirmed_target is not None:
+            negation_or_diff = (
+                req.polarity == "negative"
+                or req.modality == "prohibited"
+                or req.statement.casefold().strip(" .") != confirmed_target.requirement.statement.casefold().strip(" .")
+            )
+            if negation_or_diff:
+                stable = req.stable_id or req.id
+                review_rec = ProjectRequirementRecord(
+                    stable_id=stable,
+                    requirement=req.model_copy(update={"stable_id": stable}),
+                    lifecycle="review",
+                    review_reason="Client clarification may conflict with earlier confirmed requirement; owner review required.",
+                    conflicts_with=[confirmed_target.stable_id],
+                    history=[_event(req, response.analysis_id, "clarification_conflict")],
+                )
+                records.append(review_rec)
+                by_id[stable] = review_rec
+                warnings.append(f"Clarification for {confirmed_target.stable_id} may conflict with existing scope and needs review.")
+                remap[req.id] = stable
+                continue
+
+        unmatched_reqs.append(req)
+
+    serialized = [r.model_dump(mode="json") for r in records]
+    if unmatched_reqs:
+        sub_response = response.model_copy(update={"requirements": unmatched_reqs})
+        serialized, sub_warnings, sub_remap = await update_project_ledger(
+            serialized, sub_response, embedder=embedder, nli=nli, deadline=deadline
+        )
+        warnings.extend(sub_warnings)
+        remap.update(sub_remap)
+        # Enforce strict verification gate on any newly added clarification-derived records
+        post_records = [ProjectRequirementRecord.model_validate(item) for item in serialized]
+        by_post = {r.stable_id: r for r in post_records}
+        existing_ids = set(by_id.keys())
+        for req in unmatched_reqs:
+            sid = sub_remap.get(req.id, req.stable_id or req.id)
+            rec = by_post.get(sid)
+            if rec is not None and sid not in existing_ids:
+                new_reqs.append(sid)
+                if not clarification_accepted(req) and rec.lifecycle == "active":
+                    rec.lifecycle = "review"
+                    rec.review_reason = "Clarification-derived requirement requires explicit verification."
+                    warnings.append(f"New requirement {sid} requires verification review.")
+        serialized = [r.model_dump(mode="json") for r in post_records]
+
+    final_records = [ProjectRequirementRecord.model_validate(item) for item in serialized]
+    needing_review = [r.stable_id for r in final_records if r.lifecycle == "review"]
+    remaining_unresolved = [
+        r.stable_id for r in final_records
+        if r.lifecycle in {"review", "active"} and r.requirement.status != ReqStatus.CONFIRMED
+    ]
+    return ClarificationReconciliationOutcome(
+        updated_ledger=serialized,
+        requirements_resolved=list(dict.fromkeys(resolved)),
+        requirements_remaining_unresolved=list(dict.fromkeys(remaining_unresolved)),
+        new_requirements=list(dict.fromkeys(new_reqs)),
+        requirements_needing_review=list(dict.fromkeys(needing_review)),
+        warnings=list(dict.fromkeys(warnings)),
+        remap=remap,
+    )
+
+
+async def apply_clarification_submission(
+    db: Any,
+    *,
+    form_id: str,
+    submission_id: str,
+    project_id: str,
+    user_id: str,
+    question_ids: list[str],
+    idempotency_key: str,
+    expected_ledger_fingerprint: str | None,
+    chat_id: str | None,
+    provider: Any,
+) -> dict[str, Any]:
+    """Execute the full Option B clarification application workflow with durable tracking."""
+    import asyncio
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+    from app.analysis.context import build_knowledge_from_ledger, knowledge_context
+    from app.analysis.gemini_manager import GeminiServiceUnavailable
+    from app.analysis.identity import assign_stable_ids
+    from app.analysis.pipeline import analyze
+    from app.analysis.project_ledger import project_outputs
+    from app.analysis.semantic_runtime import get_semantic_models
+    from app.config import get_settings
+    from app.models import (
+        AnalysisRun,
+        BriefVersion,
+        Chat,
+        ClarificationForm,
+        ClarificationFormSubmission,
+        Message,
+        Project,
+        utc_now,
+    )
+    from app.schemas import ClientInput
+
+    # 1. Claim durable application attempt in a short transaction
+    app_record, is_replay = claim_submission_application(
+        db,
+        submission_id=submission_id,
+        form_id=form_id,
+        project_id=project_id,
+        user_id=user_id,
+        question_ids=question_ids,
+        idempotency_key=idempotency_key,
+        expected_ledger_fingerprint=expected_ledger_fingerprint,
+    )
+
+    project = db.get(Project, project_id)
+    if project is None:
+        raise ApplicationPolicyError(404, "Project not found", "not_found")
+
+    if is_replay:
+        outputs = project_outputs(project.id, project.name, project.project_type, project.requirement_ledger or [])
+        return {
+            "application_id": app_record.id,
+            "status": app_record.status,
+            "analysis_run_id": app_record.resulting_analysis_run_id,
+            "replayed": True,
+            **app_record.result_summary,
+            "project_outputs": outputs,
+        }
+
+    # 2. Load immutable form/submission data and build canonical source
+    form = db.scalar(
+        select(ClarificationForm)
+        .options(selectinload(ClarificationForm.questions))
+        .where(ClarificationForm.id == form_id, ClarificationForm.project_id == project_id)
+    )
+    sub = db.scalar(
+        select(ClarificationFormSubmission)
+        .options(selectinload(ClarificationFormSubmission.answers))
+        .where(ClarificationFormSubmission.id == submission_id, ClarificationFormSubmission.form_id == form_id)
+    )
+    if form is None or sub is None:
+        fail_submission_application(db, application_id=app_record.id, attempt_id=app_record.attempt_id, failure_code="not_found")
+        raise ApplicationPolicyError(404, "Form or submission not found", "not_found")
+
+    if chat_id is not None:
+        chat_obj = db.scalar(select(Chat).where(Chat.id == chat_id, Chat.project_id == project_id))
+        if chat_obj is None:
+            fail_submission_application(db, application_id=app_record.id, attempt_id=app_record.attempt_id, failure_code="invalid_chat")
+            raise ApplicationPolicyError(404, "Chat not found in project", "invalid_chat")
+
+    try:
+        bundle = build_clarification_source_bundle(
+            application_id=app_record.id,
+            form=form,
+            submission=sub,
+            selected_question_ids=app_record.selected_question_ids,
+        )
+    except ApplicationPolicyError as exc:
+        fail_submission_application(db, application_id=app_record.id, attempt_id=app_record.attempt_id, failure_code=exc.code)
+        raise
+
+    # 3. Prepare bounded project context and release DB transaction before inference
+    context_dict = {
+        "shared_context": project.shared_context if project.shared_context_reviewed else "",
+        "client_name": project.client_name,
+        "project_type": project.project_type,
+        "deadline": project.deadline.isoformat() if project.deadline else None,
+        "clarification_form_title": form.title,
+    }
+    context = json.dumps(context_dict)
+    if project.requirement_ledger:
+        knowledge = build_knowledge_from_ledger(
+            project.requirement_ledger,
+            project.shared_context,
+            "",
+            project.shared_context_reviewed,
+        )
+        context += "\nPrior project knowledge:\n" + knowledge_context(knowledge)
+
+    previous_runs = [
+        AnalysisResponse.model_validate(run.response_json)
+        for run in db.scalars(
+            select(AnalysisRun)
+            .join(Chat, Chat.id == AnalysisRun.chat_id)
+            .where(Chat.project_id == project_id)
+            .order_by(AnalysisRun.created_at)
+        )
+    ]
+    db.rollback()
+
+    # 4. Run Option B analyze() with answer-aware segments
+    client_input = ClientInput(
+        text=bundle.canonical_text,
+        source_id=bundle.source_id,
+        project_type=project.project_type if project.project_type in {"software", "hardware", "other", "unknown"} else "unknown",
+    )
+    try:
+        response = await analyze(
+            client_input,
+            provider,
+            context,
+            source_segments=bundle.segments,
+        )
+    except TimeoutError as exc:
+        fail_submission_application(db, application_id=app_record.id, attempt_id=app_record.attempt_id, failure_code="provider_timeout")
+        raise ApplicationPolicyError(504, "Analysis provider timed out", "provider_timeout") from exc
+    except GeminiServiceUnavailable as exc:
+        is_timeout = "deadline" in str(exc).casefold() or "timed out" in str(exc).casefold()
+        code = "provider_timeout" if is_timeout else "provider_unavailable"
+        status_code = 504 if is_timeout else 503
+        fail_submission_application(db, application_id=app_record.id, attempt_id=app_record.attempt_id, failure_code=code)
+        raise ApplicationPolicyError(status_code, str(exc), code) from exc
+    except Exception as exc:
+        fail_submission_application(db, application_id=app_record.id, attempt_id=app_record.attempt_id, failure_code="analysis_failed")
+        raise ApplicationPolicyError(500, f"Clarification analysis failed: {type(exc).__name__}", "analysis_failed") from exc
+
+    response = assign_stable_ids(response, previous_runs, project_id)
+
+    # 5. Reacquire Project row lock and verify project state has not changed during inference
+    locked_project = db.scalar(
+        select(Project).where(Project.id == project_id, Project.user_id == user_id).with_for_update()
+    )
+    if locked_project is None:
+        fail_submission_application(db, application_id=app_record.id, attempt_id=app_record.attempt_id, failure_code="not_found")
+        raise ApplicationPolicyError(404, "Project not found", "not_found")
+    db.refresh(locked_project)
+    if ledger_fingerprint(locked_project.requirement_ledger) != app_record.ledger_baseline_fingerprint:
+        fail_submission_application(db, application_id=app_record.id, attempt_id=app_record.attempt_id, failure_code="stale_project_state")
+        raise ApplicationPolicyError(
+            409,
+            "Project requirement ledger changed during processing; reload preview and retry.",
+            "stale_project_state",
+        )
+
+    # 6. Targeted clarification reconciliation
+    settings = get_settings()
+    embedder, nli = get_semantic_models(settings)
+    try:
+        outcome = await asyncio.wait_for(
+            reconcile_clarification_into_ledger(
+                existing_ledger=locked_project.requirement_ledger or [],
+                response=response,
+                manifest=bundle.manifest,
+                embedder=embedder,
+                nli=nli,
+                deadline=min(4.0, settings.semantic_deadline_seconds),
+            ),
+            5.0,
+        )
+    except Exception:
+        outcome = await reconcile_clarification_into_ledger(
+            existing_ledger=locked_project.requirement_ledger or [],
+            response=response,
+            manifest=bundle.manifest,
+        )
+        outcome.warnings.append("Project semantic reconciliation was unavailable; conservative review applied.")
+
+    updated_reqs = [
+        req.model_copy(update={"stable_id": outcome.remap.get(req.id, req.stable_id)})
+        for req in response.requirements
+    ]
+    final_response = response.model_copy(
+        update={
+            "requirements": updated_reqs,
+            "warnings": list(dict.fromkeys([*response.warnings, *bundle.warnings, *outcome.warnings])),
+        }
+    )
+
+    # 7. Select or create clarification chat and persist Message, AnalysisRun, BriefVersion, Ledger, and Application atomically
+    try:
+        if chat_id is not None:
+            target_chat = db.scalar(select(Chat).where(Chat.id == chat_id, Chat.project_id == project_id))
+        else:
+            target_chat = db.scalar(
+                select(Chat)
+                .where(Chat.project_id == project_id, Chat.title == "Client clarifications")
+                .order_by(Chat.created_at.desc())
+            )
+            if target_chat is None:
+                target_chat = Chat(project_id=project_id, user_id=user_id, title="Client clarifications")
+                db.add(target_chat)
+                db.flush()
+
+        msg = Message(chat_id=target_chat.id, role="client", content=bundle.canonical_text)
+        db.add(msg)
+        db.flush()
+
+        run = AnalysisRun(
+            id=final_response.analysis_id,
+            chat_id=target_chat.id,
+            source_message_id=msg.id,
+            input_json=client_input.model_dump(mode="json"),
+            response_json=final_response.model_dump(mode="json"),
+        )
+        db.add(run)
+        db.flush()
+        db.add(BriefVersion(analysis_run_id=run.id, version=1, content=final_response.brief_markdown))
+        target_chat.updated_at = utc_now()
+
+        locked_project.requirement_ledger = outcome.updated_ledger
+
+        applied_qids = [entry.question_id for entry in bundle.manifest]
+        result_summary = {
+            "applied_question_ids": applied_qids,
+            "skipped_question_ids": bundle.skipped_question_ids,
+            "requirements_resolved": outcome.requirements_resolved,
+            "requirements_remaining_unresolved": outcome.requirements_remaining_unresolved,
+            "new_requirements": outcome.new_requirements,
+            "requirements_needing_review": outcome.requirements_needing_review,
+            "warnings": list(dict.fromkeys([*bundle.warnings, *outcome.warnings])),
+        }
+        manifest_payload = {
+            "source_id": bundle.source_id,
+            "source_format": bundle.source_format,
+            "entries": [e.model_dump(mode="json") for e in bundle.manifest],
+        }
+        finalize_submission_application(
+            db,
+            application_id=app_record.id,
+            attempt_id=app_record.attempt_id,
+            analysis_run_id=run.id,
+            result_summary=result_summary,
+            evidence_manifest=manifest_payload,
+        )
+        db.commit()
+    except ApplicationPolicyError:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        fail_submission_application(db, application_id=app_record.id, attempt_id=app_record.attempt_id, failure_code="finalization_failed")
+        raise ApplicationPolicyError(500, f"Failed to finalize clarification application: {type(exc).__name__}", "finalization_failed") from exc
+
+    outputs = project_outputs(
+        locked_project.id,
+        locked_project.name,
+        locked_project.project_type,
+        locked_project.requirement_ledger or [],
+    )
+    return {
+        "application_id": app_record.id,
+        "status": "completed",
+        "analysis_run_id": run.id,
+        "replayed": False,
+        **result_summary,
+        "project_outputs": outputs,
+    }

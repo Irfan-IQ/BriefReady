@@ -57,6 +57,7 @@ Inferred missing decisions have no evidence and gap_origin inferred. Do not pres
 Use status confirmed, unclear, or missing independently of verification, which starts pending.
 Use modality required, preferred, optional, conditional, prohibited, or undecided.
 Preserve negation with polarity negative and modality prohibited. A vague genuine request stays unclear even when supported by evidence.
+When source segments represent structured clarification Q&A blocks (Question: ... / Client answered|selected: ...), interpret each answer in relation to its question, never invent requirements from question wording alone, distinguish selected options from unselected alternatives, and preserve explicit negations, numeric values with units, and uncertainty.
 Do not infer a payment provider, authentication, database, or technology from an ordering request.
 Distinguish preferred deadlines from mandatory ones and preserve exact budgets.
 Questions must reference requirement IDs. Keep recommendations separate from client requirements.
