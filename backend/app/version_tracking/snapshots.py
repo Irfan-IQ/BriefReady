@@ -184,3 +184,115 @@ def capture_project_version(
         payload=payload,
         lock_project=False,
     )
+
+
+def semantic_state_fingerprint(snapshot: CanonicalLedgerSnapshot) -> str:
+    """Compute a deterministic fingerprint of semantically meaningful canonical state.
+
+    Excludes input ordering, repeated analysis_id/source_references, and volatile
+    metadata, while preserving negations, numbers, modality, lifecycle,
+    verification state, conflicts, and supersession relationships.
+    """
+    meaningful = [
+        {
+            "stable_id": req.stable_id,
+            "statement": req.statement.strip(),
+            "category": req.category.value,
+            "status": req.status.value,
+            "lifecycle": req.lifecycle,
+            "modality": req.modality,
+            "polarity": req.polarity,
+            "verification_state": req.verification.state if req.verification else None,
+            "conflicts_with": sorted(req.conflicts_with),
+            "superseded_by": req.superseded_by,
+            "review_reason": req.review_reason.strip(),
+        }
+        for req in sorted(snapshot.requirements, key=lambda r: r.stable_id)
+    ]
+    payload = {
+        "project_id": snapshot.project_id,
+        "project_type": snapshot.project_type,
+        "requirements": meaningful,
+    }
+    return sha256(_json_bytes(payload)).hexdigest()
+
+
+def latest_canonical_version(db: Session, project_id: str) -> Any | None:
+    from sqlalchemy import select
+    from app.models import ProjectVersion
+
+    versions = db.scalars(
+        select(ProjectVersion)
+        .where(ProjectVersion.project_id == project_id)
+        .order_by(ProjectVersion.version_number.desc())
+    ).all()
+    for version in versions:
+        if is_canonical_snapshot(version):
+            return version
+    return None
+
+
+def capture_if_meaningful_change(
+    db: Session,
+    *,
+    project: Any,
+    user_id: str,
+    trigger: CaptureTrigger,
+    operation_id: str,
+    source_metadata: dict[str, Any] | None = None,
+    pre_mutation_ledger: list[dict[str, Any]] | None = None,
+) -> Any | None:
+    """Capture a canonical snapshot only when project state meaningfully changed.
+
+    Also captures a real pre-mutation baseline if an existing populated project
+    has no prior canonical snapshot.
+    """
+    latest = latest_canonical_version(db, project.id)
+    if latest is None and pre_mutation_ledger:
+        pre_snap = build_canonical_snapshot(
+            project_id=project.id,
+            project_type=project.project_type,
+            ledger_snapshot=pre_mutation_ledger,
+        )
+        if pre_snap.requirements:
+            pre_fp = semantic_state_fingerprint(pre_snap)
+            latest = capture_project_version(
+                db,
+                project=project,
+                user_id=user_id,
+                trigger="canonical_checkpoint",
+                operation_id=f"{operation_id}:baseline",
+                title="Initial baseline (captured from existing ledger)",
+                description="Baseline captured before subsequent project ledger change.",
+                source_metadata={"baseline": True, "semantic_fingerprint": pre_fp},
+                ledger_snapshot=pre_mutation_ledger,
+            )
+
+    current_ledger = project.requirement_ledger or []
+    if not current_ledger and latest is None:
+        return None
+
+    candidate = build_canonical_snapshot(
+        project_id=project.id,
+        project_type=project.project_type,
+        ledger_snapshot=current_ledger,
+    )
+    if not candidate.requirements and latest is None:
+        return None
+
+    candidate_fp = semantic_state_fingerprint(candidate)
+    if latest is not None:
+        prev_snap = validate_canonical_snapshot(latest.snapshot_json, expected_project_id=project.id)
+        if semantic_state_fingerprint(prev_snap) == candidate_fp:
+            return None
+
+    meta = {**(source_metadata or {}), "semantic_fingerprint": candidate_fp}
+    return capture_project_version(
+        db,
+        project=project,
+        user_id=user_id,
+        trigger=trigger,
+        operation_id=operation_id,
+        source_metadata=meta,
+        ledger_snapshot=current_ledger,
+    )

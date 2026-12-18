@@ -10,7 +10,7 @@
 - [x] Phase 2 — Fix and Verify Existing Version Storage APIs
 - [x] Phase 3 — Canonical Project Ledger Snapshot Format
 - [x] Phase 4 — Transaction-Aware Version Capture Service
-- [ ] Phase 5 — Meaningful Snapshot Detection and Versioning Policy
+- [x] Phase 5 — Meaningful Snapshot Detection and Versioning Policy
 
 ### Batch 2 (Phases 6–10)
 - [ ] Phase 6 — Version Comparison Contracts
@@ -32,3 +32,4 @@
 - **Phase 2** (`test_project_versions_api.py`, `test_project_versions.py`): **6 passed, 0 failed**. Fixed `create_project_version` shadowing in `routes/project_versions.py`.
 - **Phase 3** (`test_canonical_snapshots.py`, `test_project_versions_api.py`, `test_project_versions.py`): **9 passed, 0 failed**. Added `CanonicalLedgerSnapshot`, `build_canonical_snapshot()`, `validate_canonical_snapshot()`, `is_canonical_snapshot()`, and reserved format guard (`project_requirement_ledger`).
 - **Phase 4** (`test_version_capture_service.py` + suite): **10 passed, 0 failed**. Refactored `ProjectVersionService.create_in_transaction()` and added `capture_project_version()`.
+- **Phase 5** (`test_versioning_policy.py` + suite): **11 passed, 0 failed**. Added `semantic_state_fingerprint()`, `latest_canonical_version()`, and `capture_if_meaningful_change()` with baseline capture and no-op/reordering suppression.
