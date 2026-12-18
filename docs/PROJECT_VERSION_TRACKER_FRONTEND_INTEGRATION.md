@@ -1,15 +1,30 @@
-# Version Tracker frontend handover
+# Project Version Tracker frontend
 
-The backend now exposes authenticated project history and canonical comparison. No frontend files were changed.
+The project tracker lives at `/app/p/:projectId/versions`, linked from each project overview. It uses the authenticated project version endpoints documented in `PROJECT_VERSION_TRACKER_API.md`.
 
-1. `GET /api/v1/projects/{project_id}/versions?limit=20&before_version=N` returns descending metadata and `next_before_version`. Show `version_number`, title, and `created_at` chronologically.
-2. `GET /api/v1/projects/{project_id}/versions/{version_id}` returns the stored snapshot and its evidence. Manual snapshots may have arbitrary formats.
-3. `POST /api/v1/projects/{project_id}/versions/compare` accepts `base_version_id`, `target_version_id`, and `include_graph`. Both versions must be trusted `project_requirement_ledger` schema 1 snapshots from this project.
-4. Show `changes` using `change_type`, `flags`, `base`, `target`, `match_method`, and `explanation`. Primary categories include common, added, removed, modified, clarified, superseded, rejected, and uncertain. Summary change categories are exclusive; flags describe additional dimensions.
-5. Show `conflicts` separately. Only `classification=unresolved` counts as an open conflict. `intentional_revision`, `resolved`, and `uncertain` are distinct.
-6. If requested, `graph.nodes` and `graph.edges` contain stable IDs and machine-readable relationships. Added/removed records have one node. Use each node's `version_id` and `stable_requirement_id` to open evidence details.
-7. Show `semantic_status`, `comparison_status`, and `warnings`. Exact matching works when local models are unavailable; unmatched records can remain limited or uncertain.
+## Data flow
 
-For an existing project with a populated ledger and no canonical history, the owner may call `POST /api/v1/projects/{project_id}/versions/canonical-checkpoint` to record its current state. The returned timestamp is the capture time, not a reconstructed historical date.
+- History requests use metadata pagination (`limit=20`, `before_version`) and do not download snapshots to populate the timeline or count summaries.
+- Snapshot details are fetched only after the user opens a version. The viewer renders requirements only for `project_requirement_ledger` schema 1; all other formats receive an explicit unsupported-format state.
+- Comparisons post the selected directional version IDs to `/versions/compare` with `include_graph=true`. The page renders backend change classifications, graph nodes and edges, conflict evidence, summary counts, semantic status, comparison status, and warnings. It does not infer semantic matches or contradictions in the browser.
+- Comparison IDs and the active view are kept in query parameters. Effects ignore stale history and comparison responses when the project or selected versions change.
+- Mock mode returns four deterministic project version fixtures. Guest preview mode has no version history and never borrows mock project data.
 
-Evidence quotes and source references stay in immutable snapshots. A source chat or analysis may later be deleted, so the UI should check navigation availability before linking to it. Treat all stored text as untrusted content. Authentication and project ownership remain required on every endpoint.
+## UI behavior
+
+The timeline supports metadata pagination and read-only snapshots. The compare view supports directional selectors, swap, self-comparison prevention, changes/contradictions/all graph filters, node and connector selection, zoom, a relationship list, contradiction evidence, and expandable classified change details. The graph is horizontally scrollable on small screens and includes an accessible list alternative. Reduced-motion preferences disable decorative transitions.
+
+## Verification
+
+From `frontend/` run:
+
+```text
+npm run typecheck
+npm run lint
+npm run build
+npm run test:mock
+```
+
+`test:mock` also checks version pagination, snapshot retrieval, revision and clarification classifications, contradiction fixture data, comparison direction, and self-comparison rejection.
+
+The backend remains responsible for project ownership, canonical snapshot validation, semantic matching, contradiction classification, and comparison limits. Manual snapshots can be opened but are not necessarily comparable; the UI displays the backend error when the comparison endpoint rejects them.

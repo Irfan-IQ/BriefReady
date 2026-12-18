@@ -162,6 +162,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       getProjectContext: async (projectId) => (await resolveAdapter()).getProjectContext(projectId),
       saveProjectContext: async (projectId, sharedContext) => (await resolveAdapter()).saveProjectContext(projectId, sharedContext),
       getProjectKnowledge: async (projectId) => (await resolveAdapter()).getProjectKnowledge(projectId),
+      listProjectVersions: async (projectId, limit, beforeVersion) => (await resolveAdapter()).listProjectVersions(projectId, limit, beforeVersion),
+      getProjectVersion: async (projectId, versionId) => (await resolveAdapter()).getProjectVersion(projectId, versionId),
+      compareProjectVersions: async (projectId, input) => (await resolveAdapter()).compareProjectVersions(projectId, input),
       getProjectRequirementLedger: async (projectId) => {
         const adapter = await resolveAdapter()
         if (!adapter.getProjectRequirementLedger) throw new Error('Project ledger unavailable in preview mode')

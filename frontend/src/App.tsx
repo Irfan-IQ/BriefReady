@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Dashboard } from './routes/Dashboard'
 import { ProjectOverview } from './routes/ProjectOverview'
+import { ProjectVersions } from './routes/ProjectVersions'
 import { Conversation } from './routes/Conversation'
 import { WorkspaceOverview } from './routes/WorkspaceOverview'
 import { PublicClarificationPage } from './routes/PublicClarificationPage'
@@ -67,6 +68,7 @@ function App() {
             <Route path="settings" element={<SettingsPage />} />
             <Route path="app/settings" element={<SettingsPage />} />
             <Route path="app/p/:projectId" element={<ProjectOverview />} />
+            <Route path="app/p/:projectId/versions" element={<ProjectVersions />} />
             <Route path="app/p/:projectId/c/:chatId" element={<Conversation />} />
             <Route path="app/c/:chatId" element={<Conversation />} />
             <Route path="app/p/:projectId/c/:chatId/r/:runId" element={<WorkspaceOverview />} />

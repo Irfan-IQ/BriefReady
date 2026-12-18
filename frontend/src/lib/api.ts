@@ -2,6 +2,7 @@ import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, 
 import type { AuthApi } from '../types/auth'
 import type { GmailConnectionStatus, GmailEmailDetail, GmailEmailPage, GmailImportRequest, GmailImportResponse, GmailReplyPreview, GmailDraftResponse, GmailThreadDetail } from '../types/gmail'
 import type { ActionBriefResult, ClarificationRankingResult, ClarificationWeights, TechnologyRecommendationResult, TechnologyWeights } from '../types/engines'
+import type { CompareVersionsRequest, ProjectVersionDetail, ProjectVersionHistory, VersionComparison } from '../types/projectVersions'
 import { mockApi } from './mockApi'
 
 export interface QuickAnalysisResult {
@@ -28,6 +29,9 @@ export interface BriefReadyApi {
   saveProjectContext(projectId: string, sharedContext: string): Promise<ProjectContext>
   getProjectKnowledge(projectId: string): Promise<ProjectKnowledge>
   getProjectRequirementLedger?(projectId: string): Promise<ProjectRequirementLedger>
+  listProjectVersions(projectId: string, limit?: number, beforeVersion?: number): Promise<ProjectVersionHistory>
+  getProjectVersion(projectId: string, versionId: string): Promise<ProjectVersionDetail>
+  compareProjectVersions(projectId: string, input: CompareVersionsRequest): Promise<VersionComparison>
   resolveProjectRequirement?(projectId: string, stableId: string, decision: 'accept' | 'reject', expectedHistoryLength: number): Promise<ProjectRequirementLedger>
   listChats(projectId: string): Promise<Chat[]>
   listAllChats(): Promise<Chat[]>
@@ -120,6 +124,9 @@ export function createHttpApi(onUnauthorized?: () => void): BriefReadyApi {
     saveProjectContext: (projectId, shared_context) => request(`/api/v1/projects/${projectId}/context`, { method: 'PUT', body: JSON.stringify({ shared_context }) }),
     getProjectKnowledge: (projectId) => request(`/api/v1/projects/${projectId}/knowledge`),
     getProjectRequirementLedger: (projectId) => request(`/api/v1/projects/${projectId}/requirement-ledger`),
+    listProjectVersions: (projectId, limit = 20, beforeVersion) => request(`/api/v1/projects/${projectId}/versions?${new URLSearchParams({ limit: String(limit), ...(beforeVersion ? { before_version: String(beforeVersion) } : {}) })}`),
+    getProjectVersion: (projectId, versionId) => request(`/api/v1/projects/${projectId}/versions/${encodeURIComponent(versionId)}`),
+    compareProjectVersions: (projectId, input) => request(`/api/v1/projects/${projectId}/versions/compare`, { method: 'POST', body: JSON.stringify(input) }),
     resolveProjectRequirement: (projectId, stableId, decision, expected_history_length) => request(
       `/api/v1/projects/${projectId}/requirement-ledger/${stableId}/resolve`,
       { method: 'POST', body: JSON.stringify({ decision, expected_history_length }) },

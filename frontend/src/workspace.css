@@ -44,6 +44,15 @@
 
 /* Individual project workspace */
 .project-workspace { max-width:1400px; margin:0 auto; padding:34px clamp(22px,3.7vw,62px) 80px; color:var(--br-ink); }
+.project-version-card { display:flex; align-items:center; gap:12px; min-height:66px; padding:11px 14px; margin:0 0 18px; color:inherit; border:1px solid var(--color-border); border-radius:14px; background:linear-gradient(105deg,#fff 58%,#faf7fe); box-shadow:0 5px 18px #37176108; text-decoration:none; transition:transform .18s,border-color .18s,box-shadow .18s; }
+.project-version-card:hover { transform:translateY(-1px); border-color:#c5afe0; box-shadow:0 9px 23px #37176110; }
+.project-version-icon { display:grid; place-items:center; width:38px; height:38px; flex:none; color:var(--color-primary); background:var(--color-primary-soft); border-radius:11px; }
+.project-version-copy { display:grid; min-width:0; flex:1; }
+.project-version-copy strong { color:var(--color-ink); font-size:13px; }
+.project-version-copy small { overflow:hidden; color:var(--color-muted); font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.project-version-card time { color:var(--color-muted); font-size:11px; }
+.project-version-action { display:inline-flex; align-items:center; gap:6px; flex:none; color:var(--color-primary); font-size:11px; font-weight:700; }
+@media (max-width:560px) { .project-version-card time { display:none; }.project-version-action { font-size:0; }.project-version-action span { font-size:15px; } }
 .project-breadcrumb { display:flex; align-items:center; gap:9px; min-width:0; color:var(--br-muted); font-size:12px; animation:project-enter .35s ease-out both; }
 .project-breadcrumb a { color:#6d31b5; text-decoration:none; font-weight:650; }
 .project-breadcrumb-current { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
