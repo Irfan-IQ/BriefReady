@@ -467,3 +467,249 @@ def suggestions_to_question_creates(suggestions: list[SuggestedFormQuestion]) ->
             )
         )
     return creates
+
+
+class ApplicationPolicyError(Exception):
+    def __init__(self, status_code: int, message: str, code: str = "application_error") -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.message = message
+        self.code = code
+
+
+def compute_selection_fingerprint(question_ids: list[str]) -> str:
+    canonical = json.dumps(sorted(dict.fromkeys(question_ids)), separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
+
+
+def _utc_dt(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        from datetime import timezone
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def claim_submission_application(
+    db: Any,
+    *,
+    submission_id: str,
+    form_id: str,
+    project_id: str,
+    user_id: str,
+    question_ids: list[str],
+    idempotency_key: str,
+    expected_ledger_fingerprint: str | None = None,
+    lease_seconds: int = 120,
+) -> tuple[Any, bool]:
+    """Claim a durable application attempt under a short transaction.
+
+    Returns `(application, is_replay)`. Raises `ApplicationPolicyError` on
+    validation, review, idempotency, or concurrency conflicts.
+    """
+    from datetime import timedelta
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+    from app.models import (
+        ClarificationForm,
+        ClarificationFormApplication,
+        ClarificationFormSubmission,
+        Project,
+        new_id,
+        utc_now,
+    )
+
+    if not idempotency_key or not idempotency_key.strip():
+        raise ApplicationPolicyError(422, "request_token is required", "invalid_request")
+    if not question_ids:
+        raise ApplicationPolicyError(422, "At least one question_id must be selected", "empty_selection")
+    deduped_qids = list(dict.fromkeys(question_ids))
+
+    sub = db.scalar(
+        select(ClarificationFormSubmission)
+        .options(selectinload(ClarificationFormSubmission.answers))
+        .where(
+            ClarificationFormSubmission.id == submission_id,
+            ClarificationFormSubmission.form_id == form_id,
+        )
+        .with_for_update()
+    )
+    if sub is None:
+        raise ApplicationPolicyError(404, "Submission not found", "not_found")
+    if sub.review_status != "reviewed":
+        raise ApplicationPolicyError(409, "Submission must be reviewed before applying answers", "submission_not_reviewed")
+
+    form = db.scalar(
+        select(ClarificationForm)
+        .options(selectinload(ClarificationForm.questions))
+        .where(ClarificationForm.id == form_id, ClarificationForm.project_id == project_id)
+    )
+    if form is None:
+        raise ApplicationPolicyError(404, "Form not found", "not_found")
+    project = db.scalar(select(Project).where(Project.id == project_id, Project.user_id == user_id))
+    if project is None:
+        raise ApplicationPolicyError(404, "Project not found", "not_found")
+
+    form_qids = {q.id for q in form.questions}
+    answer_qids = {a.question_id for a in sub.answers}
+    unknown = [qid for qid in deduped_qids if qid not in form_qids]
+    if unknown:
+        raise ApplicationPolicyError(422, f"Unknown or cross-form question IDs: {', '.join(unknown)}", "invalid_selection")
+    unanswered = [qid for qid in deduped_qids if qid not in answer_qids]
+    if unanswered:
+        raise ApplicationPolicyError(422, f"Selected questions have no persisted answers: {', '.join(unanswered)}", "invalid_selection")
+
+    sel_fp = compute_selection_fingerprint(deduped_qids)
+    cur_ledger_fp = ledger_fingerprint(project.requirement_ledger)
+
+    # 1. Check for an existing completed application on this submission
+    completed = db.scalar(
+        select(ClarificationFormApplication).where(
+            ClarificationFormApplication.submission_id == submission_id,
+            ClarificationFormApplication.status == "completed",
+        )
+    )
+    if completed is not None:
+        if completed.idempotency_key == idempotency_key:
+            if completed.selection_fingerprint != sel_fp:
+                raise ApplicationPolicyError(
+                    409,
+                    "Idempotency key was already used with a different answer selection",
+                    "idempotency_conflict",
+                )
+            return completed, True
+        raise ApplicationPolicyError(
+            409,
+            "Answers from this submission have already been applied",
+            "already_applied",
+        )
+
+    if expected_ledger_fingerprint is not None and expected_ledger_fingerprint != cur_ledger_fp:
+        raise ApplicationPolicyError(
+            409,
+            "Project requirements changed since preview; reload preview before applying.",
+            "stale_project_state",
+        )
+
+    now = utc_now()
+    existing = db.scalar(
+        select(ClarificationFormApplication).where(
+            ClarificationFormApplication.submission_id == submission_id,
+            ClarificationFormApplication.idempotency_key == idempotency_key,
+        )
+    )
+    if existing is not None:
+        if existing.selection_fingerprint != sel_fp:
+            raise ApplicationPolicyError(
+                409,
+                "Idempotency key was already used with a different answer selection",
+                "idempotency_conflict",
+            )
+        if existing.status == "processing":
+            lease = _utc_dt(existing.lease_expires_at)
+            if lease is not None and lease > now:
+                raise ApplicationPolicyError(
+                    409,
+                    "This application request is already in progress",
+                    "application_in_progress",
+                )
+        # Expired processing lease or failed attempt -> reclaim with new attempt_id
+        existing.status = "processing"
+        existing.attempt_id = new_id()
+        existing.lease_expires_at = now + timedelta(seconds=lease_seconds)
+        existing.ledger_baseline_fingerprint = cur_ledger_fp
+        existing.failure_code = None
+        existing.requested_by_user_id = user_id
+        db.commit()
+        db.refresh(existing)
+        return existing, False
+
+    # 2. Check if another key is actively processing this submission
+    other_active = db.scalar(
+        select(ClarificationFormApplication).where(
+            ClarificationFormApplication.submission_id == submission_id,
+            ClarificationFormApplication.status == "processing",
+        )
+    )
+    if other_active is not None:
+        lease = _utc_dt(other_active.lease_expires_at)
+        if lease is not None and lease > now:
+            raise ApplicationPolicyError(
+                409,
+                "Another application attempt is already in progress for this submission",
+                "application_in_progress",
+            )
+
+    app_record = ClarificationFormApplication(
+        submission_id=submission_id,
+        form_id=form_id,
+        project_id=project_id,
+        requested_by_user_id=user_id,
+        selected_question_ids=deduped_qids,
+        status="processing",
+        idempotency_key=idempotency_key,
+        selection_fingerprint=sel_fp,
+        ledger_baseline_fingerprint=cur_ledger_fp,
+        attempt_id=new_id(),
+        lease_expires_at=now + timedelta(seconds=lease_seconds),
+    )
+    db.add(app_record)
+    db.commit()
+    db.refresh(app_record)
+    return app_record, False
+
+
+def finalize_submission_application(
+    db: Any,
+    *,
+    application_id: str,
+    attempt_id: str,
+    analysis_run_id: str,
+    result_summary: dict[str, Any],
+    evidence_manifest: dict[str, Any],
+) -> Any:
+    from sqlalchemy import select
+    from app.models import ClarificationFormApplication, utc_now
+
+    record = db.scalar(
+        select(ClarificationFormApplication)
+        .where(ClarificationFormApplication.id == application_id)
+        .with_for_update()
+    )
+    if record is None or record.status != "processing" or record.attempt_id != attempt_id:
+        raise ApplicationPolicyError(
+            409,
+            "Application attempt is no longer active; another attempt took ownership",
+            "attempt_superseded",
+        )
+    record.status = "completed"
+    record.resulting_analysis_run_id = analysis_run_id
+    record.result_summary = result_summary
+    record.evidence_manifest = evidence_manifest
+    record.failure_code = None
+    record.lease_expires_at = None
+    record.completed_at = utc_now()
+    return record
+
+
+def fail_submission_application(
+    db: Any,
+    *,
+    application_id: str,
+    attempt_id: str,
+    failure_code: str,
+) -> None:
+    from sqlalchemy import select
+    from app.models import ClarificationFormApplication
+
+    record = db.scalar(
+        select(ClarificationFormApplication)
+        .where(ClarificationFormApplication.id == application_id)
+        .with_for_update()
+    )
+    if record is not None and record.status == "processing" and record.attempt_id == attempt_id:
+        record.status = "failed"
+        record.failure_code = failure_code
+        record.lease_expires_at = None
+        db.commit()

@@ -3,7 +3,7 @@
 from datetime import date, datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -310,3 +310,46 @@ class ClarificationFormAnswer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     submission: Mapped[ClarificationFormSubmission] = relationship(back_populates="answers")
     question: Mapped[ClarificationFormQuestion] = relationship(back_populates="answers")
+
+
+class ClarificationFormApplication(Base):
+    __tablename__ = "clarification_form_applications"
+    __table_args__ = (
+        UniqueConstraint("submission_id", "idempotency_key", name="uq_clarification_application_idempotency"),
+        Index(
+            "uq_clarification_application_completed_submission",
+            "submission_id",
+            unique=True,
+            postgresql_where=text("status = 'completed'"),
+            sqlite_where=text("status = 'completed'"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    submission_id: Mapped[str] = mapped_column(
+        ForeignKey("clarification_form_submissions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    form_id: Mapped[str] = mapped_column(
+        ForeignKey("clarification_forms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    requested_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    selected_question_ids: Mapped[list] = mapped_column(JsonData, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="processing", index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    selection_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    ledger_baseline_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    attempt_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resulting_analysis_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("analysis_runs.id", ondelete="SET NULL"), nullable=True
+    )
+    result_summary: Mapped[dict] = mapped_column(JsonData, nullable=False, default=dict)
+    evidence_manifest: Mapped[dict] = mapped_column(JsonData, nullable=False, default=dict)
+    failure_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

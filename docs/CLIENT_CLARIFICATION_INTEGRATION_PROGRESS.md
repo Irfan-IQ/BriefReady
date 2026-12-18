@@ -10,7 +10,7 @@
 - [x] Phase 2 — Structured Question Types and Intelligent Options
 - [x] Phase 3 — Stable Requirement References and Question Provenance
 - [x] Phase 4 — Generate Editable Form Drafts from Option B
-- [ ] Phase 5 — Client Answer Review and Application Tracking
+- [x] Phase 5 — Client Answer Review and Application Tracking
 - [ ] Phase 6 — Convert Client Answers into Traceable Evidence
 - [ ] Phase 7 — Integrate Answer Verification and Project Ledger Updates
 - [ ] Phase 8 — Complete Integration APIs, Security and Reliability
@@ -41,3 +41,9 @@
 - Added `FormSuggestionsRequest`, `SuggestedFormQuestion`, `FormSuggestionsResponse`, `GenerateFormRequest`, `build_form_suggestions()`, and `suggestions_to_question_creates()` in `backend/app/clarification_form_integration.py`.
 - Added `POST /api/v1/clarification-form/projects/{project_id}/suggestions` and `POST /api/v1/clarification-form/projects/{project_id}/generate` in `backend/app/routes/clarification_form.py`, enforcing project ownership + Gmail project access, TOPSIS order, stale-ledger fingerprint rejection (409), atomic draft creation without auto-publishing, and publish-time provenance validation.
 - Test run (`test_clarification_form_generation.py`, `test_clarification_provenance.py`, `test_clarification_form_contracts.py`, `test_clarification_form_regressions.py`, `test_platform.py`): **23 passed, 0 failed**.
+
+## Phase 5 Notes & Tests
+
+- Added `ClarificationFormApplication` model in `backend/app/models.py` and Alembic migration `0014_clarification_applications` (down_revision `0013_project_requirement_ledger`) with `(submission_id, idempotency_key)` uniqueness and partial unique index preventing duplicate `completed` applications per submission.
+- Added `claim_submission_application()`, `finalize_submission_application()`, and `fail_submission_application()` in `backend/app/clarification_form_integration.py` enforcing reviewed-only selection, persisted answer validation, idempotent replay/conflict detection, short claim transactions, and lease-expiry recovery.
+- Test run (`test_clarification_applications.py`, `test_clarification_form_generation.py`, `test_clarification_provenance.py`, `test_project_ledger_migration.py`): **7 passed, 0 failed**.
