@@ -29,10 +29,15 @@ def get_analysis_provider() -> GeminiProvider:
 @lru_cache
 def get_gemini_manager(keys: tuple[tuple[str, str], ...]) -> GeminiKeyManager:
     settings = get_settings()
+    # Leave time for the pipeline to receive and classify provider failures.
+    # Otherwise its outer extraction timeout masks the upstream error.
+    extraction_window = min(settings.analysis_extraction_budget_seconds,
+                            settings.analysis_deadline_seconds - settings.analysis_finalization_reserve_seconds)
+    provider_window = max(1.0, extraction_window - 1.0)
     return GeminiKeyManager(
         list(keys),
         max_retries=settings.gemini_max_retries,
-        request_timeout_seconds=settings.gemini_request_timeout_seconds,
-        total_timeout_seconds=settings.gemini_total_timeout_seconds,
+        request_timeout_seconds=min(settings.gemini_request_timeout_seconds, provider_window),
+        total_timeout_seconds=min(settings.gemini_total_timeout_seconds, provider_window),
         rate_limit_cooldown_seconds=settings.gemini_rate_limit_cooldown_seconds,
     )

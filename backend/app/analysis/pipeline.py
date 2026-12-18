@@ -271,7 +271,8 @@ async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, proje
         telemetry.set("failure_type", "extraction_deadline")
         telemetry.stop("total")
         telemetry.emit()
-        raise GeminiServiceUnavailable("Initial extraction exceeded the analysis deadline") from exc
+        raise GeminiServiceUnavailable("Initial extraction exceeded the analysis deadline; please try again",
+                                       "extraction_deadline") from exc
     except Exception as exc:
         for task in auxiliary:
             task.cancel()
@@ -281,7 +282,8 @@ async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, proje
         telemetry.emit()
         if isinstance(exc, GeminiServiceUnavailable):
             raise
-        raise GeminiServiceUnavailable("The LLM could not generate a valid brief; please try again.") from exc
+        raise GeminiServiceUnavailable("The analysis provider returned an invalid response; please try again.",
+                                       "invalid_response") from exc
     auxiliary_budget = max(0, min(1.0, deadline - monotonic() - settings.analysis_finalization_reserve_seconds))
     done, pending = await asyncio.wait(auxiliary, timeout=auxiliary_budget)
     for task in pending:
@@ -327,7 +329,8 @@ async def _analyze_once(client_input: ClientInput, gemini: GeminiProvider, proje
         telemetry.stop("total")
         telemetry.emit()
         # Never manufacture a rule-based brief after a failed model response.
-        raise GeminiServiceUnavailable("The LLM could not generate a valid brief; please try again.") from exc
+        raise GeminiServiceUnavailable("The analysis provider returned an invalid response; please try again.",
+                                       "invalid_response") from exc
 
     warnings = list(auxiliary_warnings)
     if isinstance(gemini, MockGeminiProvider):

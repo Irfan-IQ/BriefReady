@@ -265,6 +265,6 @@ def test_shared_provider_failure_does_not_rotate_credentials():
         with pytest.raises(GeminiServiceUnavailable) as failure:
             await manager.run(request)
         assert failure.value.category == "provider_overload"
-        assert calls == ["one"]
+        assert calls == ["one", "one"]
 
     asyncio.run(run())

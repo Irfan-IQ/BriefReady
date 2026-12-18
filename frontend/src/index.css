@@ -711,7 +711,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .brief-editor-pane .brief-actions { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--color-border); padding-top: 10px; }
 .brief-editor-pane .secondary-button, .brief-editor-pane .primary-button { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 
-/* Must-Have Features checklist */
+/* Confirmed Requirements checklist */
 .mhf-panel { background: var(--color-surface-soft); border: 1px solid var(--color-border); border-radius: 12px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
 .mhf-head { display: grid; gap: 4px; }
 .mhf-head h4 { display: flex; align-items: center; gap: 7px; margin: 0; font: 700 14px/1.25 var(--font-display); color: var(--color-ink); }

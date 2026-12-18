@@ -93,19 +93,11 @@ export function WorkspaceOverview() {
   const analysisDate = run.data?.created_at ? new Date(run.data.created_at) : null
   const hasValidAnalysisDate = !!analysisDate && Number.isFinite(analysisDate.getTime())
   const savedBriefContent = firstVersion?.content ?? response?.brief_markdown ?? ''
-  const mustHaveFeatures = useMemo(
-    () =>
-      response?.requirements.filter(
-        (requirement) =>
-          requirement.status === 'confirmed' &&
-          ['feature', 'deliverable'].includes(requirement.category) &&
-          requirement.polarity !== 'negative' &&
-          !['prohibited', 'preferred', 'optional', 'conditional', 'undecided'].includes(requirement.modality ?? '') &&
-          (!requirement.verification || requirement.verification.state === 'supported'),
-      ) ?? [],
+  const confirmedRequirements = useMemo(
+    () => response?.requirements.filter((item) => item.status === 'confirmed') ?? [],
     [response],
   )
-  const confirmedCount = useMemo(() => response?.requirements.filter((item) => item.status === 'confirmed').length ?? 0, [response])
+  const confirmedCount = confirmedRequirements.length
   const unclear = response?.requirements.filter((item) => item.status === 'unclear').length ?? 0
   const missing = response?.requirements.filter((item) => item.status === 'missing').length ?? 0
   const shownQuestions = response?.questions.slice(0, 3) ?? []
@@ -166,7 +158,7 @@ export function WorkspaceOverview() {
             onDismissConflict={() => setBriefConflict(false)}
             checklist={(
               <MustHaveFeatures
-                requirements={mustHaveFeatures}
+                requirements={confirmedRequirements}
                 runId={runId}
                 projectId={projectId}
                 chatId={chatId}

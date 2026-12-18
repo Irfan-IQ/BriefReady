@@ -85,12 +85,14 @@ class GeminiKeyManager:
         self._run_stats.set({"attempts": 0, "failovers": 0})
         last_error: Exception | None = None
         last_category = "provider_unavailable"
-        for _ in range(self._max_attempts):
-            index = await self._select_eligible(attempted)
+        retry_index: int | None = None
+        for attempt in range(self._max_attempts):
+            index = retry_index if retry_index is not None else await self._select_eligible(attempted)
             if index is None or monotonic() >= deadline:
                 break
+            retry_index = None
             attempted.add(index)
-            self._run_stats.set({"attempts": len(attempted), "failovers": max(0, len(attempted) - 1)})
+            self._run_stats.set({"attempts": attempt + 1, "failovers": max(0, len(attempted) - 1)})
             state = self._states[index]
             try:
                 client = await self._client_for(state)
@@ -104,16 +106,39 @@ class GeminiKeyManager:
                 category, credential_specific, cooldown, permanent = self._classify_failure(exc)
                 last_category = category
                 if not credential_specific:
-                    logger.warning("[GeminiManager] Request failed (%s); not rotating credentials", category)
-                    raise GeminiServiceUnavailable(
-                        "Gemini could not complete this request; please try again shortly", category) from exc
+                    # Timeouts have already consumed the per-request budget.
+                    # Retrying them can hide the cause behind the caller's deadline.
+                    retryable = category in {"provider_overload", "network_failure"}
+                    minimum_retry_window = min(10.0, self._request_timeout)
+                    will_retry = retryable and attempt + 1 < self._max_attempts and \
+                        deadline - monotonic() > minimum_retry_window
+                    logger.warning("[GeminiManager] Request failed (%s)%s", category,
+                                   "; retrying the same credential" if will_retry else "")
+                    if will_retry:
+                        retry_index = index
+                        await asyncio.sleep(min(0.5 * (2 ** attempt), max(0, deadline - monotonic() - 1)))
+                        continue
+                    raise GeminiServiceUnavailable(self._failure_message(category), category) from exc
                 await self._record_failure(index, category, cooldown, permanent)
                 continue
             await self._record_success(index)
             return result
         logger.error("[GeminiManager] Complete service unavailability after %d attempt(s)", len(attempted))
-        raise GeminiServiceUnavailable("Gemini is temporarily unavailable; please try again shortly",
-                                       last_category) from last_error
+        raise GeminiServiceUnavailable(self._failure_message(last_category), last_category) from last_error
+
+    @staticmethod
+    def _failure_message(category: str) -> str:
+        return {
+            "provider_overload": "Gemini is busy; please try again shortly",
+            "provider_timeout": "Gemini request timed out; please try again",
+            "network_failure": "Could not reach Gemini; check your connection and try again",
+            "model_not_found": "The configured Gemini model is unavailable; check GEMINI_MODEL",
+            "invalid_request": "Gemini rejected the analysis request; check its schema and parameters",
+            "project_quota": "Gemini project quota is exhausted; check the API project quota",
+            "credential_auth": "Gemini credentials were rejected; check the API key and model access",
+            "rate_limited": "Gemini rate limit reached; please try again shortly",
+            "malformed_output": "Gemini returned an invalid analysis response; please try again",
+        }.get(category, "Gemini could not complete this request; please try again shortly")
 
     async def _select_eligible(self, attempted: set[int]) -> int | None:
         async with self._lock:
@@ -182,9 +207,12 @@ class GeminiKeyManager:
                                                                httpx.TimeoutException)):
             # Another key cannot cure model overload or a network outage.
             return ("network_failure" if isinstance(exc, (ConnectionError, httpx.ConnectError)) else
-                    "provider_overload" if status in {500, 502, 503, 504} else
+                    "provider_overload" if status in {500, 502, 503} else
                     "provider_timeout"), False, None, False
-        if status in {400, 404, 422}:
+        if status == 404 or (status == 400 and "model" in text and
+                             any(phrase in text for phrase in ("not found", "not supported", "does not exist"))):
+            return "model_not_found", False, None, False
+        if status in {400, 422}:
             return "invalid_request", False, None, False
         if isinstance(exc, ValueError):
             return "malformed_output", False, None, False

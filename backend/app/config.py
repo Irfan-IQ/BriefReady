@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     analysis_revision_flag_threshold: int = Field(default=2, ge=1, le=20)
     analysis_revision_timeout_seconds: float = Field(default=20, gt=0, le=120)
     analysis_deadline_seconds: float = Field(default=25, gt=1, le=300)
-    analysis_extraction_budget_seconds: float = Field(default=18, gt=0, le=300)
+    analysis_extraction_budget_seconds: float = Field(default=23, gt=0, le=300)
     analysis_verification_budget_seconds: float = Field(default=8, gt=0, le=300)
     analysis_reconciliation_budget_seconds: float = Field(default=5, gt=0, le=300)
     analysis_finalization_reserve_seconds: float = Field(default=1, ge=0, le=30)
