@@ -4,41 +4,17 @@ import type {
   AnalysisResponse, ExtractedRequirement, ExtractorResult, RequirementCategory,
   RequirementStatus, SourceEvidence,
 } from '../types/api'
+import { requirementStatusCopy, type StatusKey } from './requirementStatusCopy'
 
 type ExtractorName = ExtractorResult['extractor']
 const extractorLabels: Record<ExtractorName, string> = { gemini: 'LLM', spacy: 'NLP', regex: 'Regex' }
 const extractorOrder: ExtractorName[] = ['gemini', 'spacy', 'regex']
-
-type StatusKey = RequirementStatus | 'all'
 
 const statuses: { key: RequirementStatus; title: string; description: string }[] = [
   { key: 'confirmed', title: 'Confirmed', description: 'Supported by the client request.' },
   { key: 'unclear', title: 'Vague', description: 'Mentioned, but the decision is unsettled.' },
   { key: 'missing', title: 'Missing', description: 'No source statement to confirm yet.' },
 ]
-
-export const requirementStatusCopy: Record<StatusKey, { title: string; subtitle: string; short: string }> = {
-  all: {
-    title: 'All requirements',
-    subtitle: 'Review all identified requirements and their supporting evidence in one place.',
-    short: 'All',
-  },
-  confirmed: {
-    title: 'Confirmed requirements',
-    subtitle: 'Requirements explicitly supported by the original client request.',
-    short: 'Confirmed',
-  },
-  unclear: {
-    title: 'Vague requirements',
-    subtitle: 'Requirements mentioned by the client that need further clarification.',
-    short: 'Vague',
-  },
-  missing: {
-    title: 'Missing requirements',
-    subtitle: 'Important project details that have not been provided by the client.',
-    short: 'Missing',
-  },
-}
 
 const categoryOptions: ({ key: 'all' } | { key: RequirementCategory })[] = [
   { key: 'all' }, { key: 'deliverable' }, { key: 'feature' }, { key: 'constraint' },
@@ -107,6 +83,8 @@ export function RequirementReview({ analysis, status, onStatusChange, initialSta
   const setStatusFilter = (next: StatusKey) => {
     if (onStatusChange) onStatusChange(next)
     setInternalStatus(next)
+    setActive(null)
+    setHiddenNotice(null)
   }
   const [categoryFilter, setCategoryFilter] = useState<'all' | RequirementCategory>('all')
   const [onlyAskable, setOnlyAskable] = useState(false)
@@ -157,17 +135,13 @@ export function RequirementReview({ analysis, status, onStatusChange, initialSta
 
   useEffect(() => {
     if (!active) return
-    if (!filtered.some((r) => r.id === active)) {
-      setActive(null)
-      return
-    }
+    if (!filtered.some((r) => r.id === active)) return
     const node = findingRefs.current[active]
     if (node) node.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [active, filtered])
 
   useEffect(() => {
     if (findingsPaneRef.current) findingsPaneRef.current.scrollTop = 0
-    setHiddenNotice(null)
   }, [statusFilter])
 
   function handleSegmentActivate(segment: Segment) {
@@ -232,14 +206,14 @@ export function RequirementReview({ analysis, status, onStatusChange, initialSta
       <div className="review-toolbar rr-secondary-toolbar">
         <label className="filter-select">
           <span className="sr-only">Category</span>
-          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value as typeof categoryFilter)}>
+          <select value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value as typeof categoryFilter); setActive(null); setHiddenNotice(null) }}>
             {categoryOptions.map((option) => (
               <option key={option.key} value={option.key}>{option.key === 'all' ? 'All categories' : titleCase(option.key)}</option>
             ))}
           </select>
         </label>
         <label className="filter-toggle">
-          <input type="checkbox" checked={onlyAskable} onChange={(event) => setOnlyAskable(event.target.checked)} />
+          <input type="checkbox" checked={onlyAskable} onChange={(event) => { setOnlyAskable(event.target.checked); setActive(null); setHiddenNotice(null) }} />
           <span>Only things I need to ask about</span>
         </label>
         <span className="rr-results" aria-live="polite">{resultsIndicator}</span>

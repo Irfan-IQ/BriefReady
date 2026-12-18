@@ -69,6 +69,10 @@ def test_complete_mock_project_analysis_and_brief_history(brief_response) -> Non
             assert run["response"]["requirements"]
             assert run["response"]["brief_markdown"] == output.brief_markdown
             run_id = run["id"]
+            ledger = client.get(f"/api/v1/projects/{project_id}/requirement-ledger")
+            assert ledger.status_code == 200
+            assert ledger.json()["records"]
+            assert ledger.json()["records"][0]["stable_id"] == run["response"]["requirements"][0]["stable_id"]
 
             assert client.get(f"{prefix}/messages").json()[0]["content"] == original
             assert client.get(f"{prefix}/analyses").json()[0]["id"] == run_id

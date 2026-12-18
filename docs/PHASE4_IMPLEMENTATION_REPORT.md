@@ -1,45 +1,67 @@
 # Phase 4 implementation report
 
-Date: 18 December 2026. Scope: local repository and development environment.
+Date: 18 December 2026. Scope: local repository and development environment. The architecture diagram and code responsibilities are in `PHASE4_ARCHITECTURE.md`.
 
-## Repository findings and preserved work
+## 1. Repository findings before implementation
 
-Phases 1–3 had offset-preserving segmentation, atomic extraction, in-memory ledger, regex/spaCy checks, optional ONNX embedding and NLI verification, reverse coverage, bounded selective reconciliation, shared deadlines, caching, progressive events, TOPSIS, Kahn's sort, MCDA, SQLAlchemy project/chat persistence, editable brief versions, and React views. The atomic path still exposed extraction questions without post-verification additions. Action task matching and technology tags used broad keywords, including unresolved or excluded scope. The must-have list admitted every confirmed feature regardless of polarity or verification. The UI displayed an uncalibrated confidence percentage. These were the main integration gaps.
+Phases 1–3 already provided offset-preserving segmentation, Gemini atomic extraction, regex/spaCy signals, an in-memory requirement ledger, optional ONNX retrieval and NLI, reverse coverage, bounded selective reconciliation, deadlines, caching, progress events, TOPSIS, Kahn sorting, MCDA, SQLAlchemy project/chat persistence, editable brief versions, and React views. The gaps were downstream keyword matching of excluded or unresolved scope, extraction questions unchanged after verification, a must-have list that admitted all confirmed features, uncalibrated confidence percentages in the UI, and project context that did not persist a canonical requirement snapshot.
 
-Existing engine contracts, Kahn ordering, MCDA weights, recipes, frontend layout, evidence cards, projects, chats, historical run JSON, and brief editing were retained.
+## 2. Existing improvements preserved
 
-## Changes
+The per-analysis ledger, evidence offsets, independent verification, bounded reconciliation, TOPSIS and standalone reranking, Kahn graph validation, MCDA and recipes, existing project/chat routes, historical analysis JSON, editable brief versions, and the light lavender visual system remain. The legacy `GeminiBrief` path remains for compatibility.
 
-| Area | Files | Result |
+## 3. Files created and modified
+
+| Area | Main files | Change |
 | --- | --- | --- |
-| Scope and brief | `analysis/scope.py`, `analysis/render.py`, `engines/action_brief.py`, `engines/technology.py` | Supported commitments gate confirmed scope, tasks, and technology tags; explicit exclusions stay visible. |
-| Clarifications | `analysis/clarification_integration.py`, `analysis/pipeline.py` | Extraction questions are combined with gap, review, and omission questions, then ranked with existing TOPSIS. |
-| Tasks and stack | `analysis/capabilities.py`, `engines/contracts.py`, `engines/action_brief.py`, `engines/technology.py` | Optional embeddings suggest capabilities; phrase fallback, generic unmatched tasks, requirement-linked blockers, conditional/preference labels, and mandatory capability role filtering operate without an extra Gemini call. |
-| History | `analysis/identity.py`, `schemas.py`, `routes/platform.py` | Exact repeated commitments receive stable IDs; changed similar wording is flagged for review in saved JSON. |
-| Frontend | `RequirementReview.tsx`, `WorkspaceOverview.tsx`, `ActionPlan.tsx`, `types/api.ts`, `index.css` | Verification text replaces raw confidence percentages; must-have list and task labels respect scope; edited briefs are labelled as user-authored. |
-| API/deployment | `platform_schemas.py`, `main.py` | Brief version `origin` and `/api/v1/ready` added. No database migration was needed. |
-| Evaluation | `scripts/phase4_benchmark.json`, `scripts/evaluate_phase4.py`, `scripts/summarize_phase4_telemetry.py`, `tests/test_phase4_integration.py` | 30 reviewable cases, 45 gold requirements, reviewed-alignment evaluator, telemetry summarizer, and integration regressions. |
+| Analysis | `analysis/scope.py`, `analysis/capabilities.py`, `analysis/clarification_integration.py`, `analysis/pipeline.py`, `analysis/render.py` | Scope gates, optional semantic capability and question matching, final-ledger outputs. |
+| Project history | `analysis/identity.py`, `analysis/project_ledger.py`, `analysis/context.py`, `models.py`, `routes/platform.py`, migration `0013` | Stable IDs, evidence history, owner review, transactional project snapshot, project-derived outputs. |
+| Engines/contracts | `engines/action_brief.py`, `engines/contracts.py`, `engines/technology.py`, `schemas.py`, `platform_schemas.py` | Requirement-linked blockers, generic tasks, conditional/preference labels, hard capability roles, additive API fields. |
+| Frontend | `RequirementReview.tsx`, `requirementStatusCopy.ts`, `WorkspaceOverview.tsx`, `ActionPlan.tsx`, `ProjectContextPanel.tsx`, API/auth adapters, `types/api.ts`, `index.css` | Verification labels, scoped must-have list, user-authored brief label, project ledger and review controls. |
+| Deployment/evaluation | `main.py`, `backend/Dockerfile`, `.dockerignore`, Phase 4 scripts, fixtures, tests, and docs | Readiness check, one-worker profiles, labelled evaluation and longitudinal benchmark. |
 
-The final per-analysis architecture and role of each model are in `PHASE4_ARCHITECTURE.md`.
+## 4. Final implemented architecture
 
-## Measurements and validation
+The atomic analysis pipeline produces the final per-message ledger, which feeds brief rendering, clarification ranking, the action graph, and technology ranking. A project analysis then reconciles its records into a persisted project snapshot. The project endpoint derives current brief, questions, tasks, and stacks from that snapshot without another Gemini call. Historical run JSON and evidence are retained. The project view separates accepted, review, superseded, and rejected records.
 
-The benchmark validator measured **30 cases and 45 labelled requirements** with all gold evidence strings present in their source text. No complete live-provider predictions and reviewed alignments are available, so extraction precision/recall/F1, classification macro F1, omission metrics, and contradiction accuracy are **not measured**. The evaluator requires a reviewed `predicted_id → gold_index` map and prints per-case errors rather than relying on the production embeddings to grade themselves. Reconciliation success and accepted-requirement preservation require a separate linked longitudinal dataset; the current fixture cannot validly measure them.
+## 5. Database and API changes
 
-The previous full local backend run with `ANALYSIS_PROVIDER=mock` passed **290 tests**. Focused tests after the semantic addition passed **23/23**, and the frontend production build passed. A final full backend run was started after the last changes; use its result rather than the earlier count when deciding readiness. A default-provider full run failed because this environment lacks `en_core_web_sm`; this is an environment dependency listed in `backend/requirements.txt`, not a successful live-provider test.
+Migration `0013_project_requirement_ledger` adds `projects.requirement_ledger` with an empty JSON default, preserving existing projects and chats. Additive response fields include stable IDs, change types, task blocking/conditional/preference status, and brief-version origin. New routes are `GET /api/v1/projects/{id}/requirement-ledger`, `POST /api/v1/projects/{id}/requirement-ledger/{stable_id}/resolve`, and `GET /api/v1/ready`. Review decisions require project ownership, a supported current claim for acceptance, and the expected history length. No historical analysis rows are rewritten.
 
-No production latency, cold/warm request latency, P95, token usage, cache hit rate, or peak memory was measured in this session. `summarize_phase4_telemetry.py` accepts real `pipeline_run` logs to report stage medians/P95 and status distribution. Catalogue scores and TOPSIS criterion values remain heuristics, not measured technology performance or calibrated certainty.
+## 6. Frontend integration
 
-## Deployment and API
+The project context panel now shows accepted requirements, review items, questions, an action draft, technology suggestions, and a project brief from the snapshot. Owners can accept a supported proposed change or keep current scope. Existing per-analysis views and editing remain. Verification words replace raw confidence percentages. Saved manual brief edits are explicitly labelled as user-authored, and only supported mandatory positive capabilities enter the must-have list.
 
-`SEMANTIC_MODE=auto` permits explicit degraded verification. `SEMANTIC_MODE=off` is the lightweight configuration; `required` needs provisioned ONNX files. The readiness endpoint checks provider configuration, database connectivity, and semantic asset presence when required. It does not prove model inference or production memory fit. Models initialize lazily per process with bounded CPU workers. Use one application worker until host measurements support more. No credentials were added to source files or output.
+## 7. Model and deployment configuration
 
-`ExtractedRequirement.stable_id` and `change_type`, `ActionTask.blocked`, `blocked_reason`, `conditional`, and `preference`, and `BriefVersionRead.origin` are additive JSON fields. Historical analysis records remain valid; `BriefVersionRead.origin` derives from version number. No migration changed project or chat tables.
+The local environment has neither `en_core_web_sm` nor ONNX Runtime, Tokenizers, or provisioned semantic assets. The lightweight Docker profile sets `SEMANTIC_MODE=off`; the optional semantic build provisions pinned quantized ONNX assets and runs with one worker. The image was not built or tested here because Docker is unavailable. Model revisions are pinned, while Python packages still use compatible ranges rather than a fully locked dependency set. Readiness checks configuration, database connectivity, and required model files, but cannot establish inference correctness or memory fit. Secrets remain external environment variables.
 
-## Remaining defects and deviations
+## 8. Benchmark datasets
 
-Phase 4 is **not complete** against the full acceptance criteria. Stable identities currently merge only exact normalized statements with matching category, polarity, and modality. Similar claims are flagged, but cross-run NLI adjudication, authorized supersession, a persistent merged project ledger, and selective downstream recomputation are not implemented. Existing project knowledge still passes bounded prior context to Gemini and performs a full analysis for each new message. These conservative choices avoid silently treating a contradiction as an authorized scope change.
+`scripts/phase4_benchmark.json` contains 30 synthetic requests and 45 authored expected atomic records covering paraphrases, exclusions, multiple actions, conditions, deadlines, numbers, conflicts, unsupported assumptions, missing decisions, long email, PDF/transcript style text, follow-ups, scope changes, background, and non-web requests. Their labels are reviewable initial fixtures, not independently adjudicated ground truth. `scripts/phase4_longitudinal.json` contains seven linked conversations for incremental state and preservation checks.
 
-Semantic capability thresholds have not been calibrated on the new benchmark, and local ONNX assets were unavailable for a measured semantic run. Clarification deduplication is lexical; semantic deduplication with decision-boundary safeguards remains. The technology engine filters explicit auth components for account exclusions, but it does not yet have a complete hard-constraint solver for every deployment, budget, scalability, and team requirement. The action graph reports dependency errors but still removes unknown and self dependencies to preserve its established endpoint behavior. The per-analysis ledger is canonical for the atomic path, while the legacy `GeminiBrief` path has a separate rendering flow.
+## 9. Accuracy evaluation results
 
-Next work: collect reviewed live outputs and deployment telemetry; calibrate semantic thresholds; add cross-run labelled conversations and an explicit review workflow for scope changes; persist a project-level ledger with evidence history and transactional selective recomputation; then implement comprehensive hard-constraint compatibility checks for stack ranking.
+The extraction fixture validator found **30 cases, 45 expected records, and valid source evidence strings**. The evaluator implements reviewed-alignment extraction precision/recall/F1, attribute macro F1, evidence validity and grounding, contradiction detection accuracy, unsupported confirmed claim rate, omission precision/recall, and duplicate count with per-case errors. No complete live predictions or reviewed alignments exist, so those extraction accuracy values are **not measured**. The local deterministic longitudinal benchmark passed **7/7 scenarios**: reconciliation success **100%** and unrelated accepted-requirement preservation **100%** on this small synthetic fixture. These numbers do not establish generalization.
+
+## 10. Latency and resource measurements
+
+The seven local deterministic project reconciliations had median **0.94 ms** and P95 **5.07 ms** in the final Windows development run; an earlier run measured 1.32 ms and 3.11 ms respectively. These exclude Gemini, ONNX, database I/O, and network. Two live Gemini extraction requests using the configured model each hit the configured 18-second budget (18.015 s and 18.012 s). They failed, so they are **timeout observations, not successful latency measurements**. Token usage, full-pipeline median/P95, cold/warm inference, cache hit rate, and peak backend memory remain unmeasured. `summarize_phase4_telemetry.py` can summarize actual pipeline logs when available. There is no original-pipeline measurement to compare against.
+
+## 11. Regression results
+
+The final backend suite passed **301 tests** with `ANALYSIS_PROVIDER=mock` (6 warnings, including FastAPI deprecations and a pytest cache warning). The frontend production build and ESLint both passed. Migration and project-ledger tests cover old project/chat row preservation, unrelated requirement preservation, ambiguous changes, semantic paraphrases with a fake model, and owner accept/reject. The default-provider suite cannot start here because the spaCy English package is missing. Docker and deployment checks were not run.
+
+## 12. Remaining defects and limits
+
+Phase 4's quantitative acceptance targets are not verified. Local semantic thresholds need calibration against reviewed cases. Actual ONNX inference, deployed CPU/memory behavior, and live provider completion remain untested. The project endpoint recomputes cheap deterministic downstream engines on read rather than caching individual dependency invalidations. The original message still receives a full extraction and verification; there is no safe way to skip that for arbitrary new client text. The technology engine has mandatory role filtering but is not a complete solver for every budget, hosting, legal, scale, and team constraint. The legacy `GeminiBrief` path is still separate from atomic rendering.
+
+## 13. Architectural deviations
+
+Ambiguous changes remain in review if NLI is absent or uncertain; an owner must explicitly accept a supported change. This avoids treating every later contradiction as an authorized scope change. Project history uses a JSON snapshot plus immutable run JSON rather than a new requirement table, reducing migration and compatibility risk while retaining provenance. The 30-case dataset is an initial authored benchmark; the evaluator refuses to infer semantic matches from the production embedding model alone.
+
+## 14. Next improvements
+
+Collect real provider outputs, adjudicate gold alignments with a human reviewer, and calibrate thresholds. Measure the deployed semantic profile and lock Python dependencies. Add richer actor/capability structure, a broader hard-constraint catalogue, and dependency-aware caching of project outputs. Keep the project review workflow and evidence history as the authority for scope changes.
+
+**Acceptance status:** functional integration and local regressions are in place. Phase 4 cannot be certified against the requested accuracy, latency, and deployment targets until successful live analyses, reviewed labels, and deployment measurements are available.

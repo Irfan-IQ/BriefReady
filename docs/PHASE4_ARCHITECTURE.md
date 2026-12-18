@@ -1,6 +1,6 @@
-# BriefReady V2 architecture after Phase 4 integration
+# BriefReady V2 architecture — Phase 4
 
-This describes the implemented code as of 18 December 2026. The legacy `GeminiBrief` path remains for historical provider contracts; the atomic path is the primary V2 route.
+This describes the code as of 18 December 2026. The atomic path is the primary V2 pipeline. A legacy `GeminiBrief` path remains for historical response contracts.
 
 ```mermaid
 flowchart TD
@@ -8,43 +8,51 @@ flowchart TD
   B --> C[Gemini atomic extraction]
   B --> D[spaCy and regex factual signals]
   C --> E[Validated in-memory requirement ledger]
-  D --> F[Deterministic grounding checks]
+  D --> F[Deterministic grounding]
   E --> F
   F --> G[Optional embedding retrieval and NLI]
   G --> H[Reverse source coverage]
   H --> I[Bounded selective Gemini reconciliation]
   I --> J[Final per-analysis ledger]
-  J --> K[Deterministic brief and must-have checklist]
+  J --> K[Brief and must-have checklist]
   J --> L[Clarifications and TOPSIS]
-  J --> M[Scope-gated capability matching and Kahn task graph]
-  J --> N[Scope-gated technology recipes and MCDA]
-  J --> O[Analysis JSON and stable cross-run identities]
+  J --> M[Capability matching and Kahn task graph]
+  J --> N[Technology recipes and MCDA]
+  J --> O[Immutable analysis JSON and stable identity candidates]
+  O --> P[Transactional project requirement snapshot]
+  P --> Q[Cross-run semantic and NLI review signals]
+  Q --> R[Owner review of ambiguous changes]
+  R --> S[Project brief, questions, tasks and stacks]
 ```
 
-## Source evidence and ledger
+## Source and verification
 
-`analysis/segments.py` preserves source IDs and character offsets. Atomic records contain a statement, category, `confirmed | unclear | missing` status, modality, polarity, cited segment IDs, optional gap origin, and verification state. `build_ledger` quarantines duplicate IDs, invalid evidence, and inconsistent prohibited polarity. `public_requirements()` resolves original source quotes. The public `ExtractedRequirement` adds optional `stable_id` and `change_type`; old saved JSON remains valid.
+`analysis/segments.py` preserves source IDs and character offsets. Atomic records contain statement, category, `confirmed | unclear | missing` classification, modality, polarity, cited segment IDs, optional gap origin, and verification state. `build_ledger` quarantines duplicate IDs, invalid evidence, and inconsistent prohibited polarity. `public_requirements()` resolves original source quotes. Optional `stable_id` and `change_type` fields keep old saved JSON valid.
 
-Gemini proposes atomic records and candidate questions. spaCy and regex independently find entities, actions, dates, quantities, and money. Exact fact and polarity checks take priority over semantic scores. Embeddings retrieve candidate source evidence. NLI tests entailment, contradiction, and neutrality. `hybrid_verification.py` also checks actionable source clauses in reverse for potential omissions. Raw model outputs are review signals, not calibrated probabilities.
+Gemini proposes atomic records and candidate questions. spaCy and regex independently find actions, entities, dates, quantities, and money. Exact fact and polarity checks take precedence over semantic scores. Embeddings retrieve candidate evidence; NLI tests entailment, contradiction, and neutrality. `hybrid_verification.py` checks actionable source clauses in reverse for potential omissions. Model scores are review signals, not calibrated probabilities.
 
-Verification and coverage issues can trigger a bounded selective reconciliation call. The shared deadline, extraction and verification budgets, finalization reserve, model worker permits, and cache key are defined in `config.py`, `semantic_models.py`, and `cache.py`. Only successful complete responses are cached. `telemetry.py` records stage timings, provider attempts, revision counts, cache hits, and result status.
+Verification and coverage issues can trigger bounded selective reconciliation. `config.py`, `semantic_models.py`, and `cache.py` define shared deadlines, stage budgets, finalization reserve, CPU inference permits, and cache keys. Only successful complete responses are cached. `telemetry.py` emits JSON stage timings, provider attempts, revision counts, cache hits, and result status. Progress events report extraction, verification, reconciliation, and output completion.
 
 ## Downstream outputs
 
-`render.py` places only supported confirmed commitments in scope sections. Exclusions, preferences, and conditional requirements have separate sections. Pending, uncertain, unsupported, and contradicted claims appear for review. The generated objective is explicitly labelled as a summary. The frontend must-have list requires confirmed, supported, positive, mandatory feature or deliverable records. Saved brief versions after version one are labelled `user_authored` through the API and UI; edits are not claimed to be semantically verified.
+`render.py` places only supported confirmed commitments in scope sections. Exclusions, preferences, and conditional requirements have separate sections; pending, uncertain, unsupported, and contradicted claims require review. The generated objective is labelled as a summary. The frontend must-have list requires confirmed, supported, positive, mandatory features or deliverables. Brief versions after version one are labelled `user_authored`; manual edits are not labelled semantically verified.
 
-`clarification_integration.py` merges extraction questions with deterministic questions for unclear or missing requirements, uncertain or disputed claims, and potential omissions. Each linked question cites requirement IDs where available. Lexical deduplication keeps questions tied to different decisions separate. `clarifications.py` retains TOPSIS ranking over business impact, blocking, urgency, ambiguity, and rework risk. Its 0–1 criteria are heuristic rubric values, not measured impact. Standalone reranking does not call Gemini.
+`clarification_integration.py` combines extraction questions with deterministic questions for gaps, disputed claims, and potential omissions. Optional embedding deduplication requires the same linked decision and substantial lexical overlap. `clarifications.py` retains TOPSIS ranking over business impact, blocking, urgency, ambiguity, and rework risk. Its 0–1 criterion values are heuristic rubric values. Standalone reranking makes no Gemini call.
 
-`capabilities.py` uses the local embedding model to compare eligible requirements with cached task and technology descriptions. It is optional and deadline bounded. The action engine has conservative phrase rules when embeddings are absent. Polarity, modality, status, and verification gate matching. Unmatched accepted capabilities receive a generic task. Tasks cite requirements and blocking questions, carry conditional and preference labels, and are ordered by Kahn's algorithm. Graph validation reports unknown or duplicate dependencies and cycles; blocked status propagates only along graph edges. The API retains the ordered Actionable Draft representation.
+`capabilities.py` compares eligible requirements with task and technology descriptions using the optional local embedding runtime. Conservative phrase rules remain when embeddings are unavailable. Verification, polarity, and modality gate matches. Unmatched accepted capabilities receive a generic task. Tasks cite requirements and blocking questions, carry conditional and preference labels, and are ordered by Kahn's algorithm. Graph validation reports unknown or duplicate dependencies and cycles; blocked status propagates only along actual edges.
 
-`technology.py` derives tags only from accepted positive requirements, filters explicit authentication components when client scope excludes accounts, validates component sets, and filters candidates missing mandatory capability roles before weighted MCDA. Known recipes can add explicit auth, storage, or AI components, and Node recipes can add Socket.IO for mandatory real-time capability. Unknown team familiarity contributes zero weight. Catalogue criterion numbers are heuristic estimates, not benchmark measurements. Recommendations and tasks are implementation suggestions, not client commitments. Standalone MCDA reranking does not call Gemini.
+`technology.py` derives tags from accepted positive requirements, excludes auth components when accounts are prohibited, checks mandatory capability roles before ranking, and uses weighted MCDA for the remaining recipes. Recipes can add explicit auth, storage, or AI components; Node recipes can add Socket.IO for mandatory real-time capability. Unknown team familiarity contributes zero weight. Catalogue scores are heuristics, not measured performance. Tasks and stacks are recommendations, separate from client commitments.
 
-## Project history and limits
+## Incremental project intelligence
 
-Projects, chats, messages, analyses, and brief versions use SQLAlchemy and Alembic. Prior analysis JSON supplies bounded project context. `identity.py` reuses a stable UUID only when normalized statement, category, polarity, and modality match. A status change on that exact requirement is marked `clarified`. Similar changed wording is marked `possible_change` with a new identity for review. This conservative policy avoids automatic scope changes from embedding similarity or message order. Historical evidence remains in prior analysis runs. It does **not** yet implement a persistent merged project ledger, NLI adjudication of cross-run paraphrases, or selective cross-run recomputation. New analysis runs still recompute the current message pipeline. No migration was needed for optional response fields.
+Migration `0013_project_requirement_ledger` adds a project JSON snapshot. Each stable requirement record stores current scope state, lifecycle (`active`, `review`, `superseded`, `rejected`), linked conflicts, and append-only evidence history. Historical `AnalysisRun` JSON remains immutable. Project writes lock the row and update affected records; unrelated accepted records persist. Subsequent Gemini calls receive bounded context from this snapshot instead of a naive union of old statements.
+
+`identity.py` offers exact candidate IDs. `project_ledger.py` can reuse an ID for a paraphrase only when structured attributes, exact numeric constraints, embeddings, and bidirectional NLI support the relationship. An explicit change plus NLI contradiction can supersede an old record. Ambiguous changes stay in `review` when the semantic model is unavailable or evidence is insufficient. `POST /api/v1/projects/{id}/requirement-ledger/{stable_id}/resolve` lets an owner accept a supported change or reject it. Acceptance supersedes only linked conflicts; an expected history length prevents stale edits. The original evidence and reviewer action remain in history.
+
+`GET /api/v1/projects/{id}/requirement-ledger` derives the current project brief, ranked questions, action graph, and stack candidates from accepted and review records without a Gemini call. The existing per-analysis response remains a view of the latest message. A new message still undergoes extraction and verification; project snapshot merging and deterministic downstream outputs are incremental. Project outputs currently recalculate the cheap deterministic engines on read rather than persisting dependency-level invalidation caches.
 
 ## Deployment and evaluation
 
-`/api/v1/health` is liveness; `/api/v1/ready` checks database connectivity, provider configuration, and local semantic files when `SEMANTIC_MODE=required`. The latter is a file check, not a full inference or memory test. `SEMANTIC_MODE=off` is the lightweight option. `auto` degrades explicitly when local models are absent. Models are lazy, process-local ONNX instances with one CPU worker each; run one application worker unless target memory measurements justify more. Model IDs and limits are documented in `.env.example` and `semantic-verification.md`. Runtime does not download model assets.
+`/api/v1/health` is liveness. `/api/v1/ready` checks provider configuration, database connectivity, and local semantic files when `SEMANTIC_MODE=required`; it is not an inference or memory test. `SEMANTIC_MODE=off` is the lightweight profile. `auto` reports degraded semantic verification when models cannot load. Models initialize lazily per process with one CPU worker each. The Dockerfile starts one application worker and can provision pinned ONNX assets at build time. See `PHASE4_DEPLOYMENT.md` and `semantic-verification.md`.
 
-The 30-case fixture in `scripts/phase4_benchmark.json` has 45 hand-labelled atomic records across software, non-web, exclusions, constraints, transcript/PDF style text, and changes. `evaluate_phase4.py` validates source evidence and requires human-reviewed prediction-to-gold alignments before reporting accuracy. `summarize_phase4_telemetry.py` summarizes actual pipeline log records. Current local tests lack a complete live-provider prediction set and deployment-host telemetry, so production accuracy, median/P95 latency, cold-start time, and peak memory remain unmeasured.
+The 30-case extraction fixture contains 45 authored initial labels; they are reviewable but not independently adjudicated final ground truth. `evaluate_phase4.py` requires reviewed prediction-to-gold alignments. A separate seven-conversation fixture benchmarks local deterministic project reconciliation. `summarize_phase4_telemetry.py` summarizes real pipeline logs. The local environment lacks ONNX assets, and live provider requests timed out at the configured 18-second extraction limit, so production accuracy, successful end-to-end latency, cold-start time, and peak memory remain unmeasured.

@@ -1,4 +1,4 @@
-from app.analysis.clarification_integration import final_questions
+from app.analysis.clarification_integration import deduplicate_semantically, final_questions
 from app.analysis.capabilities import semantic_capabilities
 from app.analysis.identity import assign_stable_ids
 from app.analysis.ledger import AtomicExtraction, AtomicRequirement, Modality, VerificationState, build_ledger
@@ -113,3 +113,21 @@ def test_saved_brief_origin_is_derived_from_version_number():
             "created_at": datetime.now(timezone.utc)}
     assert BriefVersionRead(**base, version=1).origin == "generated"
     assert BriefVersionRead(**base, version=2).origin == "user_authored"
+
+
+def test_semantic_question_dedup_preserves_distinct_decisions():
+    import asyncio
+    import numpy as np
+
+    class Embedder:
+        async def embed(self, texts, deadline):
+            return np.asarray([[1.0, 0.0] for _ in texts])
+
+    questions = [ClarificationQuestion(id="q1", question="Which payment provider should we use?",
+                                       priority=1, requirement_ids=["r1"], ambiguity="unclear"),
+                 ClarificationQuestion(id="q2", question="What payment provider should we use?",
+                                       priority=1, requirement_ids=["r1"], ambiguity="unclear"),
+                 ClarificationQuestion(id="q3", question="Should payments happen online?",
+                                       priority=1, requirement_ids=["r1"], ambiguity="unclear")]
+    result = asyncio.run(deduplicate_semantically(questions, Embedder(), 1))
+    assert [item.id for item in result] == ["q1", "q3"]

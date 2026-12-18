@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas import AnalysisResponse, ClientInput
+from app.schemas import ActionTask, ClarificationQuestion, ExtractedRequirement, TechnologyStackCandidate
+from app.analysis.project_ledger import ProjectRequirementRecord
 
 
 class ProjectContextFile(BaseModel):
@@ -128,6 +130,21 @@ class AnalysisRunRead(BaseModel):
     source_message_id: str
     created_at: datetime
     response: AnalysisResponse
+
+
+class ProjectRequirementLedgerRead(BaseModel):
+    project_id: str
+    records: list[ProjectRequirementRecord]
+    requirements: list[ExtractedRequirement]
+    questions: list[ClarificationQuestion]
+    tasks: list[ActionTask]
+    stack_candidates: list[TechnologyStackCandidate]
+    brief_markdown: str
+
+
+class ProjectRequirementResolution(BaseModel):
+    decision: Literal["accept", "reject"]
+    expected_history_length: int = Field(ge=1)
 
 
 class AnalysisRunSummary(BaseModel):

@@ -124,6 +124,8 @@ backend/    FastAPI + Pydantic + SQLAlchemy
 
 ### Main analysis pipeline
 
+The current Phase 4 implementation, project requirement ledger, evaluation results, and deployment profiles are documented in [Phase 4 architecture](docs/PHASE4_ARCHITECTURE.md), [implementation report](docs/PHASE4_IMPLEMENTATION_REPORT.md), and [deployment profiles](docs/PHASE4_DEPLOYMENT.md).
+
 1. Normalize the client request and any shared project context.
 2. Segment the original source with stable IDs and exact character offsets.
 3. Ask Gemini once for atomic requirements and source segment IDs; resolve those IDs to original evidence.

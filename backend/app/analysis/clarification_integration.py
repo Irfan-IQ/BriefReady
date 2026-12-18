@@ -1,8 +1,10 @@
 """Merge extraction questions with verified gaps without another provider call."""
 
 import re
+import numpy as np
 
 from app.analysis.questions import generate_questions
+from app.analysis.semantic_models import EmbeddingModel, cosine
 from app.schemas import ClarificationQuestion, ExtractedRequirement, VerificationReport
 
 
@@ -48,4 +50,38 @@ def final_questions(requirements: list[ExtractedRequirement], candidates: list[C
             item = item.model_copy(update={"id": f"auto-{len(result) + 1}"})
         used_ids.add(item.id)
         result.append(item)
+    return result
+
+
+async def deduplicate_semantically(questions: list[ClarificationQuestion],
+                                   embedder: EmbeddingModel | None,
+                                   deadline: float) -> list[ClarificationQuestion]:
+    """Collapse paraphrases only when they cite the same decision and share words."""
+    if embedder is None or len(questions) < 2:
+        return questions
+    try:
+        vectors = await embedder.embed([item.question for item in questions], deadline)
+        if vectors.shape[0] != len(questions):
+            return questions
+    except Exception:
+        return questions
+    result: list[ClarificationQuestion] = []
+    retained_indices: list[int] = []
+    for index, item in enumerate(questions):
+        words = set(re.findall(r"[a-z]{4,}", item.question.casefold()))
+        duplicate = False
+        for previous_index in retained_indices:
+            previous = questions[previous_index]
+            if (set(item.requirement_ids) != set(previous.requirement_ids) or
+                    item.ambiguity != previous.ambiguity):
+                continue
+            other = set(re.findall(r"[a-z]{4,}", previous.question.casefold()))
+            lexical = len(words & other) / len(words | other) if words | other else 0
+            semantic = cosine(np.asarray(vectors[index]), np.asarray(vectors[previous_index:previous_index + 1]))[0]
+            if lexical >= 0.5 and semantic >= 0.88:
+                duplicate = True
+                break
+        if not duplicate:
+            retained_indices.append(index)
+            result.append(item)
     return result

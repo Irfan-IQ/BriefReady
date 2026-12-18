@@ -203,6 +203,16 @@ export interface ProjectKnowledge extends ProjectContext {
   latest_brief_markdown: string
 }
 
+export interface ProjectRequirementLedger {
+  project_id: string
+  records: { stable_id: string; requirement: ExtractedRequirement; lifecycle: 'active' | 'review' | 'superseded' | 'rejected'; review_reason: string; superseded_by?: string | null; conflicts_with?: string[]; history: { analysis_id?: string; requirement_id?: string; statement?: string; change: string }[] }[]
+  requirements: ExtractedRequirement[]
+  questions: ClarificationQuestion[]
+  tasks: ActionTask[]
+  stack_candidates: TechnologyStackCandidate[]
+  brief_markdown: string
+}
+
 export interface Chat {
   id: string
   project_id: string | null

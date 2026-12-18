@@ -1,4 +1,4 @@
-import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, ClarificationQuestion, Project, ProjectContext, ProjectCreate, ProjectKnowledge, ProjectUpdate } from '../types/api'
+import type { AnalysisRun, AnalysisRunSummary, BriefVersion, Chat, ClientInput, ClarificationQuestion, Project, ProjectContext, ProjectCreate, ProjectKnowledge, ProjectRequirementLedger, ProjectUpdate } from '../types/api'
 import type { AuthApi } from '../types/auth'
 import type { GmailConnectionStatus, GmailEmailDetail, GmailEmailPage, GmailImportRequest, GmailImportResponse, GmailReplyPreview, GmailDraftResponse, GmailThreadDetail } from '../types/gmail'
 import type { ActionBriefResult, ClarificationRankingResult, ClarificationWeights, TechnologyRecommendationResult, TechnologyWeights } from '../types/engines'
@@ -27,6 +27,8 @@ export interface BriefReadyApi {
   getProjectContext(projectId: string): Promise<ProjectContext>
   saveProjectContext(projectId: string, sharedContext: string): Promise<ProjectContext>
   getProjectKnowledge(projectId: string): Promise<ProjectKnowledge>
+  getProjectRequirementLedger?(projectId: string): Promise<ProjectRequirementLedger>
+  resolveProjectRequirement?(projectId: string, stableId: string, decision: 'accept' | 'reject', expectedHistoryLength: number): Promise<ProjectRequirementLedger>
   listChats(projectId: string): Promise<Chat[]>
   listAllChats(): Promise<Chat[]>
   createChat(projectId: string, title: string): Promise<Chat>
@@ -117,6 +119,11 @@ export function createHttpApi(onUnauthorized?: () => void): BriefReadyApi {
     getProjectContext: (projectId) => request(`/api/v1/projects/${projectId}/context`),
     saveProjectContext: (projectId, shared_context) => request(`/api/v1/projects/${projectId}/context`, { method: 'PUT', body: JSON.stringify({ shared_context }) }),
     getProjectKnowledge: (projectId) => request(`/api/v1/projects/${projectId}/knowledge`),
+    getProjectRequirementLedger: (projectId) => request(`/api/v1/projects/${projectId}/requirement-ledger`),
+    resolveProjectRequirement: (projectId, stableId, decision, expected_history_length) => request(
+      `/api/v1/projects/${projectId}/requirement-ledger/${stableId}/resolve`,
+      { method: 'POST', body: JSON.stringify({ decision, expected_history_length }) },
+    ),
     listChats: (projectId) => request(`/api/v1/projects/${projectId}/chats`),
     listAllChats: () => request('/api/v1/chats'),
     createChat: (projectId, title) => request(`/api/v1/projects/${projectId}/chats`, { method: 'POST', body: JSON.stringify({ title }) }),

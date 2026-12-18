@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from datetime import timedelta
@@ -6,10 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session
 
-from app.analysis.context import build_knowledge, knowledge_context
+from app.analysis.context import build_knowledge, build_knowledge_from_ledger, knowledge_context
 from app.analysis.identity import assign_stable_ids
+from app.analysis.project_ledger import project_outputs, resolve_project_requirement, update_project_ledger
+from app.analysis.semantic_runtime import get_semantic_models
 from app.analysis.project_metadata import apply_candidates, resolve_input_type
 from app.analysis.gemini_provider import GeminiProvider
+from app.config import get_settings
 from app.analysis.pipeline import analyze
 from app.db import get_db
 from app.dependencies import current_user_required, get_analysis_provider
@@ -25,6 +29,8 @@ from app.models import AnalysisRun, BriefVersion, Chat, GmailImport, Message, Pr
 from app.integrations.gmail.oauth import COOKIE, digest
 from app.platform_schemas import (
     AnalysisRunRead, AnalysisRunSummary, BriefVersionCreate, BriefVersionRead,
+    ProjectRequirementLedgerRead,
+    ProjectRequirementResolution,
     ChatCreate, ChatRead, ChatUpdate, MessageRead, ProjectContextRead, ProjectContextUpdate,
     ProjectCreate, ProjectKnowledgeRead, ProjectRead, ProjectUpdate,
     QuickAnalysisRequest, QuickAnalysisResponse,
@@ -74,7 +80,7 @@ _UNSCOPED = object()
 def _project_analysis_context(project: Project | None) -> str:
     if project is None:
         return ""
-    return json.dumps({"shared_context": project.shared_context, "client_name": project.client_name,
+    return json.dumps({"shared_context": project.shared_context if project.shared_context_reviewed else "", "client_name": project.client_name,
                        "project_type": project.project_type, "deadline": project.deadline.isoformat() if project.deadline else None})
 
 
@@ -195,6 +201,41 @@ def get_project_context(
     return ProjectContextRead(project_id=project.id, shared_context=project.shared_context)
 
 
+@router.get("/projects/{project_id}/requirement-ledger", response_model=ProjectRequirementLedgerRead)
+def get_project_requirement_ledger(
+    project_id: str,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> ProjectRequirementLedgerRead:
+    project = require_project(db, project_id, current_user.id)
+    return ProjectRequirementLedgerRead.model_validate(
+        project_outputs(project.id, project.name, project.project_type, project.requirement_ledger or []))
+
+
+@router.post("/projects/{project_id}/requirement-ledger/{stable_id}/resolve", response_model=ProjectRequirementLedgerRead)
+def resolve_project_requirement_review(
+    project_id: str,
+    stable_id: str,
+    payload: ProjectRequirementResolution,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> ProjectRequirementLedgerRead:
+    project = require_project(db, project_id, current_user.id)
+    db.execute(select(Project.id).where(Project.id == project.id).with_for_update()).scalar_one()
+    db.refresh(project)
+    try:
+        project.requirement_ledger = resolve_project_requirement(
+            project.requirement_ledger or [], stable_id, payload.decision,
+            payload.expected_history_length, current_user.id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Requirement not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    db.commit()
+    return ProjectRequirementLedgerRead.model_validate(
+        project_outputs(project.id, project.name, project.project_type, project.requirement_ledger))
+
+
 @router.put("/projects/{project_id}/context", response_model=ProjectContextRead)
 def update_project_context(
     project_id: str,
@@ -218,6 +259,28 @@ def _collect_project_responses(db: Session, project_id: str) -> list[AnalysisRes
         select(AnalysisRun).where(AnalysisRun.chat_id.in_(chat_ids)).order_by(AnalysisRun.created_at)
     )
     return [AnalysisResponse.model_validate(run.response_json) for run in runs]
+
+
+async def _save_project_requirement_ledger(project: Project, response: AnalysisResponse) -> AnalysisResponse:
+    settings = get_settings()
+    embedder, nli = get_semantic_models(settings)
+    try:
+        snapshot, warnings, remap = await asyncio.wait_for(
+            update_project_ledger(project.requirement_ledger or [], response, embedder, nli,
+                                  min(4.0, settings.semantic_deadline_seconds)), 5.0)
+    except Exception:
+        # Local semantic inference must not drop the incoming requirement or
+        # fail the project save. Conservative reconciliation leaves changes for review.
+        snapshot, warnings, remap = await update_project_ledger(project.requirement_ledger or [], response)
+        warnings.append("Project semantic reconciliation was unavailable; possible changes need review.")
+    project.requirement_ledger = snapshot
+    requirements = [req.model_copy(update={"stable_id": remap.get(req.id, req.stable_id)})
+                    for req in response.requirements]
+    return response.model_copy(update={
+        "requirements": requirements,
+        "warnings": list(dict.fromkeys([*response.warnings, *warnings])),
+        "analysis_status": "degraded" if warnings and response.analysis_status == "complete" else response.analysis_status,
+    })
 
 
 def _chat_knowledge(db: Session, chat_id: str):
@@ -254,7 +317,9 @@ def get_project_knowledge(
     project = require_project(db, project_id, current_user.id)
     previous = _collect_project_responses(db, project_id)
     brief = _latest_brief_markdown(db, project_id)
-    knowledge = build_knowledge(previous, project.shared_context, brief)
+    knowledge = (build_knowledge_from_ledger(project.requirement_ledger, project.shared_context, brief,
+                                             project.shared_context_reviewed) if project.requirement_ledger else
+                 build_knowledge(previous, project.shared_context, brief))
     return ProjectKnowledgeRead(
         project_id=project.id,
         shared_context=knowledge.shared_context,
@@ -393,7 +458,11 @@ async def quick_analysis(
     context = _project_analysis_context(project)
     previous = _collect_project_responses(db, project.id) if project else []
     if project and (previous or project.shared_context):
-        context += "\nPrior project knowledge:\n" + knowledge_context(build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id)))
+        knowledge = (build_knowledge_from_ledger(project.requirement_ledger, project.shared_context,
+                                                  _latest_brief_markdown(db, project.id), project.shared_context_reviewed)
+                     if project.requirement_ledger else
+                     build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project.id)))
+        context += "\nPrior project knowledge:\n" + knowledge_context(knowledge)
     elif not project and payload.chat_id:
         context += "\nPrior chat knowledge:\n" + knowledge_context(_chat_knowledge(db, chat.id))
     user_ref = current_user.id
@@ -403,6 +472,10 @@ async def quick_analysis(
     response = await analyze(analysis_input, provider, context, cache_scope=f"{user_ref}:{project_ref or chat_ref or payload.request_token}")
     response = assign_stable_ids(response, previous, project_ref or chat_ref or payload.request_token)
     project = require_project(db, project_ref, user_ref) if project_ref else None
+    if project:
+        db.execute(select(Project.id).where(Project.id == project.id).with_for_update()).scalar_one()
+        db.refresh(project)
+        response = await _save_project_requirement_ledger(project, response)
     if created_chat:
         chat = Chat(project_id=project_ref, user_id=user_ref, title=derive_chat_title(payload.input.text))
         db.add(chat)
@@ -495,7 +568,11 @@ async def create_analysis(
                     select(AnalysisRun).where(AnalysisRun.chat_id == chat_id).order_by(AnalysisRun.created_at)
                 )])
     if project and (previous or project.shared_context):
-        context += "\nPrior project knowledge:\n" + knowledge_context(build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project_id)))
+        knowledge = (build_knowledge_from_ledger(project.requirement_ledger, project.shared_context,
+                                                  _latest_brief_markdown(db, project_id), project.shared_context_reviewed)
+                     if project.requirement_ledger else
+                     build_knowledge(previous, project.shared_context, _latest_brief_markdown(db, project_id)))
+        context += "\nPrior project knowledge:\n" + knowledge_context(knowledge)
     elif not project:
         context += "\nPrior chat knowledge:\n" + knowledge_context(_chat_knowledge(db, chat_id))
     user_ref = current_user.id
@@ -504,6 +581,10 @@ async def create_analysis(
     response = assign_stable_ids(response, previous, project_id if project else chat_id)
     chat = require_chat(db, project_id, chat_id, user_ref)
     project = require_project(db, project_id, user_ref) if project_id != "standalone" else None
+    if project:
+        db.execute(select(Project.id).where(Project.id == project.id).with_for_update()).scalar_one()
+        db.refresh(project)
+        response = await _save_project_requirement_ledger(project, response)
     metadata_response = response
     message = Message(chat_id=chat_id, role="client", content=payload.text)
     db.add(message)

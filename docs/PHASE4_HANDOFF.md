@@ -1,5 +1,13 @@
 # Phase 4 handoff — 18 December 2026
 
+Historical checkpoint: work resumed later on 18 December. See `PHASE4_IMPLEMENTATION_REPORT.md` for the current state and results.
+
+## Current checkpoint after resumption
+
+The implementation now includes a persisted project requirement snapshot, conservative semantic/NLI update handling, owner accept/reject review, snapshot-derived project outputs, semantic clarification deduplication, a seven-conversation longitudinal fixture, and a one-worker Docker profile. The final mock-provider backend suite passed **301 tests**; frontend build and lint passed. The 30-case extraction fixture and 45 expected records validate. Seven deterministic project reconciliation cases passed; the final run measured median 0.94 ms and P95 5.07 ms, excluding provider, model, database, and network time. The full report and architecture are `PHASE4_IMPLEMENTATION_REPORT.md` and `PHASE4_ARCHITECTURE.md`.
+
+Acceptance targets for live extraction accuracy, end-to-end latency, token use, memory, and deployed semantic behavior remain unverified. Two live Gemini extraction attempts timed out at the 18-second configured budget; the local environment has no ONNX assets or Docker. Do not claim those targets were met. The implementation is uncommitted as of this checkpoint; preserve these changes. The older notes below describe the earlier state and are retained for history.
+
 The user paused work because their five-hour usage limit was nearly exhausted. Resume the Phase 4 request from the pasted attachment; do not treat Phase 4 as complete. The workspace has uncommitted changes. Do not discard them.
 
 ## Work done

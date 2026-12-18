@@ -162,6 +162,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       getProjectContext: async (projectId) => (await resolveAdapter()).getProjectContext(projectId),
       saveProjectContext: async (projectId, sharedContext) => (await resolveAdapter()).saveProjectContext(projectId, sharedContext),
       getProjectKnowledge: async (projectId) => (await resolveAdapter()).getProjectKnowledge(projectId),
+      getProjectRequirementLedger: async (projectId) => {
+        const adapter = await resolveAdapter()
+        if (!adapter.getProjectRequirementLedger) throw new Error('Project ledger unavailable in preview mode')
+        return adapter.getProjectRequirementLedger(projectId)
+      },
+      resolveProjectRequirement: async (projectId, stableId, decision, expectedHistoryLength) => {
+        const adapter = await resolveAdapter()
+        if (!adapter.resolveProjectRequirement) throw new Error('Project review unavailable in preview mode')
+        return adapter.resolveProjectRequirement(projectId, stableId, decision, expectedHistoryLength)
+      },
       listChats: async (projectId) => (await resolveAdapter()).listChats(projectId),
       listAllChats: async () => (await resolveAdapter()).listAllChats(),
       createChat: async (projectId, title) => (await resolveAdapter()).createChat(projectId, title),

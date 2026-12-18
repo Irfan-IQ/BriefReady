@@ -68,6 +68,21 @@ def build_knowledge(previous_responses: list[AnalysisResponse], shared_context: 
     )
 
 
+def build_knowledge_from_ledger(snapshot: list[dict], shared_context: str,
+                                latest_brief_markdown: str, reviewed: bool = True) -> ProjectKnowledge:
+    from app.analysis.project_ledger import ProjectRequirementRecord
+    from app.analysis.questions import generate_questions
+
+    records = [ProjectRequirementRecord.model_validate(item) for item in snapshot]
+    confirmed = [item.requirement for item in records if item.lifecycle == "active" and
+                 item.requirement.status == RequirementStatus.CONFIRMED]
+    unresolved = [item.requirement for item in records if item.lifecycle == "review"]
+    return ProjectKnowledge(confirmed_requirements=confirmed, unresolved_requirements=unresolved,
+                            open_questions=generate_questions(unresolved),
+                            latest_brief_markdown=latest_brief_markdown,
+                            shared_context=shared_context, shared_context_reviewed=reviewed)
+
+
 _MAX_CONFIRMED = 30
 _MAX_UNRESOLVED = 20
 _MAX_QUESTIONS = 12

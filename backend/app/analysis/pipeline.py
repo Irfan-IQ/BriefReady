@@ -18,7 +18,7 @@ from app.analysis.spacy_extractor import extract_spacy
 from app.analysis.verification import verify_brief
 from app.analysis.hybrid_verification import verify_ledger
 from app.analysis.reconciliation import reconcile
-from app.analysis.clarification_integration import final_questions
+from app.analysis.clarification_integration import deduplicate_semantically, final_questions
 from app.analysis.capabilities import semantic_capabilities
 from app.engines.clarifications import rank_clarifications
 from app.engines.contracts import ClarificationRankingInput
@@ -89,6 +89,13 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
     brief = render_brief(ledger)
     requirements = ledger.public_requirements()
     ledger.questions = final_questions(requirements, ledger.questions, verification)
+    try:
+        ledger.questions = await asyncio.wait_for(
+            deduplicate_semantically(ledger.questions, embedder, settings.semantic_deadline_seconds),
+            max(0.001, min(settings.semantic_deadline_seconds,
+                           deadline - monotonic() - settings.analysis_finalization_reserve_seconds)))
+    except Exception:
+        pass
     if ledger.questions:
         ranked = rank_clarifications(ClarificationRankingInput(questions=ledger.questions, requirements=requirements),
                                      source_text=client_input.text)

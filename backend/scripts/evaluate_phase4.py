@@ -29,6 +29,7 @@ def evaluate(cases, predictions, matches):
     category_correct = Counter()
     confusion = {field: Counter() for field in ("category", "status", "modality", "polarity")}
     errors = []
+    evaluated_cases = 0
     for case in cases:
         case_id = case["id"]
         if case_id not in predictions or case_id not in matches:
@@ -43,8 +44,15 @@ def evaluate(cases, predictions, matches):
                                                     for pid, index in mapping.items()) or len(set(mapping.values())) != len(mapping):
             errors.append({"case": case_id, "error": "invalid or duplicate alignment"})
             continue
+        evaluated_cases += 1
         tp = len(mapping)
         totals.update(tp=tp, fp=len(requirements) - tp, fn=len(gold) - tp)
+        for item in requirements:
+            if item["id"] not in mapping:
+                errors.append({"case": case_id, "requirement": item["id"], "error": "unmatched predicted requirement"})
+        for index in range(len(gold)):
+            if index not in mapping.values():
+                errors.append({"case": case_id, "gold_index": index, "error": "missing expected requirement"})
         for pid, index in mapping.items():
             item = by_id[pid]
             expected = gold[index]
@@ -55,14 +63,18 @@ def evaluate(cases, predictions, matches):
                 if item.get(field) != expected[field]:
                     errors.append({"case": case_id, "requirement": pid, "error": f"{field}: {item.get(field)} != {expected[field]}"})
             evidence = item.get("evidence", [])
-            valid = all(e.get("quote") == case["text"][e.get("start", -1):e.get("end", -1)] for e in evidence)
+            valid = bool(evidence) and all(e.get("quote") == case["text"][e.get("start", -1):e.get("end", -1)]
+                                           for e in evidence)
             grounded = any(expected["evidence"] in e.get("quote", "") or e.get("quote", "") in expected["evidence"]
                            for e in evidence if e.get("quote"))
             totals.update(evidence_count=1, evidence_valid=int(valid), evidence_grounded=int(grounded))
             if not valid or not grounded:
                 errors.append({"case": case_id, "requirement": pid, "error": "invalid or ungrounded evidence"})
         confirmed = [item for item in requirements if item.get("status") == "confirmed"]
-        unsupported = [item for item in confirmed if item.get("verification", {}).get("state") in {"unsupported", "contradicted"}]
+        unsupported = [item for item in confirmed if item["id"] not in mapping or
+                       gold[mapping[item["id"]]]["status"] != "confirmed" or
+                       gold[mapping[item["id"]]]["polarity"] != item.get("polarity") or
+                       any(phrase.casefold() in item["statement"].casefold() for phrase in case.get("forbidden", []))]
         totals.update(confirmed=len(confirmed), unsupported_confirmed=len(unsupported))
         normalized = [re.sub(r"\W+", " ", item["statement"].casefold()).strip() for item in requirements]
         totals.update(duplicate=max(0, len(normalized) - len(set(normalized))))
@@ -96,14 +108,14 @@ def evaluate(cases, predictions, matches):
         macro[field] = ratio(sum(scores), len(scores))
     omission_precision = ratio(totals["omission_tp"], totals["omission_tp"] + totals["omission_fp"])
     omission_recall = ratio(totals["omission_tp"], totals["omission_tp"] + totals["omission_fn"])
-    return {"evaluated_cases": len(cases) - sum(error["error"].startswith("prediction or") or error["error"].startswith("invalid or duplicate alignment") for error in errors),
+    return {"evaluated_cases": evaluated_cases,
             "extraction_precision": precision, "extraction_recall": recall, "extraction_f1": f1(precision, recall),
             "attribute_accuracy": {field: ratio(category_correct[field], category_counts[field]) for field in category_counts},
             "classification_macro_f1": macro,
             "evidence_reference_validity": ratio(totals["evidence_valid"], totals["evidence_count"]),
             "evidence_grounding_accuracy": ratio(totals["evidence_grounded"], totals["evidence_count"]),
             "unsupported_confirmed_claim_rate": ratio(totals["unsupported_confirmed"], totals["confirmed"]),
-            "contradiction_detection_accuracy": ratio(totals["conflict_correct"], len(cases)),
+            "contradiction_detection_accuracy": ratio(totals["conflict_correct"], evaluated_cases),
             "clarification_topic_recall": ratio(totals["question_hits"], totals["question_topics"]),
             "omission_precision": omission_precision, "omission_recall": omission_recall,
             "duplicate_requirement_count": totals["duplicate"], "errors": errors}
