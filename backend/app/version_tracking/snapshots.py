@@ -110,3 +110,77 @@ def is_canonical_snapshot(version: Any) -> bool:
         and isinstance(getattr(version, "source_metadata", None), dict)
         and version.source_metadata.get("capture_authority") == "server"
     )
+
+
+from hashlib import sha256
+from typing import Literal
+from sqlalchemy.orm import Session
+from app.project_versions import ProjectVersionService, SnapshotCreateRequest
+
+CaptureTrigger = Literal[
+    "initial_analysis",
+    "subsequent_analysis",
+    "requirement_review",
+    "clarification_application",
+    "canonical_checkpoint",
+]
+
+_DEFAULT_TRIGGER_TITLES: dict[str, str] = {
+    "initial_analysis": "Initial project analysis",
+    "subsequent_analysis": "Project analysis update",
+    "requirement_review": "Requirement review resolution",
+    "clarification_application": "Client clarification update",
+    "canonical_checkpoint": "Canonical project checkpoint",
+}
+
+
+def auto_idempotency_key(trigger: CaptureTrigger, operation_id: str) -> str:
+    raw = f"auto:{trigger}:{operation_id}"
+    if len(raw) <= 128:
+        return raw
+    return f"auto:{trigger}:{sha256(operation_id.encode('utf-8')).hexdigest()[:32]}"
+
+
+def capture_project_version(
+    db: Session,
+    *,
+    project: Any,
+    user_id: str,
+    trigger: CaptureTrigger,
+    operation_id: str,
+    source_metadata: dict[str, Any] | None = None,
+    title: str | None = None,
+    description: str = "",
+    ledger_snapshot: list[dict[str, Any]] | None = None,
+) -> Any:
+    """Capture an immutable canonical snapshot inside the caller's active transaction.
+
+    Caller must hold the appropriate Project row lock and owns commit/rollback.
+    """
+    snapshot = build_canonical_snapshot(
+        project_id=project.id,
+        project_type=project.project_type,
+        ledger_snapshot=ledger_snapshot if ledger_snapshot is not None else project.requirement_ledger,
+    )
+    meta = {
+        **(source_metadata or {}),
+        "capture_authority": "server",
+        "trigger": trigger,
+        "operation_id": operation_id,
+    }
+    payload = SnapshotCreateRequest(
+        title=(title or _DEFAULT_TRIGGER_TITLES.get(trigger, "Project snapshot"))[:200],
+        description=description[:5000],
+        snapshot_format=CANONICAL_SNAPSHOT_FORMAT,
+        schema_version=CANONICAL_SCHEMA_VERSION,
+        snapshot=snapshot.model_dump(mode="json"),
+        source_metadata=meta,
+        idempotency_key=auto_idempotency_key(trigger, operation_id),
+    )
+    return ProjectVersionService.create_in_transaction(
+        db,
+        user_id=user_id,
+        project_id=project.id,
+        payload=payload,
+        lock_project=False,
+    )
