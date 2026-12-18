@@ -1,0 +1,31 @@
+# Version Tracker Integration — Progress
+
+- **Starting commit:** `80373ae706e0c32d851bada2667a581c97b96a8d`
+- **Branch:** `feature/version-tracker`
+
+## Fifteen-Phase Checklist
+
+### Batch 1 (Phases 1–5)
+- [x] Phase 1 — Repository Audit and Version Tracker Architecture
+- [ ] Phase 2 — Fix and Verify Existing Version Storage APIs
+- [ ] Phase 3 — Canonical Project Ledger Snapshot Format
+- [ ] Phase 4 — Transaction-Aware Version Capture Service
+- [ ] Phase 5 — Meaningful Snapshot Detection and Versioning Policy
+
+### Batch 2 (Phases 6–10)
+- [ ] Phase 6 — Version Comparison Contracts
+- [ ] Phase 7 — Exact Matching and Stable Requirement Identity
+- [ ] Phase 8 — Semantic Matching of Unmatched Requirements
+- [ ] Phase 9 — Requirement Change Classification
+- [ ] Phase 10 — Contradiction and Conflict Detection
+
+### Batch 3 (Phases 11–15)
+- [ ] Phase 11 — Comparison Graph Data Generation
+- [ ] Phase 12 — Version Comparison APIs and Performance
+- [ ] Phase 13 — Automatic Version Capture across Project Workflows
+- [ ] Phase 14 — Security, Concurrency and Reliability Hardening
+- [ ] Phase 15 — End-to-End Verification and Documentation
+
+## Phase Checkpoints & Baseline
+
+- **Phase 1 baseline tests** (`test_project_versions.py`, `test_project_ledger_api.py`, `test_project_ledger_phase4.py`, `test_platform.py`, `test_auth.py`): **30 passed, 0 failed**.
