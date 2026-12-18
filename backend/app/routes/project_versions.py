@@ -7,7 +7,7 @@ from app.db import get_db
 from app.models import ProjectVersion, User
 from app.project_versions import (
     ProjectVersionConflict, ProjectVersionDetail, ProjectVersionHistory, ProjectVersionMetadata,
-    SnapshotCreateRequest, create_project_version, to_detail,
+    SnapshotCreateRequest, create_project_version as create_project_version_service, to_detail,
 )
 from app.routes.platform import _guard_gmail_project, require_project
 
@@ -30,7 +30,7 @@ def create_project_version(
     db: Session = Depends(get_db),
 ) -> ProjectVersionDetail:
     try:
-        version = create_project_version(db, current_user, project_id, payload)
+        version = create_project_version_service(db, current_user, project_id, payload)
     except LookupError:
         raise HTTPException(status_code=404, detail="Project not found")
     except ProjectVersionConflict as exc:
