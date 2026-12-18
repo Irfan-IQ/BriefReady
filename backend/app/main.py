@@ -130,9 +130,11 @@ async def limit_clarification_request_body(request: Request, call_next):
 
 @app.middleware("http")
 async def limit_project_version_request_body(request: Request, call_next):
-    if not request.url.path.startswith("/api/v1/projects/") or not request.url.path.endswith("/versions") or request.method != "POST":
+    if (not request.url.path.startswith("/api/v1/projects/") or
+            not (request.url.path.endswith("/versions") or request.url.path.endswith("/versions/compare")) or
+            request.method != "POST"):
         return await call_next(request)
-    limit = 512 * 1024 + 64 * 1024
+    limit = 8 * 1024 if request.url.path.endswith("/versions/compare") else 512 * 1024 + 64 * 1024
     declared = request.headers.get("content-length")
     if declared:
         try:

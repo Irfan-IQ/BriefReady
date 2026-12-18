@@ -1,5 +1,13 @@
 # Project Version Tracker Progress
 
+## Option B integration update
+
+The feature branch `feature/version-tracker` starts from `495f1fe`. The 15-phase integration uses the existing project version model and canonical project requirement ledger. Manual API creation was repaired; canonical snapshots, transaction capture, meaningful fingerprints, comparison, graph generation, authenticated compare API, and workflow capture were added. Clarification finalization is present in this checkout and is wired with its durable application ID. No migration or frontend change was introduced. Two preexisting Alembic heads remain: `0014_clarification_applications` and `0014_project_context_reviewed`.
+
+Actual integration test results and remaining environment limitations are recorded in [VERSION_TRACKER_INTEGRATION_PROGRESS.md](VERSION_TRACKER_INTEGRATION_PROGRESS.md). The sections below record the earlier storage-only implementation and are retained as historical context.
+
+## Original storage foundation (historical)
+
 ## Starting point
 
 - Starting commit: `250a7b02888ef4c1ce892b6d05901810a2a0a303`

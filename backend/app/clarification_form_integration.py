@@ -1483,6 +1483,10 @@ async def apply_clarification_submission(
         db.add(BriefVersion(analysis_run_id=run.id, version=1, content=final_response.brief_markdown))
         target_chat.updated_at = utc_now()
 
+        from app.version_tracking.capture import capture_if_meaningful
+
+        capture_if_meaningful(db, locked_project, user_id, trigger="baseline",
+                              operation_id=f"clarification:{app_record.id}:before")
         locked_project.requirement_ledger = outcome.updated_ledger
 
         applied_qids = [entry.question_id for entry in bundle.manifest]
@@ -1508,6 +1512,9 @@ async def apply_clarification_submission(
             result_summary=result_summary,
             evidence_manifest=manifest_payload,
         )
+        capture_if_meaningful(db, locked_project, user_id, trigger="clarification_application",
+                              operation_id=app_record.id,
+                              source_metadata={"application_id": app_record.id, "analysis_run_id": run.id})
         db.commit()
     except ApplicationPolicyError:
         db.rollback()

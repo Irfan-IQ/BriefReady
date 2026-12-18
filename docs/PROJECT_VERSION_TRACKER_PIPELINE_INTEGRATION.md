@@ -1,5 +1,13 @@
 # Future Option B Integration
 
+## Current integration
+
+`capture_if_meaningful(db, project, user_id, trigger=..., operation_id=...)` is now called inside the successful project analysis, owner review, and clarification application transactions. The caller locks the project row and commits once; capture flushes but never commits. It compares a semantic fingerprint against the latest trusted canonical snapshot, ignoring evidence repetitions and confidence fluctuations while preserving statement, category, status, lifecycle, modality, polarity, verification state, and relationships. It skips empty and unchanged states. A pre-mutation baseline records an existing populated ledger at capture time when no canonical history exists. The clarification application uses its durable application ID as operation identity; replay returns before capture.
+
+The comparison path validates canonical format, schema, project association, provenance, and content digest. It matches stable IDs, explicit supersession, exact content, then bounded local embedding/NLI candidates. It classifies changes, reports evidence-backed potential conflicts, and builds graph data. It does not alter project state.
+
+## Original proposed integration (historical)
+
 The intended future boundary is:
 
 ```text

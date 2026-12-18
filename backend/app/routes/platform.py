@@ -37,6 +37,7 @@ from app.platform_schemas import (
 )
 from app.titles import derive_chat_title, refine_title_from_response
 from app.schemas import AnalysisResponse, ClarificationQuestion, ClientInput
+from app.version_tracking.capture import capture_if_meaningful
 from pydantic import BaseModel
 
 
@@ -223,6 +224,8 @@ def resolve_project_requirement_review(
     project = require_project(db, project_id, current_user.id)
     db.execute(select(Project.id).where(Project.id == project.id).with_for_update()).scalar_one()
     db.refresh(project)
+    capture_if_meaningful(db, project, current_user.id, trigger="baseline",
+                          operation_id=f"review:{stable_id}:{payload.expected_history_length}:before")
     try:
         project.requirement_ledger = resolve_project_requirement(
             project.requirement_ledger or [], stable_id, payload.decision,
@@ -231,6 +234,8 @@ def resolve_project_requirement_review(
         raise HTTPException(status_code=404, detail="Requirement not found") from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    capture_if_meaningful(db, project, current_user.id, trigger="owner_review",
+                          operation_id=f"review:{stable_id}:{payload.expected_history_length}:{payload.decision}")
     db.commit()
     return ProjectRequirementLedgerRead.model_validate(
         project_outputs(project.id, project.name, project.project_type, project.requirement_ledger))
@@ -475,6 +480,8 @@ async def quick_analysis(
     if project:
         db.execute(select(Project.id).where(Project.id == project.id).with_for_update()).scalar_one()
         db.refresh(project)
+        capture_if_meaningful(db, project, user_ref, trigger="baseline",
+                              operation_id=f"analysis:{response.analysis_id}:before")
         response = await _save_project_requirement_ledger(project, response)
     if created_chat:
         chat = Chat(project_id=project_ref, user_id=user_ref, title=derive_chat_title(payload.input.text))
@@ -499,6 +506,9 @@ async def quick_analysis(
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
     if project:
         apply_candidates(project, metadata_response, run.id)
+        capture_if_meaningful(db, project, user_ref,
+                              trigger="initial_analysis" if not previous else "project_analysis",
+                              operation_id=run.id, source_metadata={"analysis_run_id": run.id, "chat_id": chat.id})
     chat.updated_at = utc_now()
 
     # Use the title generated during extraction for newly created items.
@@ -584,6 +594,8 @@ async def create_analysis(
     if project:
         db.execute(select(Project.id).where(Project.id == project.id).with_for_update()).scalar_one()
         db.refresh(project)
+        capture_if_meaningful(db, project, user_ref, trigger="baseline",
+                              operation_id=f"analysis:{response.analysis_id}:before")
         response = await _save_project_requirement_ledger(project, response)
     metadata_response = response
     message = Message(chat_id=chat_id, role="client", content=payload.text)
@@ -598,6 +610,9 @@ async def create_analysis(
     db.add(BriefVersion(analysis_run_id=run.id, version=1, content=response.brief_markdown))
     if project:
         apply_candidates(project, metadata_response, run.id)
+        capture_if_meaningful(db, project, user_ref,
+                              trigger="initial_analysis" if not previous else "project_analysis",
+                              operation_id=run.id, source_metadata={"analysis_run_id": run.id, "chat_id": chat.id})
     if chat.title == "New chat" and not db.scalar(select(AnalysisRun.id).where(AnalysisRun.chat_id == chat_id, AnalysisRun.id != run.id)):
         chat.title = response.chat_title[:120]
     chat.updated_at = utc_now()

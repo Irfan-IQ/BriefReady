@@ -1,0 +1,1 @@
+"""Canonical project version tracking."""

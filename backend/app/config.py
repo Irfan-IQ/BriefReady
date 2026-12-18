@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     semantic_max_coverage_clauses: int = Field(default=200, ge=1, le=2000)
     semantic_entailment_threshold: float = Field(default=0.72, ge=0.5, le=1)
     semantic_contradiction_threshold: float = Field(default=0.70, ge=0.5, le=1)
+    version_match_similarity_threshold: float = Field(default=0.78, ge=0.5, le=1)
+    version_conflict_similarity_threshold: float = Field(default=0.65, ge=0.5, le=1)
+    version_conflict_nli_threshold: float = Field(default=0.75, ge=0.5, le=1)
     cors_origins: list[str] = ["http://localhost:5173"]
     gmail_enabled: bool = False
     google_client_id: str | None = None

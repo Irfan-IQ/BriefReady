@@ -8,7 +8,8 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db
 from app.dependencies import current_user_required
 from app.main import app
-from app.models import Project, User
+from app.models import Project, ProjectVersion, User
+from sqlalchemy import select
 from app.schemas import ExtractedRequirement, SourceEvidence
 
 
@@ -50,8 +51,16 @@ def test_owner_can_resolve_review_and_stale_review_is_rejected():
             assert result.status_code == 200, result.text
             records = result.json()["records"]
             assert [item["lifecycle"] for item in records] == ["superseded", "active"]
+            with Session(engine) as session:
+                versions = list(session.scalars(select(ProjectVersion).order_by(ProjectVersion.version_number)))
+                assert len(versions) == 2
+                assert [version.source_metadata["trigger"] for version in versions] == ["baseline", "owner_review"]
+                assert {item["stable_id"]: item["lifecycle"] for item in versions[0].snapshot_json["requirements"]}["new"] == "review"
+                assert {item["stable_id"]: item["lifecycle"] for item in versions[1].snapshot_json["requirements"]}["new"] == "active"
             stale = client.post(url, json={"decision": "reject", "expected_history_length": 1})
             assert stale.status_code == 409
+            with Session(engine) as session:
+                assert len(session.scalars(select(ProjectVersion)).all()) == 2
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

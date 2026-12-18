@@ -167,6 +167,10 @@ def test_full_20_step_e2e_clarification_workflow(monkeypatch):
 
             # 1-3: Initial Option B analysis, persistent project ledger, ranked questions
             run1 = client.post(f"/api/v1/projects/{p_id}/chats/{c_id}/analyses", json={"text": initial_text})
+            assert run1.status_code == 201, run1.text
+            versions_url = f"/api/v1/projects/{p_id}/versions"
+            before_versions = client.get(versions_url).json()["items"]
+            assert len(before_versions) == 1
             assert run1.status_code == 201
             ledger_before = client.get(f"/api/v1/projects/{p_id}/requirement-ledger").json()
             assert len(ledger_before["questions"]) >= 3
@@ -244,6 +248,15 @@ def test_full_20_step_e2e_clarification_workflow(monkeypatch):
             assert applied.status_code == 200
             body = applied.json()
             assert len(body["requirements_resolved"]) == 2
+            after_versions = client.get(versions_url).json()["items"]
+            assert len(after_versions) == 2
+            comparison = client.post(f"{versions_url}/compare", json={
+                "base_version_id": before_versions[0]["id"],
+                "target_version_id": after_versions[0]["id"],
+                "include_graph": True,
+            })
+            assert comparison.status_code == 200, comparison.text
+            assert comparison.json()["summary"]["clarified"] >= 1
             outputs = body["project_outputs"]
             assert "75000 INR" in outputs["brief_markdown"]
             assert "2027-06-01" in outputs["brief_markdown"]
@@ -263,6 +276,7 @@ def test_full_20_step_e2e_clarification_workflow(monkeypatch):
             assert replay.status_code == 200
             assert replay.json()["replayed"] is True
             assert replay.json()["analysis_run_id"] == body["analysis_run_id"]
+            assert len(client.get(versions_url).json()["items"]) == 2
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
