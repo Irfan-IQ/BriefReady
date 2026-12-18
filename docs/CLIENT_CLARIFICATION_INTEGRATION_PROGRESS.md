@@ -8,7 +8,7 @@
 
 - [x] Phase 1 — Integration Audit and Architecture Contracts
 - [x] Phase 2 — Structured Question Types and Intelligent Options
-- [ ] Phase 3 — Stable Requirement References and Question Provenance
+- [x] Phase 3 — Stable Requirement References and Question Provenance
 - [ ] Phase 4 — Generate Editable Form Drafts from Option B
 - [ ] Phase 5 — Client Answer Review and Application Tracking
 - [ ] Phase 6 — Convert Client Answers into Traceable Evidence
@@ -29,3 +29,9 @@
 - Created `backend/app/analysis/question_specs.py` for deterministic type/option inference across all 7 form question types, `QuestionDefinition`-backed validation with text fallback, and bounded single-batch `enrich_project_questions_batch()`.
 - Wired `answer_spec` into `questions.py`, `clarification_integration.py`, `ledger.py`, `project_ledger.py` (`project_outputs()`), `gemini_provider.py` (`_ATOMIC_SYSTEM`), and bumped the cache key prefix in `pipeline.py`.
 - Test run (`test_question_answer_specs.py`, `test_clarifications.py`, `test_clarification_form_contracts.py`, `test_project_ledger_phase4.py`, `test_atomic_foundation.py`, `test_reconciliation_phase3.py`): **48 passed, 0 failed**.
+
+## Phase 3 Notes & Tests
+
+- Created `backend/app/clarification_form_integration.py` with `QuestionProvenance`, `RequirementRevisionRef`, `build_question_provenance()`, `ledger_fingerprint()`, `check_provenance_freshness()`, `mark_provenance_on_edit()`, `sanitize_provenance_for_duplicate()`, and `strip_untrusted_provenance()`.
+- Updated `backend/app/routes/clarification_form.py` to strip forged `_integration_provenance` from manual form/question creation, flag substantive draft edits as `needs_review` while preserving `original_snapshot`, keep reordering neutral, sanitize duplicated drafts, and add `POST /manage/{form_id}/questions/{question_id}/confirm-linkage`.
+- Test run (`test_clarification_provenance.py`, `test_clarification_form_contracts.py`, `test_clarification_form_regressions.py`): **15 passed, 0 failed**.

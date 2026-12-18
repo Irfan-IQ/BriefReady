@@ -19,6 +19,14 @@ from app.clarification_forms import (
     OrderUpdate, PublishResponse, PublicFormResponse, PublicQuestionResponse, QuestionCreate, QuestionDefinition, QuestionResponse,
     QuestionUpdate, ReviewUpdate, SubmissionRequest, SubmissionResponse, validate_answer,
 )
+from app.clarification_form_integration import (
+    attach_provenance,
+    check_provenance_freshness,
+    get_question_provenance,
+    mark_provenance_on_edit,
+    sanitize_provenance_for_duplicate,
+    strip_untrusted_provenance,
+)
 from app.db import get_db
 from app.rate_limit import clarification_limiter
 from app.config import get_settings
@@ -92,9 +100,9 @@ def create_form(payload: FormCreate, current_user: User = Depends(current_user_r
         raise HTTPException(404, "Project not found")
     if len({q.display_order for q in payload.questions}) != len(payload.questions):
         raise HTTPException(422, "Question display_order values must be unique")
-    form = ClarificationForm(project_id=project.id, created_by_user_id=current_user.id, title=payload.title, description=payload.description, brief_summary=payload.brief_summary, expires_at=payload.expires_at, max_submissions=payload.max_submissions, source_metadata=payload.source_metadata or {})
+    form = ClarificationForm(project_id=project.id, created_by_user_id=current_user.id, title=payload.title, description=payload.description, brief_summary=payload.brief_summary, expires_at=payload.expires_at, max_submissions=payload.max_submissions, source_metadata=strip_untrusted_provenance(payload.source_metadata))
     db.add(form); db.flush()
-    form.questions = [_stored(q, form.id) for q in payload.questions]
+    form.questions = [_stored(q.model_copy(update={"source_metadata": strip_untrusted_provenance(q.source_metadata)}), form.id) for q in payload.questions]
     db.commit(); db.refresh(form)
     return _form(form)
 
@@ -116,7 +124,7 @@ def add_question(form_id: str, payload: QuestionCreate, current_user: User = Dep
         raise HTTPException(422, "A form cannot contain more than 100 questions")
     if db.scalar(select(ClarificationFormQuestion).where(ClarificationFormQuestion.form_id == form.id, ClarificationFormQuestion.display_order == payload.display_order)):
         raise HTTPException(409, "Question display order already exists")
-    question = _stored(payload, form.id); db.add(question); db.commit(); db.refresh(question); return _q(question)
+    question = _stored(payload.model_copy(update={"source_metadata": strip_untrusted_provenance(payload.source_metadata)}), form.id); db.add(question); db.commit(); db.refresh(question); return _q(question)
 
 @router.patch("/manage/{form_id}/questions/{question_id}", response_model=QuestionResponse)
 def update_question(form_id: str, question_id: str, payload: QuestionUpdate, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> QuestionResponse:
@@ -128,9 +136,30 @@ def update_question(form_id: str, question_id: str, payload: QuestionUpdate, cur
         candidate = QuestionDefinition(question_text=values.get("question_text", question.question_text), question_type=values.get("question_type", question.question_type), description=values.get("description", question.description), required=values.get("required", question.required), display_order=question.display_order, options=values.get("options", question.options or []), validation_config=values.get("validation_config", question.validation_config or {}), source_metadata=question.source_metadata or {})
     except Exception as exc:
         raise HTTPException(422, "Invalid question definition") from exc
+    old_text, old_type, old_options = question.question_text, question.question_type, list(question.options or [])
+    new_options = [x.model_dump(mode="json") for x in candidate.options]
     question.question_text, question.question_type, question.description, question.required = candidate.question_text, candidate.question_type.value, candidate.description, candidate.required
-    question.options = [x.model_dump(mode="json") for x in candidate.options]; question.validation_config = candidate.validation_config.model_dump(mode="json", exclude_none=True)
+    question.options = new_options; question.validation_config = candidate.validation_config.model_dump(mode="json", exclude_none=True)
+    question.source_metadata = mark_provenance_on_edit(question.source_metadata, old_text=old_text, new_text=question.question_text, old_type=old_type, new_type=question.question_type, old_options=old_options, new_options=new_options)
     db.commit(); return _q(question)
+
+
+@router.post("/manage/{form_id}/questions/{question_id}/confirm-linkage", response_model=QuestionResponse)
+def confirm_question_linkage(form_id: str, question_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> QuestionResponse:
+    form = _private_form(db, form_id, current_user.id); _draft(form)
+    question = db.scalar(select(ClarificationFormQuestion).where(ClarificationFormQuestion.id == question_id, ClarificationFormQuestion.form_id == form.id))
+    if question is None:
+        raise HTTPException(404, "Question not found")
+    prov = get_question_provenance(question.source_metadata)
+    if prov is None:
+        raise HTTPException(422, "Question has no integration provenance")
+    project = db.get(Project, form.project_id)
+    fresh, warnings = check_provenance_freshness(prov.model_copy(update={"linkage_status": "verified"}), project.requirement_ledger if project else [])
+    if not fresh and prov.stable_requirement_ids:
+        raise HTTPException(409, warnings[0] if warnings else "Linked requirements are no longer current")
+    updated = prov.model_copy(update={"linkage_status": "unlinked" if not prov.stable_requirement_ids else "verified", "warnings": []})
+    question.source_metadata = attach_provenance(question.source_metadata, updated)
+    db.commit(); db.refresh(question); return _q(question)
 
 @router.post("/manage/{form_id}/questions/order", response_model=FormResponse)
 def reorder_questions(form_id: str, payload: OrderUpdate, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> FormResponse:
@@ -169,9 +198,9 @@ def duplicate_form(form_id: str, current_user: User = Depends(current_user_requi
     source = _private_form(db, form_id, current_user.id)
     if source.status != FormStatus.DRAFT:
         raise HTTPException(409, "Only drafts can be duplicated")
-    form = ClarificationForm(project_id=source.project_id, created_by_user_id=current_user.id, title=f"{source.title} (copy)", description=source.description, brief_summary=source.brief_summary, max_submissions=source.max_submissions, source_metadata=source.source_metadata or {})
+    form = ClarificationForm(project_id=source.project_id, created_by_user_id=current_user.id, title=f"{source.title} (copy)", description=source.description, brief_summary=source.brief_summary, max_submissions=source.max_submissions, source_metadata=strip_untrusted_provenance(source.source_metadata))
     db.add(form); db.flush()
-    form.questions = [ClarificationFormQuestion(id=new_id(), form_id=form.id, question_text=q.question_text, question_type=q.question_type, description=q.description, display_order=q.display_order, required=q.required, options=q.options or [], validation_config=q.validation_config or {}, source_metadata=q.source_metadata or {}) for q in source.questions]
+    form.questions = [ClarificationFormQuestion(id=new_id(), form_id=form.id, question_text=q.question_text, question_type=q.question_type, description=q.description, display_order=q.display_order, required=q.required, options=q.options or [], validation_config=q.validation_config or {}, source_metadata=sanitize_provenance_for_duplicate(q.source_metadata)) for q in source.questions]
     db.commit(); db.refresh(form); return _form(form)
 
 @router.delete("/manage/{form_id}", status_code=204)
