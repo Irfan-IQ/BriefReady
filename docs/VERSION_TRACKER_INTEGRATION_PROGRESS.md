@@ -8,7 +8,7 @@
 ### Batch 1 (Phases 1–5)
 - [x] Phase 1 — Repository Audit and Version Tracker Architecture
 - [x] Phase 2 — Fix and Verify Existing Version Storage APIs
-- [ ] Phase 3 — Canonical Project Ledger Snapshot Format
+- [x] Phase 3 — Canonical Project Ledger Snapshot Format
 - [ ] Phase 4 — Transaction-Aware Version Capture Service
 - [ ] Phase 5 — Meaningful Snapshot Detection and Versioning Policy
 
@@ -30,3 +30,4 @@
 
 - **Phase 1 baseline tests** (`test_project_versions.py`, `test_project_ledger_api.py`, `test_project_ledger_phase4.py`, `test_platform.py`, `test_auth.py`): **30 passed, 0 failed**.
 - **Phase 2** (`test_project_versions_api.py`, `test_project_versions.py`): **6 passed, 0 failed**. Fixed `create_project_version` shadowing in `routes/project_versions.py`.
+- **Phase 3** (`test_canonical_snapshots.py`, `test_project_versions_api.py`, `test_project_versions.py`): **9 passed, 0 failed**. Added `CanonicalLedgerSnapshot`, `build_canonical_snapshot()`, `validate_canonical_snapshot()`, `is_canonical_snapshot()`, and reserved format guard (`project_requirement_ledger`).

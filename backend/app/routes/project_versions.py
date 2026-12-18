@@ -10,6 +10,7 @@ from app.project_versions import (
     SnapshotCreateRequest, create_project_version as create_project_version_service, to_detail,
 )
 from app.routes.platform import _guard_gmail_project, require_project
+from app.version_tracking.contracts import RESERVED_SNAPSHOT_FORMATS
 
 router = APIRouter(
     prefix="/api/v1/projects/{project_id}/versions",
@@ -29,6 +30,11 @@ def create_project_version(
     current_user: User = Depends(current_user_required),
     db: Session = Depends(get_db),
 ) -> ProjectVersionDetail:
+    if payload.snapshot_format in RESERVED_SNAPSHOT_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"snapshot_format '{payload.snapshot_format}' is reserved for server-captured canonical snapshots",
+        )
     try:
         version = create_project_version_service(db, current_user, project_id, payload)
     except LookupError:
