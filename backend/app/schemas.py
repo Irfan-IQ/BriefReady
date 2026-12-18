@@ -1,9 +1,10 @@
 """Public JSON contract; keep frontend/src/types/api.ts in sync."""
 
+from datetime import date
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class RequirementStatus(StrEnum):
@@ -69,6 +70,53 @@ class ExtractorResult(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class ClarificationOptionSpec(BaseModel):
+    id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    label: str = Field(min_length=1, max_length=300)
+
+    @field_validator("id")
+    @classmethod
+    def not_reserved(cls, value: str) -> str:
+        if value in {"__other__", "__unsure__"}:
+            raise ValueError("reserved option identifiers cannot be used")
+        return value
+
+    @field_validator("label")
+    @classmethod
+    def non_blank_label(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("option label cannot be blank")
+        return value.strip()
+
+
+class ClarificationValidationSpec(BaseModel):
+    min_length: int | None = Field(default=None, ge=0, le=10000)
+    max_length: int | None = Field(default=None, ge=0, le=10000)
+    minimum: float | None = None
+    maximum: float | None = None
+    min_date: date | None = None
+    max_date: date | None = None
+    min_selections: int | None = Field(default=None, ge=0, le=100)
+    max_selections: int | None = Field(default=None, ge=0, le=100)
+    allow_other: bool = False
+    allow_unsure: bool = False
+    unit: str | None = Field(default=None, max_length=40)
+
+
+class ClarificationAnswerSpec(BaseModel):
+    question_type: Literal[
+        "single_choice",
+        "multiple_choice",
+        "short_text",
+        "long_text",
+        "number",
+        "date",
+        "boolean",
+    ]
+    options: list[ClarificationOptionSpec] = Field(default_factory=list, max_length=100)
+    validation_config: ClarificationValidationSpec = Field(default_factory=ClarificationValidationSpec)
+
+
 class ClarificationQuestion(BaseModel):
     id: str
     question: str = Field(min_length=1)
@@ -78,6 +126,20 @@ class ClarificationQuestion(BaseModel):
     ambiguity: Literal["missing", "unclear", "conflict"] = "missing"
     blocking: bool = Field(default=False, description="True when the answer blocks implementation")
     suggested_format: str | None = Field(default=None, description="Suggested response format or example")
+    answer_spec: ClarificationAnswerSpec | None = Field(
+        default=None,
+        description="Optional structured input specification compatible with clarification forms",
+    )
+
+    @field_validator("answer_spec", mode="before")
+    @classmethod
+    def coerce_malformed_answer_spec(cls, value: object) -> object:
+        if value is None or isinstance(value, ClarificationAnswerSpec):
+            return value
+        try:
+            return ClarificationAnswerSpec.model_validate(value)
+        except Exception:
+            return None
 
 
 class ActionTask(BaseModel):

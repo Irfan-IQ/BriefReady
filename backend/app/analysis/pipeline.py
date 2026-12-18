@@ -421,7 +421,7 @@ def _key(client_input: ClientInput, gemini: GeminiProvider, project_context: str
         "semantic_max_coverage_clauses", "semantic_entailment_threshold",
         "semantic_contradiction_threshold"})
     return cache_key(client_input.text, project_context, scope=cache_scope,
-                     configuration=f"phase3-v1|{client_input.source_id}|{client_input.project_type}|"
+                     configuration=f"phase4-clarification-v1|{client_input.source_id}|{client_input.project_type}|"
                                    f"{type(gemini).__name__}|{getattr(gemini, 'model', '')}|{configuration}")
 
 

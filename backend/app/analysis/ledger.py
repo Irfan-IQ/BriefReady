@@ -3,6 +3,7 @@
 from enum import StrEnum
 from pydantic import BaseModel, Field, model_validator
 
+from app.analysis.question_specs import validate_answer_spec
 from app.analysis.segments import SourceSegment, resolve_evidence
 from app.schemas import ClarificationQuestion, ExtractedRequirement, RequirementCategory, RequirementStatus
 
@@ -129,6 +130,8 @@ def build_ledger(extraction: AtomicExtraction, segments: list[SourceSegment]) ->
         if not set(q.requirement_ids) <= ids:
             warnings.append(f"Clarification {q.id} quarantined: invalid requirement reference.")
         else:
+            if q.answer_spec is not None:
+                q = q.model_copy(update={"answer_spec": validate_answer_spec(q.answer_spec, q.question)})
             questions.append(q)
     return RequirementLedger(title=extraction.title, objective=extraction.objective,
                              segments=segments, requirements=valid, questions=questions), warnings

@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass
 
+from app.analysis.question_specs import ensure_question_answer_spec
 from app.schemas import ClarificationQuestion, ExtractedRequirement, RequirementCategory, RequirementStatus
 
 
@@ -151,7 +152,7 @@ def generate_questions(requirements: list[ExtractedRequirement], conflict_questi
         else:
             ambiguity = "unclear"
         requirement_ids = [item.id, *vague_time_ids] if item is deadline_missing else [item.id]
-        questions.append(ClarificationQuestion(
+        q = ClarificationQuestion(
             id=f"q{len(questions) + 1}",
             question=template.question,
             priority=template.priority,
@@ -160,7 +161,8 @@ def generate_questions(requirements: list[ExtractedRequirement], conflict_questi
             ambiguity=ambiguity,
             blocking=template.blocking,
             suggested_format=template.suggested_format,
-        ))
+        )
+        questions.append(ensure_question_answer_spec(q, requirements))
     unique: dict[str, ClarificationQuestion] = {}
     for item in questions:
         key = item.question.casefold()

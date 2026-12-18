@@ -178,6 +178,7 @@ def render_project_brief(title: str, records: list[ProjectRequirementRecord]) ->
 
 def project_outputs(project_id: str, title: str, project_type: str, snapshot: list[dict]) -> dict:
     """Recompute cheap deterministic outputs from the canonical snapshot on read."""
+    from app.analysis.question_specs import ensure_question_answer_spec
     from app.analysis.questions import generate_questions
     from app.engines.action_brief import generate_action_brief
     from app.engines.clarifications import rank_clarifications
@@ -203,11 +204,11 @@ def project_outputs(project_id: str, title: str, project_type: str, snapshot: li
     for record in records:
         if record.lifecycle != "review" or record.stable_id in covered:
             continue
-        questions.append(ClarificationQuestion(
+        questions.append(ensure_question_answer_spec(ClarificationQuestion(
             id=f"project-review-{record.stable_id}",
             question=f"Please confirm whether this changes the agreed scope: {record.requirement.statement.rstrip('.')}?",
             priority=1, requirement_ids=[record.stable_id], reason=record.review_reason,
-            ambiguity="conflict", blocking=True))
+            ambiguity="conflict", blocking=True), requirements))
     ranked = rank_clarifications(ClarificationRankingInput(questions=questions, requirements=requirements))
     by_question = {question.id: question for question in questions}
     questions = [by_question[item.question_id] for item in ranked.ranked]

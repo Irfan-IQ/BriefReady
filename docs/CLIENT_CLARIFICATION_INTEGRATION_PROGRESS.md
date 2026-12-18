@@ -7,7 +7,7 @@
 ## Nine-Phase Checklist
 
 - [x] Phase 1 — Integration Audit and Architecture Contracts
-- [ ] Phase 2 — Structured Question Types and Intelligent Options
+- [x] Phase 2 — Structured Question Types and Intelligent Options
 - [ ] Phase 3 — Stable Requirement References and Question Provenance
 - [ ] Phase 4 — Generate Editable Form Drafts from Option B
 - [ ] Phase 5 — Client Answer Review and Application Tracking
@@ -22,3 +22,10 @@
 - Baseline test run (`ANALYSIS_PROVIDER=mock GEMINI_MOCK_MODE=true SEMANTIC_MODE=off`):
   - `tests/test_clarification_form_contracts.py` (9), `tests/test_clarification_form_regressions.py` (3), `tests/test_clarifications.py` (9), `tests/test_project_ledger_api.py` (1), `tests/test_project_ledger_phase4.py` (5), `tests/test_project_ledger_migration.py` (1), `tests/test_auth.py` (12), `tests/test_platform.py` (7): **47 passed, 0 failed**.
 - Documented integration architecture, gaps, contracts, and boundaries in `docs/CLIENT_CLARIFICATION_INTEGRATION_ARCHITECTURE.md`.
+
+## Phase 2 Notes & Tests
+
+- Added `ClarificationAnswerSpec`, `ClarificationOptionSpec`, and `ClarificationValidationSpec` to `backend/app/schemas.py` with optional `answer_spec` on `ClarificationQuestion` (preserving historical JSON without `answer_spec` and gracefully ignoring malformed `answer_spec`s).
+- Created `backend/app/analysis/question_specs.py` for deterministic type/option inference across all 7 form question types, `QuestionDefinition`-backed validation with text fallback, and bounded single-batch `enrich_project_questions_batch()`.
+- Wired `answer_spec` into `questions.py`, `clarification_integration.py`, `ledger.py`, `project_ledger.py` (`project_outputs()`), `gemini_provider.py` (`_ATOMIC_SYSTEM`), and bumped the cache key prefix in `pipeline.py`.
+- Test run (`test_question_answer_specs.py`, `test_clarifications.py`, `test_clarification_form_contracts.py`, `test_project_ledger_phase4.py`, `test_atomic_foundation.py`, `test_reconciliation_phase3.py`): **48 passed, 0 failed**.

@@ -3,6 +3,7 @@
 import re
 import numpy as np
 
+from app.analysis.question_specs import ensure_question_answer_spec
 from app.analysis.questions import generate_questions
 from app.analysis.semantic_models import EmbeddingModel, cosine
 from app.schemas import ClarificationQuestion, ExtractedRequirement, VerificationReport
@@ -49,7 +50,7 @@ def final_questions(requirements: list[ExtractedRequirement], candidates: list[C
         if item.id in used_ids:
             item = item.model_copy(update={"id": f"auto-{len(result) + 1}"})
         used_ids.add(item.id)
-        result.append(item)
+        result.append(ensure_question_answer_spec(item, requirements))
     return result
 
 

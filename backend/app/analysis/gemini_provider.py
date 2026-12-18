@@ -60,6 +60,8 @@ Preserve negation with polarity negative and modality prohibited. A vague genuin
 Do not infer a payment provider, authentication, database, or technology from an ordering request.
 Distinguish preferred deadlines from mandatory ones and preserve exact budgets.
 Questions must reference requirement IDs. Keep recommendations separate from client requirements.
+For each question, you may optionally include answer_spec with question_type (single_choice, multiple_choice, short_text, long_text, number, date, boolean), options (for choice types only), and validation_config.
+Use single_choice or multiple_choice only when meaningful neutral alternatives exist, include allow_other/allow_unsure where appropriate, never use leading options or treat options as client commitments, never invent facts, currencies, units, or mandatory technology choices, and prefer short_text or long_text when open-ended.
 """
 
 
