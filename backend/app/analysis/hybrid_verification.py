@@ -120,6 +120,45 @@ def _coverage_units(segments: list[SourceSegment]) -> list[tuple[SourceSegment, 
     return units
 
 
+def _direct_match(item, cited: list[SourceSegment]) -> bool:
+    """Accept only a verbatim, single-segment requirement without semantic inference."""
+    if len(cited) != 1:
+        return False
+    normalize = lambda value: re.sub(r"\s+", " ", value.casefold().strip(" .;:!?"))
+    source = cited[0].text
+    if normalize(source) != normalize(item.statement):
+        return False
+    negative = bool(_NEGATION.search(source))
+    if negative != (item.polarity == "negative"):
+        return False
+    if item.modality == Modality.PROHIBITED and not negative:
+        return False
+    if bool(_CONDITIONAL.search(source)) != (item.modality == Modality.CONDITIONAL):
+        return False
+    if bool(_PREFERENCE.search(source)) != (item.modality == Modality.PREFERRED):
+        return False
+    if _UNDECIDED.search(source) and item.modality != Modality.UNDECIDED:
+        return False
+    return not _exact_findings(item, source)
+
+
+def _preserves_clause(clause: str, item) -> bool:
+    """Reject directional entailment that drops an explicit source qualifier."""
+    source_words = content_tokens(clause)
+    claim_words = content_tokens(item.statement)
+    if source_words - claim_words:
+        return False
+    if bool(_NEGATION.search(clause)) != (item.polarity == "negative"):
+        return False
+    if _CONDITIONAL.search(clause) and item.modality != Modality.CONDITIONAL:
+        return False
+    if _PREFERENCE.search(clause) and item.modality != Modality.PREFERRED:
+        return False
+    if _UNDECIDED.search(clause) and item.modality != Modality.UNDECIDED:
+        return False
+    return not any(kind == "contradicted" for kind, _ in _exact_findings(item, clause))
+
+
 async def verify_ledger(ledger: RequirementLedger, baseline: VerificationReport,
                         settings: Settings, embedder: EmbeddingModel | None,
                         nli: NLIModel | None, *, source_vectors: np.ndarray | None = None,
@@ -213,6 +252,7 @@ async def verify_ledger(ledger: RequirementLedger, baseline: VerificationReport,
         coverage_pairs.append([(clause, item.statement) for item in relevant[:settings.semantic_top_k + 2]])
         if available:
             pairs.extend(coverage_pairs[-1])
+            pairs.extend((item.statement, clause) for item in relevant[:settings.semantic_top_k + 2])
     unique_pairs = list(dict.fromkeys(pairs))
     report.stage_timings_ms["retrieval"] = round((perf_counter() - retrieval_started) * 1000, 2)
     nli_started = perf_counter()
@@ -266,7 +306,11 @@ async def verify_ledger(ledger: RequirementLedger, baseline: VerificationReport,
             elif any(kind == "unsupported" for kind, _ in exact):
                 state, explanation, method = VerificationState.UNSUPPORTED, "Factual value or decision absent from cited evidence", "deterministic"
             elif not available:
-                state, explanation, method = VerificationState.UNCERTAIN, "Semantic verification unavailable", "deterministic_only"
+                cited_segments = [segments[segment_index[ref]] for ref in item.evidence_ids]
+                if _direct_match(item, cited_segments):
+                    state, explanation, method = VerificationState.SUPPORTED, "Cited evidence directly repeats the claim", "direct_match"
+                else:
+                    state, explanation, method = VerificationState.UNCERTAIN, "Semantic verification unavailable", "deterministic_only"
             elif has_contradiction and has_entailment:
                 state, explanation, method = VerificationState.UNCERTAIN, "Relevant source statements conflict", "nli"
             elif has_contradiction:
@@ -303,8 +347,10 @@ async def verify_ledger(ledger: RequirementLedger, baseline: VerificationReport,
                      "warning" if state in {VerificationState.UNSUPPORTED, VerificationState.UNCERTAIN} else "none",
             explanation=explanation))
     for (segment, clause), candidate_pairs in zip(units, coverage_pairs, strict=True):
-        matching = [item.id for item in records if (clause, item.statement) in scores and
-                    scores[(clause, item.statement)]["entailment"] >= settings.semantic_entailment_threshold]
+        matching = [item.id for item in coverage_items if _preserves_clause(clause, item) and
+                    (re.sub(r"\W+", "", clause.casefold()) == re.sub(r"\W+", "", item.statement.casefold()) or
+                     scores.get((item.statement, clause), {}).get("entailment", 0) >=
+                     settings.semantic_entailment_threshold)]
         if matching:
             state, explanation = "covered", "A requirement preserves this source clause"
         elif available and candidate_pairs:

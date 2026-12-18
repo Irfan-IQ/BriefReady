@@ -141,7 +141,7 @@ def test_reverse_coverage_finds_one_missing_action_without_promoting_it():
     records = [record("R1", "Customers can browse products.", "S002"),
                record("R2", "Customers can view prices.", "S002")]
     nli = FakeNLI({("Customers can browse products", records[0].statement): "entailment",
-                   ("view prices", records[1].statement): "entailment"})
+                   (records[1].statement, "view prices"): "entailment"})
     ledger, report = run(source, records, nli=nli)
     assert len([finding for finding in report.coverage_findings if finding.state == "potential_omission"]) == 1
     assert report.coverage_findings[-1].source_quote == "place orders"
@@ -168,7 +168,8 @@ def test_invalid_nli_scores_degrade_without_false_support():
 
     _, report = run("Build a website.", [record("R1", "Build a website.")], nli=BadNLI())
     assert report.semantic_available is False
-    assert report.requirement_results[0].state == "uncertain"
+    assert report.requirement_results[0].state == "supported"
+    assert report.requirement_results[0].method == "direct_match"
 
 
 def test_exclusion_conditional_and_no_code_hyphen():
@@ -282,8 +283,32 @@ def test_pipeline_degrades_gracefully_without_local_models(monkeypatch):
     assert provider.calls == 1
     assert response.analysis_status == "degraded"
     assert response.verification.semantic_available is False
-    assert response.requirements[0].verification["state"] == "uncertain"
+    assert response.requirements[0].verification["state"] == "supported"
+    assert response.requirements[0].verification["method"] == "direct_match"
     assert any("semantic" in warning.lower() for warning in response.warnings)
+
+
+def test_direct_match_is_narrow_and_negative_claims_are_checked():
+    from app.analysis.ledger import VerificationState
+
+    records = [record("R1", "Staff can export reports."),
+               record("R2", "Staff must not register.", "S002", modality="prohibited", polarity="negative")]
+    source = "Staff can export reports. Staff must not register."
+    ledger, report = run(source, records, embedder=None, nli=FakeNLI(fail=True))
+    assert [item.verification.state for item in ledger.requirements] == [VerificationState.SUPPORTED] * 2
+    assert report.semantic_available is False and report.status == "limited"
+    assert all(result.method == "direct_match" for result in report.requirement_results)
+    _, paraphrase = run("Staff can export reports.", [record("R1", "Staff can download reports.")],
+                        nli=FakeNLI(fail=True))
+    assert paraphrase.requirement_results[0].state == "uncertain"
+
+
+def test_reverse_coverage_retains_pdf_qualification_even_with_forward_entailment():
+    source = "Staff can export PDF reports."
+    statement = "Staff can export reports."
+    _, report = run(source, [record("R1", statement)],
+                    {(source, statement): "entailment", (statement, source): "entailment"})
+    assert report.coverage_findings[0].state == "potential_omission"
 
 
 def test_unsupported_claim_is_rendered_outside_confirmed_scope(monkeypatch):
