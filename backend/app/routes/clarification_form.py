@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.analysis.gemini_provider import GeminiProvider
 from app.auth import current_user_required
 from app.clarification_forms import (
     DeveloperSubmissionResponse, FormCreate, FormResponse, FormStatus, FormUpdate, FormSummary,
@@ -20,10 +21,18 @@ from app.clarification_forms import (
     QuestionUpdate, ReviewUpdate, SubmissionRequest, SubmissionResponse, validate_answer,
 )
 from app.clarification_form_integration import (
+    ApplicationPolicyError,
+    ApplicationStatusResponse,
+    ApplyPreviewRequest,
+    ApplyPreviewResponse,
+    ApplySubmissionRequest,
+    ApplySubmissionResponse,
     FormSuggestionsRequest,
     FormSuggestionsResponse,
     GenerateFormRequest,
+    apply_clarification_submission,
     attach_provenance,
+    build_apply_preview,
     build_form_suggestions,
     check_provenance_freshness,
     get_question_provenance,
@@ -34,9 +43,10 @@ from app.clarification_form_integration import (
     suggestions_to_question_creates,
 )
 from app.db import get_db
+from app.dependencies import get_analysis_provider
 from app.rate_limit import clarification_limiter
 from app.config import get_settings
-from app.models import AnalysisRun, Chat, ClarificationForm, ClarificationFormAnswer, ClarificationFormQuestion, ClarificationFormSubmission, Project, User, new_id, utc_now
+from app.models import AnalysisRun, Chat, ClarificationForm, ClarificationFormAnswer, ClarificationFormApplication, ClarificationFormQuestion, ClarificationFormSubmission, Project, User, new_id, utc_now
 from app.routes.platform import _gmail_project_allowed
 from app.schemas import AnalysisResponse
 
@@ -459,3 +469,92 @@ def review_submission(form_id: str, submission_id: str, payload: ReviewUpdate, c
     if row is None: raise HTTPException(404, "Submission not found")
     row.review_status = payload.review_status; row.reviewed_at = utc_now() if payload.review_status == "reviewed" else None; row.reviewed_by_user_id = current_user.id if payload.review_status == "reviewed" else None; row.developer_note = payload.developer_note
     db.commit(); return _developer(row)
+
+
+@router.post("/manage/{form_id}/submissions/{submission_id}/apply-preview", response_model=ApplyPreviewResponse)
+def preview_submission_application(
+    form_id: str,
+    submission_id: str,
+    payload: ApplyPreviewRequest,
+    request: Request,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> ApplyPreviewResponse:
+    form = _private_form(db, form_id, current_user.id)
+    project = _authorized_project(db, form.project_id, current_user.id, request)
+    sub = db.scalar(
+        select(ClarificationFormSubmission)
+        .options(selectinload(ClarificationFormSubmission.answers))
+        .where(ClarificationFormSubmission.id == submission_id, ClarificationFormSubmission.form_id == form.id)
+    )
+    if sub is None:
+        raise HTTPException(404, "Submission not found")
+    try:
+        return build_apply_preview(form=form, submission=sub, project=project, question_ids=payload.question_ids)
+    except ApplicationPolicyError as exc:
+        raise HTTPException(exc.status_code, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.post("/manage/{form_id}/submissions/{submission_id}/apply", response_model=ApplySubmissionResponse)
+async def apply_submission(
+    form_id: str,
+    submission_id: str,
+    payload: ApplySubmissionRequest,
+    request: Request,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+    provider: GeminiProvider = Depends(get_analysis_provider),
+) -> ApplySubmissionResponse:
+    form = _private_form(db, form_id, current_user.id)
+    project = _authorized_project(db, form.project_id, current_user.id, request)
+    try:
+        result = await apply_clarification_submission(
+            db,
+            form_id=form.id,
+            submission_id=submission_id,
+            project_id=project.id,
+            user_id=current_user.id,
+            question_ids=payload.question_ids,
+            idempotency_key=payload.request_token,
+            expected_ledger_fingerprint=payload.expected_ledger_fingerprint,
+            chat_id=payload.chat_id,
+            provider=provider,
+        )
+        return ApplySubmissionResponse.model_validate(result)
+    except ApplicationPolicyError as exc:
+        raise HTTPException(exc.status_code, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/manage/{form_id}/submissions/{submission_id}/application", response_model=ApplicationStatusResponse)
+def get_submission_application(
+    form_id: str,
+    submission_id: str,
+    request: Request,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> ApplicationStatusResponse:
+    form = _private_form(db, form_id, current_user.id)
+    _authorized_project(db, form.project_id, current_user.id, request)
+    row = db.scalar(
+        select(ClarificationFormApplication)
+        .where(
+            ClarificationFormApplication.form_id == form.id,
+            ClarificationFormApplication.submission_id == submission_id,
+        )
+        .order_by(ClarificationFormApplication.created_at.desc())
+    )
+    if row is None:
+        raise HTTPException(404, "Application not found")
+    return ApplicationStatusResponse(
+        application_id=row.id,
+        submission_id=row.submission_id,
+        form_id=row.form_id,
+        project_id=row.project_id,
+        status=row.status,
+        selected_question_ids=row.selected_question_ids or [],
+        resulting_analysis_run_id=row.resulting_analysis_run_id,
+        result_summary=row.result_summary or {},
+        failure_code=row.failure_code,
+        created_at=row.created_at,
+        completed_at=row.completed_at,
+    )

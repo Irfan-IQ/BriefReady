@@ -1531,3 +1531,175 @@ async def apply_clarification_submission(
         **result_summary,
         "project_outputs": outputs,
     }
+
+
+class ApplyPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question_ids: list[str] | None = Field(default=None, max_length=MAX_CLARIFICATION_ANSWERS)
+
+
+class ApplyPreviewItem(BaseModel):
+    question_id: str
+    question_text: str
+    question_type: str
+    rendered_response: str
+    meaningful: bool
+    unresolved_reason: str | None = None
+    stable_requirement_ids: list[str] = Field(default_factory=list)
+    requirement_states: list[dict[str, Any]] = Field(default_factory=list)
+    linkage_status: str = "unlinked"
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ApplyPreviewResponse(BaseModel):
+    form_id: str
+    submission_id: str
+    project_id: str
+    review_status: str
+    eligible: bool
+    eligibility_reasons: list[str] = Field(default_factory=list)
+    ledger_fingerprint: str
+    items: list[ApplyPreviewItem] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ApplySubmissionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question_ids: list[str] = Field(min_length=1, max_length=MAX_CLARIFICATION_ANSWERS)
+    request_token: str = Field(min_length=1, max_length=128)
+    expected_ledger_fingerprint: str | None = None
+    chat_id: str | None = None
+
+
+class ApplySubmissionResponse(BaseModel):
+    application_id: str
+    status: str
+    analysis_run_id: str | None = None
+    replayed: bool = False
+    applied_question_ids: list[str] = Field(default_factory=list)
+    skipped_question_ids: list[str] = Field(default_factory=list)
+    requirements_resolved: list[str] = Field(default_factory=list)
+    requirements_remaining_unresolved: list[str] = Field(default_factory=list)
+    new_requirements: list[str] = Field(default_factory=list)
+    requirements_needing_review: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    project_outputs: dict[str, Any] = Field(default_factory=dict)
+
+
+class ApplicationStatusResponse(BaseModel):
+    application_id: str
+    submission_id: str
+    form_id: str
+    project_id: str
+    status: str
+    selected_question_ids: list[str] = Field(default_factory=list)
+    resulting_analysis_run_id: str | None = None
+    result_summary: dict[str, Any] = Field(default_factory=dict)
+    failure_code: str | None = None
+    created_at: datetime
+    completed_at: datetime | None = None
+
+
+def build_apply_preview(
+    *,
+    form: Any,
+    submission: Any,
+    project: Any,
+    question_ids: list[str] | None,
+) -> ApplyPreviewResponse:
+    """Build a deterministic, non-mutating preview of selected persisted answers."""
+    records = [ProjectRequirementRecord.model_validate(item) for item in (project.requirement_ledger or [])]
+    by_id = {r.stable_id: r for r in records}
+    cur_fp = ledger_fingerprint(project.requirement_ledger)
+
+    answers_by_qid = {a.question_id: a for a in submission.answers}
+    form_qids = {q.id for q in form.questions}
+    if question_ids is not None:
+        unknown = [qid for qid in question_ids if qid not in form_qids]
+        if unknown:
+            raise ApplicationPolicyError(422, f"Unknown or cross-form question IDs: {', '.join(unknown)}", "invalid_selection")
+        selected_set = set(question_ids)
+    else:
+        selected_set = set(answers_by_qid.keys())
+
+    items: list[ApplyPreviewItem] = []
+    all_warnings: list[str] = []
+    for q in sorted(form.questions, key=lambda x: x.display_order):
+        if q.id not in selected_set:
+            continue
+        ans = answers_by_qid.get(q.id)
+        if ans is None:
+            items.append(
+                ApplyPreviewItem(
+                    question_id=q.id,
+                    question_text=q.question_text,
+                    question_type=q.question_type,
+                    rendered_response="",
+                    meaningful=False,
+                    unresolved_reason="unanswered",
+                    warnings=["No persisted answer for this question."],
+                )
+            )
+            continue
+        norm = normalize_stored_answer(
+            form_id=form.id,
+            submission_id=submission.id,
+            question_id=q.id,
+            question_text=q.question_text,
+            question_type=q.question_type,
+            options=q.options or [],
+            validation_config=q.validation_config or {},
+            source_metadata=q.source_metadata or {},
+            answer_id=ans.id,
+            answer_value=ans.answer_value,
+        )
+        prov = get_question_provenance(q.source_metadata)
+        linkage_status = prov.linkage_status if prov else "unlinked"
+        item_warnings = list(norm.warnings)
+        if prov is not None:
+            fresh, prov_warnings = check_provenance_freshness(prov, project.requirement_ledger)
+            if not fresh:
+                item_warnings.extend(prov_warnings)
+        req_states = []
+        for sid in norm.stable_requirement_ids:
+            rec = by_id.get(sid)
+            if rec is not None:
+                req_states.append({
+                    "stable_id": rec.stable_id,
+                    "statement": rec.requirement.statement,
+                    "status": rec.requirement.status.value,
+                    "lifecycle": rec.lifecycle,
+                })
+        all_warnings.extend(item_warnings)
+        items.append(
+            ApplyPreviewItem(
+                question_id=q.id,
+                question_text=q.question_text,
+                question_type=q.question_type,
+                rendered_response=norm.rendered_response,
+                meaningful=norm.meaningful,
+                unresolved_reason=norm.unresolved_reason,
+                stable_requirement_ids=norm.stable_requirement_ids,
+                requirement_states=req_states,
+                linkage_status=linkage_status,
+                warnings=list(dict.fromkeys(item_warnings)),
+            )
+        )
+
+    reasons: list[str] = []
+    if submission.review_status != "reviewed":
+        reasons.append("Submission must be marked 'reviewed' before applying.")
+    if not any(item.meaningful for item in items):
+        reasons.append("Selection contains no meaningful resolved answers.")
+
+    return ApplyPreviewResponse(
+        form_id=form.id,
+        submission_id=submission.id,
+        project_id=project.id,
+        review_status=submission.review_status,
+        eligible=len(reasons) == 0,
+        eligibility_reasons=reasons,
+        ledger_fingerprint=cur_fp,
+        items=items,
+        warnings=list(dict.fromkeys(all_warnings)),
+    )

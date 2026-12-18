@@ -13,7 +13,7 @@
 - [x] Phase 5 — Client Answer Review and Application Tracking
 - [x] Phase 6 — Convert Client Answers into Traceable Evidence
 - [x] Phase 7 — Integrate Answer Verification and Project Ledger Updates
-- [ ] Phase 8 — Complete Integration APIs, Security and Reliability
+- [x] Phase 8 — Complete Integration APIs, Security and Reliability
 - [ ] Phase 9 — End-to-End Testing and Final Integration Documentation
 
 ## Phase 1 Notes & Baseline Tests
@@ -60,3 +60,9 @@
 - Updated `_ATOMIC_SYSTEM` in `backend/app/analysis/gemini_provider.py` for structured clarification Q&A blocks.
 - Added `reconcile_clarification_into_ledger()` and `apply_clarification_submission()` in `backend/app/clarification_form_integration.py` with targeted provenance-based resolution, conflict review preservation, `Project` row locking, stale-ledger detection, atomic `Message` + `AnalysisRun` + `BriefVersion` + ledger + application persistence, and `project_outputs()` recomputation.
 - Test run (`test_clarification_reconciliation.py`, `test_clarification_evidence.py`, `test_clarification_applications.py`, `test_project_ledger_phase4.py`): **12 passed, 0 failed**.
+
+## Phase 8 Notes & Tests
+
+- Added `ApplyPreviewRequest`, `ApplyPreviewResponse`, `ApplySubmissionRequest`, `ApplySubmissionResponse`, `ApplicationStatusResponse`, and `build_apply_preview()` in `backend/app/clarification_form_integration.py`.
+- Added `POST /manage/{form_id}/submissions/{submission_id}/apply-preview`, `POST /manage/{form_id}/submissions/{submission_id}/apply`, and `GET /manage/{form_id}/submissions/{submission_id}/application` in `backend/app/routes/clarification_form.py` with project ownership + Gmail access checks, error envelope preservation, and no private answer/token logging.
+- Test run (`test_clarification_integration_api.py`, `test_clarification_reconciliation.py`, `test_clarification_form_contracts.py`, `test_clarification_form_regressions.py`, `test_platform.py`, `test_auth.py`): **35 passed, 0 failed**.
