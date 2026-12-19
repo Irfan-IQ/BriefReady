@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowUp, FileText, Folder, Mic, Plus, Sparkles, Square, Upload, X } from 'lucide-react'
+import { ArrowUp, FileText, Folder, Loader2, Mic, Plus, Sparkles, Square, Upload, X } from 'lucide-react'
 import { decodeVoice } from '../lib/decodeVoice'
 import { useApi } from '../lib/auth'
 import { useAnalysisLoading } from './analysisLoadingContext'
@@ -145,37 +145,42 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     const incoming = Array.from(selected)
     const unsupported = incoming.find((file) => !PLAIN_TEXT_EXT.test(file.name) && !DOCUMENT_EXT.test(file.name))
     if (unsupported) {
-      setError(`Unsupported file "${unsupported.name}". Please attach PDF, DOCX, DOC, TXT, MD, or CSV files.`)
+      setError(`Unsupported file "${unsupported.name}". Please attach PDF, DOCX, TXT, MD, or CSV files.`)
       return
     }
 
-    const needsBackend = incoming.some((file) => DOCUMENT_EXT.test(file.name))
-    if (needsBackend) {
-      setConverting(true)
-      setStatusNote(incoming.length === 1 ? `Extracting text from ${incoming[0].name}…` : `Extracting text from ${incoming.length} documents…`)
-    }
+    setConverting(true)
+    setStatusNote(incoming.length === 1 ? `Reading ${incoming[0].name}…` : `Reading ${incoming.length} documents…`)
     try {
       const read = await Promise.all(
         incoming.map(async (file): Promise<AttachedFile> => {
           if (PLAIN_TEXT_EXT.test(file.name)) {
             return { name: file.name, text: await file.text() }
           }
-          const markdown = await convertViaBackend(file)
+          setStatusNote(`Parsing ${file.name}…`)
+          const markdown = await convertViaBackend(file, 'document')
           return { name: file.name, text: markdown }
         }),
       )
-      const next = [...files, ...read]
-      if (next.reduce((length, file) => length + file.text.length + file.name.length + 10, requestText.length) > MAX_COMBINED_CHARS) {
+      const inserted = read.map((file) => file.text.trim()).filter(Boolean).join('\n\n')
+      if (!inserted) {
+        throw new Error('No readable text was found in the selected document.')
+      }
+      const nextText = requestText.trim()
+        ? `${requestText}${/\s$/.test(requestText) ? '' : '\n\n'}${inserted}`
+        : inserted
+      if (nextText.length > MAX_COMBINED_CHARS) {
         throw new Error('Request and attachments must be at most 20,000 characters combined.')
       }
-      setFiles(next)
+      setRequestText(nextText)
+      window.requestAnimationFrame(() => textareaRef.current?.focus())
     } catch (reason) {
       setError((reason as Error).message)
     } finally {
       setConverting(false)
       setStatusNote('')
     }
-  }, [files, requestText])
+  }, [requestText])
   useImperativeHandle(ref, () => ({ focus: () => textareaRef.current?.focus(), addFiles }), [addFiles])
 
   function cancelVoice() {
@@ -441,7 +446,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
                     <Mic size={16} aria-hidden />
                     <span>
                       <strong>Live audio</strong>
-                      <small>Speak in browser. First run may download ~77 MB Whisper model.</small>
+                      <small>Speak in browser. May take ~77 MB on first use.</small>
                     </span>
                   </button>
                   <button
@@ -490,13 +495,18 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
             <ArrowUp size={18} aria-hidden />
           </button>
         </div>
-        {statusNote && <div role="status" className="composer-status-note">{statusNote}</div>}
+        {statusNote && (
+          <div role="status" className="composer-status-note">
+            <Loader2 size={14} className="composer-spin" aria-hidden />
+            <span>{statusNote}</span>
+          </div>
+        )}
         {error && <div role="alert" className="message-banner error-banner inline">{error}</div>}
       </form>
     </section>
     <p className="composer-hint">
-      <Sparkles size={13} aria-hidden />
-      <span>Use + to attach a document. Voice stays on this device. First use loads about 77 MB of model data plus the speech runtime. Review the transcript before sending.</span>
+      <Sparkles size={14} aria-hidden />
+      <span>Use <strong>+</strong> to attach <strong>PDF, DOCX, TXT, MD, or CSV</strong> files, or use <strong>Voice</strong> for live or recorded audio input.</span>
     </p>
   </div>
 })
