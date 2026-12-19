@@ -46,6 +46,7 @@ class UserOut(BaseModel):
     id: str
     email: str
     display_name: str | None = None
+    last_seen_release: str | None = None
 
 
 class AuthUserResponse(BaseModel):
@@ -216,6 +217,21 @@ def logout(
 @router.get("/me", response_model=AuthUserResponse)
 def me(user: User = Depends(current_user_required)) -> AuthUserResponse:
     return AuthUserResponse(user=UserOut.model_validate(user))
+
+
+class ReleaseAcknowledgement(BaseModel):
+    release_id: str = Field(min_length=1, max_length=120, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
+
+
+@router.post("/release-acknowledgement", status_code=status.HTTP_204_NO_CONTENT)
+def acknowledge_release(
+    payload: ReleaseAcknowledgement,
+    user: User = Depends(current_user_required),
+    db: DbSession = Depends(get_db),
+) -> Response:
+    user.last_seen_release = payload.release_id
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/migrate-guest", response_model=GuestMigrateResponse)

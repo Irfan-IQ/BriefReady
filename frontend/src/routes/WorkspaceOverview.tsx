@@ -262,7 +262,7 @@ export function WorkspaceOverview() {
 
       <section className="br-info-card br-questions-card">
         <div className="br-questions-head">
-          <h2><MessageCircle size={20} />Suggested Questions <span className="br-count-chip">{response.questions.length}</span></h2>
+          <h2 id="suggested-questions"><MessageCircle size={20} />Suggested Questions <span className="br-count-chip">{response.questions.length}</span></h2>
           <button type="button" className="br-expand-link" aria-haspopup="dialog" onClick={() => openQuestions(null)}>Expand Questions <ArrowRight size={14} aria-hidden /></button>
         </div>
         {shownQuestions.length ? <div className="br-question-list">{shownQuestions.map((item) => <div className="br-question-row" key={item.id}><span>{item.question}</span><button type="button" aria-label={`Copy question: ${item.question}`} title="Copy question" onClick={() => void copyQuestion(item)}><Copy size={16} /></button><button type="button" aria-label="Open all questions" title="Open full question panel" onClick={() => openQuestions(item.id)}><Send size={16} /></button></div>)}</div> : <p className="br-empty">No clarification questions for this request.</p>}

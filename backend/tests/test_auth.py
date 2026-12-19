@@ -68,6 +68,53 @@ def test_health_works_without_any_auth_config() -> None:
         assert client.get("/api/v1/health").status_code == 200
 
 
+def test_release_acknowledgement_persists_and_isolates_accounts(auth_env) -> None:
+    client, engine, _ = auth_env
+    release = "briefready-update-2026-12-v1"
+    assert client.post("/auth/release-acknowledgement", json={"release_id": release}).status_code == 401
+    first = _signup(client, "release-first@example.com")
+    assert first["last_seen_release"] is None
+    for _ in range(2):
+        assert client.post("/auth/release-acknowledgement", json={"release_id": release}).status_code == 204
+    assert client.get("/auth/me").json()["user"]["last_seen_release"] == release
+    client.post("/auth/logout")
+    second = _signup(client, "release-second@example.com")
+    assert second["last_seen_release"] is None
+    client.post("/auth/logout")
+    login = client.post("/auth/login", json={"email": first["email"], "password": "correct-horse-99"})
+    assert login.json()["user"]["last_seen_release"] == release
+    next_release = "briefready-update-2027-01-v1"
+    assert client.post("/auth/release-acknowledgement", json={"release_id": next_release}).status_code == 204
+    with Session(engine) as db:
+        assert db.get(User, first["id"]).last_seen_release == next_release
+        assert db.get(User, second["id"]).last_seen_release is None
+
+
+def test_release_acknowledgement_validates_identifiers(auth_env) -> None:
+    client, _, _ = auth_env
+    _signup(client, "release-validation@example.com")
+    for release_id in ("", "x" * 121, "invalid release", "../release"):
+        assert client.post("/auth/release-acknowledgement", json={"release_id": release_id}).status_code == 422
+    assert client.get("/auth/me").json()["user"]["last_seen_release"] is None
+
+
+def test_release_migration_upgrade_and_downgrade() -> None:
+    migration_path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0016_user_release_acknowledgement.py"
+    spec = importlib.util.spec_from_file_location("release_migration", migration_path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.exec_driver_sql("CREATE TABLE users (id VARCHAR(36) PRIMARY KEY)")
+        connection.exec_driver_sql("INSERT INTO users (id) VALUES ('existing-account')")
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.upgrade()
+            assert connection.exec_driver_sql("SELECT last_seen_release FROM users").scalar() is None
+            migration.downgrade()
+            assert [column["name"] for column in inspect(connection).get_columns("users")] == ["id"]
+    engine.dispose()
+
+
 def test_signup_opens_session_and_me_returns_user(auth_env) -> None:
     client, engine, settings = auth_env
     res = client.post(
