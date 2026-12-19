@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowUp, FileText, Folder, Loader2, Mic, Plus, Sparkles, Square, Upload, X } from 'lucide-react'
+import { ArrowUp, FileText, Folder, Loader2, Mic, Plus, Sparkles, Square, X } from 'lucide-react'
 import { decodeVoice } from '../lib/decodeVoice'
 import { useApi } from '../lib/auth'
 import { useAnalysisLoading } from './analysisLoadingContext'
@@ -28,9 +28,7 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000
 const MAX_COMBINED_CHARS = 20000
 const PLAIN_TEXT_EXT = /\.(txt|md|markdown|csv)$/i
 const DOCUMENT_EXT = /\.(pdf|docx|doc)$/i
-const AUDIO_EXT = /\.(mp3|wav|m4a|ogg|flac|webm|aac)$/i
 const ACCEPTED_DOCS = '.txt,.pdf,.md,.markdown,.docx,.doc,.csv'
-const ACCEPTED_AUDIO = '.mp3,.wav,.m4a,.ogg,.flac,.webm,.aac'
 
 function formatDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60)
@@ -87,14 +85,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   const [transcribing, setTranscribing] = useState(false)
   const [recording, setRecording] = useState(false)
   const [recordingSeconds, setRecordingSeconds] = useState(0)
-  const [voiceMenuOpen, setVoiceMenuOpen] = useState(false)
   const [statusNote, setStatusNote] = useState('')
   const busyRef = useRef(false)
   const [error, setError] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const audioInputRef = useRef<HTMLInputElement>(null)
-  const voiceWrapRef = useRef<HTMLDivElement>(null)
   const [voiceLanguage, setVoiceLanguage] = useState('english')
   const voiceSession = useRef<AbortController | null>(null)
   const workerRef = useRef<Worker | null>(null)
@@ -113,24 +108,6 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     el.addEventListener('keydown', onKey)
     return () => el.removeEventListener('keydown', onKey)
   }, [])
-
-  useEffect(() => {
-    if (!voiceMenuOpen) return
-    const onPointerDown = (event: MouseEvent) => {
-      if (voiceWrapRef.current && !voiceWrapRef.current.contains(event.target as Node)) {
-        setVoiceMenuOpen(false)
-      }
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setVoiceMenuOpen(false)
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [voiceMenuOpen])
 
   useEffect(() => {
     return () => {
@@ -201,7 +178,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     if (voiceSession.current || busy || converting) return
     setError('')
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined' ||
-        typeof OfflineAudioContext === 'undefined' || typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') {
+      typeof OfflineAudioContext === 'undefined' || typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') {
       setError('On-device voice input needs a supported browser and HTTPS. You can type or paste your request.')
       return
     }
@@ -296,37 +273,6 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     }
   }
 
-  async function handleAudioFileSelect(selected: FileList) {
-    const file = selected[0]
-    if (!file) return
-    setError('')
-    if (!AUDIO_EXT.test(file.name)) {
-      setError(`Unsupported audio format "${file.name}". Please upload MP3, WAV, M4A, OGG, FLAC, WebM, or AAC.`)
-      return
-    }
-    setTranscribing(true)
-    setStatusNote(`Transcribing ${file.name}… (first run may download ~77 MB Whisper model)`)
-    try {
-      const transcript = await convertViaBackend(file, 'audio')
-      const cleaned = transcript.trim()
-      if (!cleaned) {
-        setError('No speech was detected in the audio file.')
-        return
-      }
-      setRequestText((prev) => {
-        if (!prev.trim()) return cleaned
-        const separator = /\s$/.test(prev) ? '' : '\n\n'
-        return `${prev}${separator}${cleaned}`
-      })
-      window.requestAnimationFrame(() => textareaRef.current?.focus())
-    } catch (reason) {
-      setError((reason as Error).message)
-    } finally {
-      setTranscribing(false)
-      setStatusNote('')
-    }
-  }
-
   function removeFile(indexToRemove: number) {
     setFiles((prev) => prev.filter((_, index) => index !== indexToRemove))
   }
@@ -390,16 +336,6 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
             event.target.value = ''
           }}
         />
-        <input
-          ref={audioInputRef}
-          type="file"
-          accept={ACCEPTED_AUDIO}
-          hidden
-          onChange={(event) => {
-            if (event.target.files) void handleAudioFileSelect(event.target.files)
-            event.target.value = ''
-          }}
-        />
         <div className="intake-actions">
           <div className="intake-actions-left">
             <button
@@ -412,61 +348,18 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
             >
               <Plus size={17} aria-hidden />
             </button>
-            <div className="composer-voice-wrap" ref={voiceWrapRef}>
-              <button
-                type="button"
-                className={`composer-icon-btn composer-voice-btn ${recording ? 'is-recording' : ''}`}
-                aria-label={recording ? 'Stop voice recording' : 'Voice input options'}
-                aria-expanded={recording ? undefined : voiceMenuOpen}
-                aria-pressed={recording}
-                title={recording ? 'Stop recording and transcribe' : 'Live or recorded audio input'}
-                disabled={inputDisabled}
-                onClick={() => {
-                  if (recording) {
-                    void toggleVoiceRecording()
-                  } else {
-                    setVoiceMenuOpen((open) => !open)
-                  }
-                }}
-              >
-                {recording ? <Square size={12} aria-hidden /> : <Mic size={16} aria-hidden />}
-                {recording && <span className="composer-voice-timer">{formatDuration(recordingSeconds)}</span>}
-              </button>
-              {voiceMenuOpen && !recording && (
-                <div className="composer-voice-popover" role="menu" aria-label="Voice input options">
-                  <button
-                    type="button"
-                    className="composer-voice-option"
-                    role="menuitem"
-                    onClick={() => {
-                      setVoiceMenuOpen(false)
-                      void toggleVoiceRecording()
-                    }}
-                  >
-                    <Mic size={16} aria-hidden />
-                    <span>
-                      <strong>Live audio</strong>
-                      <small>Speak in browser. May take ~77 MB on first use.</small>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="composer-voice-option"
-                    role="menuitem"
-                    onClick={() => {
-                      setVoiceMenuOpen(false)
-                      audioInputRef.current?.click()
-                    }}
-                  >
-                    <Upload size={16} aria-hidden />
-                    <span>
-                      <strong>Recorded audio</strong>
-                      <small>Upload MP3, WAV, M4A, OGG, FLAC, WebM, or AAC.</small>
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              className={`composer-icon-btn composer-voice-btn ${recording ? 'is-recording' : ''}`}
+              aria-label={recording ? 'Stop voice recording' : 'Record voice input'}
+              aria-pressed={recording}
+              title={recording ? 'Stop recording and transcribe' : 'Speak your requirements (may load ~77 MB on first use)'}
+              disabled={inputDisabled}
+              onClick={() => void toggleVoiceRecording()}
+            >
+              {recording ? <Square size={12} aria-hidden /> : <Mic size={16} aria-hidden />}
+              {recording && <span className="composer-voice-timer">{formatDuration(recordingSeconds)}</span>}
+            </button>
             <select aria-label="Spoken language" title="Spoken language" value={voiceLanguage}
               disabled={inputDisabled || recording} onChange={e => setVoiceLanguage(e.target.value)}>
               <option value="">Auto-detect language</option>
@@ -506,7 +399,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     </section>
     <p className="composer-hint">
       <Sparkles size={14} aria-hidden />
-      <span>Use <strong>+</strong> to attach <strong>PDF, DOCX, TXT, MD, or CSV</strong> files, or use <strong>Voice</strong> for live or recorded audio input.</span>
+      <span>Use <strong>+</strong> to attach <strong>PDF, DOCX, TXT, MD, or CSV</strong> files, or use <strong>Voice</strong> option for recorded audio input. (takes ~77MB on first use)</span>
     </p>
   </div>
 })
