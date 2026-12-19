@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { ArrowRight, Folder, MessageCircle, MoreHorizontal, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { useApi } from '../lib/hooks'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { FloatingMenu } from '../components/FloatingMenu'
 import { projectActivityAt, relativeTime, type WorkspaceContext } from '../layout/workspaceContext'
 import type { Chat, Project } from '../types/api'
@@ -23,6 +24,7 @@ export function LibraryPage({ kind }: { kind: Kind }) {
   const [openMenu, setOpenMenu] = useState<string | null>(null)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [actionError, setActionError] = useState('')
+  const [pendingDelete, setPendingDelete] = useState<Project | Chat | null>(null)
 
   const projectNames = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects])
   const items = useMemo(() => {
@@ -52,15 +54,19 @@ export function LibraryPage({ kind }: { kind: Kind }) {
     } catch (reason) { setActionError((reason as Error).message) }
   }
 
-  async function remove(item: Project | Chat) {
+  function remove(item: Project | Chat) {
     setOpenMenu(null)
-    const name = 'name' in item ? item.name : item.title
-    if (!window.confirm(`Delete “${name}”? This also removes its ${'name' in item ? 'chats and analyses' : 'analyses'}.`)) return
+    setPendingDelete(item)
+  }
+  async function confirmDelete() {
+    const item = pendingDelete
+    if (!item) return
     try {
       if ('name' in item) await api.deleteProject(item.id)
       else await api.deleteChat(item.project_id ?? 'standalone', item.id)
       setActionError(''); refreshWorkspace()
     } catch (reason) { setActionError((reason as Error).message) }
+    finally { setPendingDelete(null) }
   }
 
   const title = kind === 'projects' ? 'Projects' : 'Chats'
@@ -85,5 +91,17 @@ export function LibraryPage({ kind }: { kind: Kind }) {
       </article>
     })}</div>}
     {visible < items.length && <button type="button" className="br-library-load" onClick={() => setVisible((value) => value + 20)}>Load more</button>}
+    {pendingDelete && (() => {
+      const isProject = 'name' in pendingDelete
+      const label = isProject ? pendingDelete.name : pendingDelete.title
+      return <ConfirmDialog
+        title={isProject ? 'Delete project?' : 'Delete chat?'}
+        description={<>This will permanently delete <strong>{label}</strong>, including its {isProject ? 'chats and analyses' : 'analyses'}.</>}
+        confirmLabel={isProject ? 'Delete project' : 'Delete chat'}
+        cancelLabel={isProject ? 'Keep project' : 'Keep chat'}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={confirmDelete}
+      />
+    })()}
   </div>
 }

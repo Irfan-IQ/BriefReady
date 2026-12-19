@@ -253,7 +253,8 @@ class PublicQuestionResponse(BaseModel):
 
 class FormResponse(BaseModel):
     id: str
-    project_id: str
+    project_id: str | None = None
+    chat_id: str | None = None
     title: str
     description: str
     brief_summary: str
@@ -270,7 +271,8 @@ class FormResponse(BaseModel):
 
 class FormSummary(BaseModel):
     id: str
-    project_id: str
+    project_id: str | None = None
+    chat_id: str | None = None
     title: str
     status: FormStatus
     expires_at: datetime | None

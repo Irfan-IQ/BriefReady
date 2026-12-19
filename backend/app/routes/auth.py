@@ -199,6 +199,76 @@ def login(
     return AuthUserResponse(user=UserOut.model_validate(user))
 
 
+DEMO_EMAIL = "demo@briefready.app"
+DEMO_PASSWORD = "briefready-demo"  # noqa: S105 - demo-only credentials, stored as a hash
+DEMO_DISPLAY_NAME = "Demo user"
+DEMO_PROJECT_NAME = "Demo project — Sample client request"
+DEMO_PROJECT_DESCRIPTION = (
+    "Walk through BriefReady with a pre-loaded client brief. "
+    "Edit anything here — the demo workspace is yours to explore."
+)
+DEMO_SHARED_CONTEXT = (
+    "File: client-request.md\n"
+    "We'd like a landing page for our new scheduling product, Pulse. "
+    "It should show pricing, collect waitlist emails, and feel modern. "
+    "We need it live before our launch event in six weeks."
+)
+DEMO_CONTEXT_FILES = [
+    {"name": "client-request.md", "size": len(DEMO_SHARED_CONTEXT)}
+]
+
+
+def _ensure_demo_project(db: DbSession, user_id: str) -> None:
+    existing = db.scalar(
+        select(Project).where(Project.user_id == user_id).limit(1)
+    )
+    if existing is not None:
+        return
+    project = Project(
+        user_id=user_id,
+        name=DEMO_PROJECT_NAME,
+        description=DEMO_PROJECT_DESCRIPTION,
+        client_name="Pulse Scheduling",
+        project_type="software",
+        shared_context=DEMO_SHARED_CONTEXT,
+        context_files=DEMO_CONTEXT_FILES,
+    )
+    db.add(project)
+    db.flush()
+    chat = Chat(
+        project_id=project.id,
+        user_id=user_id,
+        title="Walk through a client request",
+    )
+    db.add(chat)
+
+
+@router.post("/demo-login", response_model=AuthUserResponse)
+def demo_login(
+    request: Request,
+    response: Response,
+    db: DbSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AuthUserResponse:
+    """Log into the shared demo account, creating it (and seed project) on first use."""
+    check_rate_limit(request, bucket="login")
+    user = db.scalar(select(User).where(User.email == DEMO_EMAIL))
+    if user is None:
+        user = User(
+            email=DEMO_EMAIL,
+            password_hash=hash_password(DEMO_PASSWORD),
+            display_name=DEMO_DISPLAY_NAME,
+        )
+        db.add(user)
+        db.flush()
+    _ensure_demo_project(db, user.id)
+    db.commit()
+    db.refresh(user)
+    session = create_session(db, user.id, request, settings)
+    set_session_cookie(response, session.id, settings)
+    return AuthUserResponse(user=UserOut.model_validate(user))
+
+
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(
     request: Request,

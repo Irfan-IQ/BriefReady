@@ -13,13 +13,13 @@ from app.db import get_db
 from app.models import ProjectVersion, User, new_id
 from app.project_versions import (
     ProjectVersionConflict, ProjectVersionDetail, ProjectVersionHistory, ProjectVersionMetadata,
-    SnapshotCreateRequest, create_project_version as persist_project_version, to_detail,
+    SnapshotCreateRequest, SnapshotValidationError,
+    create_project_version as create_project_version_service, to_detail,
 )
 from app.routes.platform import _guard_gmail_project, require_project
-from app.version_tracking.comparison import compare_versions
-from app.version_tracking.contracts import ChangeType, VersionComparison
-from app.project_versions import SnapshotValidationError
 from app.version_tracking.capture import capture_if_meaningful, trusted_canonical_version
+from app.version_tracking.comparison import compare_versions
+from app.version_tracking.contracts import ChangeType, RESERVED_SNAPSHOT_FORMATS, VersionComparison
 
 router = APIRouter(
     prefix="/api/v1/projects/{project_id}/versions",
@@ -129,8 +129,13 @@ def create_project_version(
     current_user: User = Depends(current_user_required),
     db: Session = Depends(get_db),
 ) -> ProjectVersionDetail:
+    if payload.snapshot_format in RESERVED_SNAPSHOT_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"snapshot_format '{payload.snapshot_format}' is reserved for server-captured canonical snapshots",
+        )
     try:
-        version = persist_project_version(db, current_user, project_id, payload)
+        version = create_project_version_service(db, current_user, project_id, payload)
     except LookupError:
         raise HTTPException(status_code=404, detail="Project not found")
     except ProjectVersionConflict as exc:

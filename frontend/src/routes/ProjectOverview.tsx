@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { CalendarDays, FileText, GitBranch, MessageSquare, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react'
 import { ChatComposer, type ChatComposerHandle } from '../components/ChatComposer'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { FloatingMenu } from '../components/FloatingMenu'
 import { useApi, useChats, useFocusComposerShortcut, useProject } from '../lib/hooks'
 import { relativeTime, type WorkspaceContext } from '../layout/workspaceContext'
@@ -64,6 +65,8 @@ function ProjectOverviewInner() {
   const [editing, setEditing] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [chatToDelete, setChatToDelete] = useState<Chat | null>(null)
+  const [fileToRemove, setFileToRemove] = useState<ProjectContextFile | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [visible, setVisible] = useState(20)
@@ -101,8 +104,13 @@ function ProjectOverviewInner() {
   }
   async function deleteChat(chat: Chat) {
     setMenu(null)
-    if (!projectId || !window.confirm(`Delete chat "${chat.title}"?`)) return
-    try { await api.deleteChat(projectId, chat.id); reloadChats(); refreshWorkspace() } catch (reason) { setError((reason as Error).message) }
+    setChatToDelete(chat)
+  }
+  async function confirmDeleteChat() {
+    const chat = chatToDelete
+    if (!projectId || !chat) return
+    try { await api.deleteChat(projectId, chat.id); reloadChats(); refreshWorkspace(); setChatToDelete(null) }
+    catch (reason) { setError((reason as Error).message); setChatToDelete(null) }
   }
   async function addFiles(files: File[]) {
     if (!project || !files.length) return
@@ -119,10 +127,14 @@ function ProjectOverviewInner() {
     } catch (reason) { setError((reason as Error).message); setFailed(files) }
     finally { setUploading(false); if (fileInput.current) fileInput.current.value = '' }
   }
-  async function removeFile(file: ProjectContextFile) {
-    if (!project || !window.confirm(`Remove ${file.name} from shared context?`)) return
-    try { await update({ context_files: (project.context_files ?? []).filter((item) => item.name !== file.name), shared_context: withoutFile(project.shared_context ?? '', file.name) }) }
-    catch (reason) { setError((reason as Error).message) }
+  function removeFile(file: ProjectContextFile) {
+    setFileToRemove(file)
+  }
+  async function confirmRemoveFile() {
+    const file = fileToRemove
+    if (!project || !file) return
+    try { await update({ context_files: (project.context_files ?? []).filter((item) => item.name !== file.name), shared_context: withoutFile(project.shared_context ?? '', file.name) }); setFileToRemove(null) }
+    catch (reason) { setError((reason as Error).message); setFileToRemove(null) }
   }
   function downloadFile(file: ProjectContextFile) {
     const body = fileBody(project?.shared_context ?? '', file.name)
@@ -156,6 +168,8 @@ function ProjectOverviewInner() {
       {editing && <EditProjectDialog project={project} onClose={() => setEditing(false)} onSave={async (input) => { await update(input); setEditing(false) }} />}
       {renaming && <RenameProjectDialog project={project} onClose={() => setRenaming(false)} onSave={async (name) => { await update({ name }); setRenaming(false) }} />}
       {deleteConfirmOpen && <DeleteProjectDialog projectName={project.name} onClose={() => setDeleteConfirmOpen(false)} onConfirm={() => void confirmDeleteProject()} />}
+      {chatToDelete && <ConfirmDialog title="Delete chat?" description={<>This will permanently delete <strong>{chatToDelete.title}</strong>, including its analyses.</>} confirmLabel="Delete chat" cancelLabel="Keep chat" onClose={() => setChatToDelete(null)} onConfirm={confirmDeleteChat} />}
+      {fileToRemove && <ConfirmDialog title="Remove file?" description={<>Remove <strong>{fileToRemove.name}</strong> from the shared project context.</>} confirmLabel="Remove file" busyLabel="Removing…" cancelLabel="Keep file" onClose={() => setFileToRemove(null)} onConfirm={confirmRemoveFile} />}
     </>}
   </div>
 }

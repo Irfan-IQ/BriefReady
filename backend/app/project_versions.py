@@ -130,20 +130,35 @@ class ProjectVersionService:
         return sha256(_json_bytes(data)).hexdigest()
 
     @classmethod
-    def create(cls, db: Session, user: User, project_id: str, payload: SnapshotCreateRequest) -> ProjectVersion:
-        project = db.scalar(select(Project).where(Project.id == project_id).with_for_update())
-        if project is None or project.user_id != user.id:
-            raise LookupError("Project not found")
+    def create_in_transaction(
+        cls,
+        db: Session,
+        *,
+        user_id: str,
+        project_id: str,
+        payload: SnapshotCreateRequest,
+        lock_project: bool = False,
+    ) -> ProjectVersion:
+        """Persist a ProjectVersion inside the caller's transaction without committing."""
+        if lock_project:
+            project = db.scalar(select(Project).where(Project.id == project_id).with_for_update())
+            if project is None or project.user_id != user_id:
+                raise LookupError("Project not found")
         creation_digest = cls._digest(payload, include_metadata=True)
         if payload.idempotency_key:
-            existing = db.scalar(select(ProjectVersion).where(ProjectVersion.project_id == project_id, ProjectVersion.idempotency_key == payload.idempotency_key))
+            existing = db.scalar(
+                select(ProjectVersion).where(
+                    ProjectVersion.project_id == project_id,
+                    ProjectVersion.idempotency_key == payload.idempotency_key,
+                )
+            )
             if existing:
                 if existing.idempotency_digest == creation_digest:
                     return existing
                 raise ProjectVersionConflict("idempotency key was already used with different content")
         latest = db.scalar(select(func.max(ProjectVersion.version_number)).where(ProjectVersion.project_id == project_id)) or 0
         version = ProjectVersion(
-            id=new_id(), project_id=project_id, created_by_user_id=user.id, version_number=latest + 1,
+            id=new_id(), project_id=project_id, created_by_user_id=user_id, version_number=latest + 1,
             title=payload.title, description=payload.description, snapshot_format=payload.snapshot_format,
             schema_version=payload.schema_version, snapshot_json=deepcopy(payload.snapshot),
             content_digest=cls._digest(payload, include_metadata=False), source_metadata=deepcopy(payload.source_metadata),
@@ -151,6 +166,14 @@ class ProjectVersionService:
             created_at=utc_now(),
         )
         db.add(version)
+        db.flush()
+        return version
+
+    @classmethod
+    def create(cls, db: Session, user: User, project_id: str, payload: SnapshotCreateRequest) -> ProjectVersion:
+        version = cls.create_in_transaction(
+            db, user_id=user.id, project_id=project_id, payload=payload, lock_project=True
+        )
         try:
             db.commit()
         except IntegrityError as exc:

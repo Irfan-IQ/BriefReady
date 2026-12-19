@@ -77,7 +77,18 @@ def _utc_datetime(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 def _private_form(db: Session, form_id: str, user_id: str) -> ClarificationForm:
-    form = db.scalar(select(ClarificationForm).join(Project, Project.id == ClarificationForm.project_id).options(selectinload(ClarificationForm.questions)).where(ClarificationForm.id == form_id, Project.user_id == user_id).with_for_update())
+    # A form belongs to the user when it was created by them; project-scoped
+    # forms additionally remain accessible to the project owner.
+    form = db.scalar(
+        select(ClarificationForm)
+        .outerjoin(Project, Project.id == ClarificationForm.project_id)
+        .options(selectinload(ClarificationForm.questions))
+        .where(
+            ClarificationForm.id == form_id,
+            (ClarificationForm.created_by_user_id == user_id) | (Project.user_id == user_id),
+        )
+        .with_for_update()
+    )
     if form is None:
         raise HTTPException(404, "Form not found")
     return form
@@ -98,7 +109,7 @@ def _q(q: ClarificationFormQuestion) -> QuestionResponse:
     return QuestionResponse(id=q.id, question_text=q.question_text, question_type=q.question_type, description=q.description, required=q.required, display_order=q.display_order, options=q.options or [], validation_config=q.validation_config or {}, source_metadata=q.source_metadata or {}, created_at=q.created_at, updated_at=q.updated_at)
 
 def _form(form: ClarificationForm) -> FormResponse:
-    return FormResponse(id=form.id, project_id=form.project_id, title=form.title, description=form.description, brief_summary=form.brief_summary, status=form.status, expires_at=form.expires_at, published_at=form.published_at, closed_at=form.closed_at, revoked_at=form.revoked_at, created_at=form.created_at, updated_at=form.updated_at, max_submissions=form.max_submissions, questions=[_q(q) for q in sorted(form.questions, key=lambda x: x.display_order)])
+    return FormResponse(id=form.id, project_id=form.project_id, chat_id=form.chat_id, title=form.title, description=form.description, brief_summary=form.brief_summary, status=form.status, expires_at=form.expires_at, published_at=form.published_at, closed_at=form.closed_at, revoked_at=form.revoked_at, created_at=form.created_at, updated_at=form.updated_at, max_submissions=form.max_submissions, questions=[_q(q) for q in sorted(form.questions, key=lambda x: x.display_order)])
 
 def _public(form: ClarificationForm) -> PublicFormResponse:
     questions = [PublicQuestionResponse(id=q.id, question_text=q.question_text, description=q.description, question_type=q.question_type, required=q.required, display_order=q.display_order, options=q.options or [], validation_config=q.validation_config or {}) for q in sorted(form.questions, key=lambda x: x.display_order)]
@@ -134,7 +145,7 @@ def _load_project_run(db: Session, project_id: str, run_id: str) -> AnalysisResp
 def _create_draft_form(
     db: Session,
     *,
-    project_id: str,
+    project_id: str | None,
     user_id: str,
     title: str,
     description: str,
@@ -143,9 +154,11 @@ def _create_draft_form(
     max_submissions: int,
     source_metadata: dict,
     questions: list[QuestionDefinition],
+    chat_id: str | None = None,
 ) -> ClarificationForm:
     form = ClarificationForm(
         project_id=project_id,
+        chat_id=chat_id,
         created_by_user_id=user_id,
         title=title,
         description=description,
@@ -158,6 +171,27 @@ def _create_draft_form(
     db.flush()
     form.questions = [_stored(q, form.id) for q in questions]
     return form
+
+
+def _require_standalone_chat(db: Session, chat_id: str, user_id: str) -> Chat:
+    """Resolve a project-less chat that belongs to the current user."""
+    chat = db.scalar(select(Chat).where(Chat.id == chat_id, Chat.project_id.is_(None)))
+    if chat is None:
+        raise HTTPException(404, "Chat not found")
+    if chat.user_id is not None and chat.user_id != user_id:
+        raise HTTPException(404, "Chat not found")
+    return chat
+
+
+def _standalone_analysis_response(db: Session, chat_id: str, run_id: str) -> AnalysisResponse:
+    run = db.scalar(
+        select(AnalysisRun)
+        .join(Chat, Chat.id == AnalysisRun.chat_id)
+        .where(AnalysisRun.id == run_id, Chat.id == chat_id, Chat.project_id.is_(None))
+    )
+    if run is None:
+        raise HTTPException(404, "Analysis run not found")
+    return AnalysisResponse.model_validate(run.response_json)
 
 
 @router.post("", response_model=FormResponse, status_code=201)
@@ -267,6 +301,109 @@ def generate_form_draft(
     db.commit(); db.refresh(form)
     return _form(form)
 
+@router.post("/chats/{chat_id}/suggestions", response_model=FormSuggestionsResponse)
+def preview_standalone_form_suggestions(
+    chat_id: str,
+    payload: FormSuggestionsRequest,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> FormSuggestionsResponse:
+    """Standalone counterpart of /projects/{project_id}/suggestions."""
+    chat = _require_standalone_chat(db, chat_id, current_user.id)
+    if payload.source_type != "analysis_run":
+        raise HTTPException(422, "Standalone chats must build suggestions from an analysis_run")
+    if not payload.analysis_run_id:
+        raise HTTPException(422, "analysis_run_id is required when source_type is analysis_run")
+    analysis_resp = _standalone_analysis_response(db, chat.id, payload.analysis_run_id)
+    try:
+        return build_form_suggestions(
+            project_id=f"standalone:{chat.id}",
+            project_name=chat.title or "Standalone chat",
+            project_type="unknown",
+            ledger_snapshot=None,
+            request=payload,
+            analysis_response=analysis_resp,
+        )
+    except KeyError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/chats/{chat_id}/generate", response_model=FormResponse, status_code=201)
+def generate_standalone_form_draft(
+    chat_id: str,
+    payload: GenerateFormRequest,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> FormResponse:
+    chat = _require_standalone_chat(db, chat_id, current_user.id)
+    if payload.source_type != "analysis_run":
+        raise HTTPException(422, "Standalone chats must generate forms from an analysis_run")
+    if not payload.analysis_run_id:
+        raise HTTPException(422, "analysis_run_id is required when source_type is analysis_run")
+    analysis_resp = _standalone_analysis_response(db, chat.id, payload.analysis_run_id)
+    try:
+        suggestions_resp = build_form_suggestions(
+            project_id=f"standalone:{chat.id}",
+            project_name=chat.title or "Standalone chat",
+            project_type="unknown",
+            ledger_snapshot=None,
+            request=FormSuggestionsRequest(
+                source_type=payload.source_type,
+                analysis_run_id=payload.analysis_run_id,
+                question_ids=payload.question_ids,
+                blocking_only=payload.blocking_only,
+                max_questions=payload.max_questions,
+            ),
+            analysis_response=analysis_resp,
+        )
+    except KeyError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not suggestions_resp.suggestions:
+        raise HTTPException(422, "No eligible clarification questions available to generate a form")
+    questions = suggestions_to_question_creates(suggestions_resp.suggestions)
+    form = _create_draft_form(
+        db,
+        project_id=None,
+        user_id=current_user.id,
+        chat_id=chat.id,
+        title=payload.title,
+        description=payload.description,
+        brief_summary=payload.brief_summary or "",
+        expires_at=payload.expires_at,
+        max_submissions=payload.max_submissions,
+        source_metadata={
+            "generated_from": payload.source_type,
+            "analysis_run_id": payload.analysis_run_id,
+            "standalone_chat_id": chat.id,
+        },
+        questions=questions,
+    )
+    db.commit(); db.refresh(form)
+    return _form(form)
+
+
+@router.get("/chats/{chat_id}", response_model=list[FormSummary])
+def list_chat_forms(
+    chat_id: str,
+    offset: int = 0,
+    limit: int = 50,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> list[FormSummary]:
+    if limit < 1 or limit > 100 or offset < 0:
+        raise HTTPException(422, "Invalid pagination")
+    _require_standalone_chat(db, chat_id, current_user.id)
+    forms = db.scalars(
+        select(ClarificationForm)
+        .options(selectinload(ClarificationForm.submissions))
+        .where(ClarificationForm.chat_id == chat_id, ClarificationForm.created_by_user_id == current_user.id)
+        .order_by(ClarificationForm.created_at.desc(), ClarificationForm.id)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return [FormSummary(id=f.id, project_id=f.project_id, chat_id=f.chat_id, title=f.title, status=f.status, expires_at=f.expires_at, published_at=f.published_at, submission_count=len(f.submissions)) for f in forms]
+
+
 @router.get("/manage/{form_id}", response_model=FormResponse)
 def get_form(form_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> FormResponse:
     return _form(_private_form(db, form_id, current_user.id))
@@ -314,7 +451,7 @@ def confirm_question_linkage(form_id: str, question_id: str, current_user: User 
     prov = get_question_provenance(question.source_metadata)
     if prov is None:
         raise HTTPException(422, "Question has no integration provenance")
-    project = db.get(Project, form.project_id)
+    project = db.get(Project, form.project_id) if form.project_id else None
     fresh, warnings = check_provenance_freshness(prov.model_copy(update={"linkage_status": "verified"}), project.requirement_ledger if project else [])
     if not fresh and prov.stable_requirement_ids:
         raise HTTPException(409, warnings[0] if warnings else "Linked requirements are no longer current")
@@ -339,7 +476,7 @@ def list_project_forms(project_id: str, offset: int = 0, limit: int = 50, curren
     if project is None:
         raise HTTPException(404, "Project not found")
     forms = db.scalars(select(ClarificationForm).options(selectinload(ClarificationForm.submissions)).where(ClarificationForm.project_id == project_id).order_by(ClarificationForm.created_at.desc(), ClarificationForm.id).offset(offset).limit(limit)).all()
-    return [FormSummary(id=f.id, project_id=f.project_id, title=f.title, status=f.status, expires_at=f.expires_at, published_at=f.published_at, submission_count=len(f.submissions)) for f in forms]
+    return [FormSummary(id=f.id, project_id=f.project_id, chat_id=f.chat_id, title=f.title, status=f.status, expires_at=f.expires_at, published_at=f.published_at, submission_count=len(f.submissions)) for f in forms]
 
 @router.delete("/manage/{form_id}/questions/{question_id}", status_code=204)
 def delete_question(form_id: str, question_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> None:
@@ -375,7 +512,7 @@ def publish_form(form_id: str, current_user: User = Depends(current_user_require
     now = utc_now()
     if form.expires_at is not None and _utc_datetime(form.expires_at) <= now:
         raise HTTPException(422, "Cannot publish an expired form")
-    project = db.get(Project, form.project_id)
+    project = db.get(Project, form.project_id) if form.project_id else None
     ledger_snapshot = project.requirement_ledger if project else []
     for question in form.questions:
         prov = get_question_provenance(question.source_metadata)
@@ -481,6 +618,8 @@ def preview_submission_application(
     db: Session = Depends(get_db),
 ) -> ApplyPreviewResponse:
     form = _private_form(db, form_id, current_user.id)
+    if form.project_id is None:
+        raise HTTPException(409, "Standalone forms cannot be applied to a project ledger")
     project = _authorized_project(db, form.project_id, current_user.id, request)
     sub = db.scalar(
         select(ClarificationFormSubmission)
@@ -506,6 +645,8 @@ async def apply_submission(
     provider: GeminiProvider = Depends(get_analysis_provider),
 ) -> ApplySubmissionResponse:
     form = _private_form(db, form_id, current_user.id)
+    if form.project_id is None:
+        raise HTTPException(409, "Standalone forms cannot be applied to a project ledger")
     project = _authorized_project(db, form.project_id, current_user.id, request)
     try:
         result = await apply_clarification_submission(
@@ -534,6 +675,8 @@ def get_submission_application(
     db: Session = Depends(get_db),
 ) -> ApplicationStatusResponse:
     form = _private_form(db, form_id, current_user.id)
+    if form.project_id is None:
+        raise HTTPException(404, "Application not found")
     _authorized_project(db, form.project_id, current_user.id, request)
     row = db.scalar(
         select(ClarificationFormApplication)
