@@ -6,6 +6,7 @@ from app.analysis.gemini_manager import GeminiKeyManager
 from app.analysis.models import GeminiBrief, GeminiExtraction
 from app.analysis.ledger import AtomicExtraction
 from app.analysis.reconciliation import ReconciliationBatch
+from app.config import DEFAULT_GEMINI_MODEL
 from app.schemas import VerificationReport
 
 
@@ -73,7 +74,7 @@ class GeminiProvider(Protocol):
 
 
 class LiveGeminiProvider:
-    def __init__(self, manager: GeminiKeyManager, model: str = "gemini-3.8-flash") -> None:
+    def __init__(self, manager: GeminiKeyManager, model: str = DEFAULT_GEMINI_MODEL) -> None:
         if not manager.credential_count:
             raise ValueError("At least one Gemini API key is required for the live provider")
         self.manager = manager
@@ -135,15 +136,19 @@ class LiveGeminiProvider:
 
         async def generate(client: Any) -> AtomicExtraction | GeminiBrief:
             started = perf_counter()
+            output_type = GeminiBrief if legacy else AtomicExtraction
+            # Gemini rejects the nested question/answer schema during constrained
+            # decoding. Use JSON mode and validate the document after generation.
+            schema = json.dumps(output_type.model_json_schema(), separators=(",", ":"))
             response = await client.aio.models.generate_content(
                 model=self.model,
                 contents=(instructions
                           + (f"\nExisting project context (JSON, background only):\n{json.dumps(project_context)}"
                              if project_context else "")),
                 config=types.GenerateContentConfig(
-                    system_instruction=_SYSTEM if legacy else _ATOMIC_SYSTEM,
+                    system_instruction=(_SYSTEM if legacy else _ATOMIC_SYSTEM)
+                    + "\nReturn a single JSON object with all top-level fields conforming to this schema:\n" + schema,
                     response_mime_type="application/json",
-                    response_schema=GeminiBrief if legacy else AtomicExtraction,
                     temperature=0,
                     http_options=types.HttpOptions(timeout=self.manager.request_timeout_ms,
                                                    retry_options=types.HttpRetryOptions(attempts=1)),
@@ -160,7 +165,10 @@ class LiveGeminiProvider:
             self.last_usage = {name: value for name in (
                 "prompt_token_count", "candidates_token_count", "total_token_count")
                 if isinstance((value := getattr(usage, name, None)), int)}
-            return (GeminiBrief if legacy else AtomicExtraction).model_validate_json(response.text)
+            result = output_type.model_validate_json(response.text)
+            if not set(output_type.model_fields) <= result.model_fields_set:
+                raise ValueError("Gemini omitted fields from the analysis response")
+            return result
         result = await self.manager.run(generate)
         self.last_run_stats = getattr(self.manager, "run_stats", {})
         return result

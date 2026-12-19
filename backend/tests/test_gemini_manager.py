@@ -96,6 +96,8 @@ def test_provider_overload_retries_same_credential_and_counts_attempts() -> None
 
 @pytest.mark.parametrize(("status", "detail", "category", "message"), [
     (400, "Invalid response schema", "invalid_request", "schema and parameters"),
+    (400, "The specified schema produces a constraint that has too many states for serving",
+     "schema_too_complex", "complexity"),
     (404, "models/example is not found", "model_not_found", "GEMINI_MODEL"),
     (503, "high demand", "provider_overload", "busy"),
     (504, "gateway timeout", "provider_timeout", "timed out"),

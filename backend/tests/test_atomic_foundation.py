@@ -138,7 +138,10 @@ def test_live_provider_requests_compact_atomic_schema_once():
     provider = LiveGeminiProvider(GeminiKeyManager([("test", "fake")], client_factory=lambda _: client))
     response = asyncio.run(analyze(ClientInput(text=TEXT), provider, cache_scope="test-user:test-project"))
     assert len(calls) == 1
-    assert calls[0]["config"].response_schema is AtomicExtraction
+    config = calls[0]["config"]
+    assert config.response_schema is None
+    assert config.response_mime_type == "application/json"
+    assert 'AtomicExtraction' in config.system_instruction
     assert "[S002]" in calls[0]["contents"]
     assert "Do not generate Markdown" in calls[0]["config"].system_instruction
     assert response.requirements[0].evidence[0].quote in TEXT

@@ -147,7 +147,10 @@ def test_live_provider_requests_atomic_requirements_in_one_model_call(monkeypatc
     provider = LiveGeminiProvider(manager)
     response = run(provider=provider, project_context="Existing store branding")
     assert len(calls) == 1
-    assert calls[0]["config"].response_schema is AtomicExtraction
+    config = calls[0]["config"]
+    assert config.response_schema is None
+    assert config.response_mime_type == "application/json"
+    assert 'AtomicExtraction' in config.system_instruction
     assert "Existing store branding" in calls[0]["contents"]
     assert "Customers can place orders online." in response.brief_markdown
     assert response.requirements[0].evidence[0].quote == TEXT

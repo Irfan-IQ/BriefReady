@@ -134,6 +134,7 @@ class GeminiKeyManager:
             "network_failure": "Could not reach Gemini; check your connection and try again",
             "model_not_found": "The configured Gemini model is unavailable; check GEMINI_MODEL",
             "invalid_request": "Gemini rejected the analysis request; check its schema and parameters",
+            "schema_too_complex": "Gemini could not process the complexity of the analysis response schema",
             "project_quota": "Gemini project quota is exhausted; check the API project quota",
             "credential_auth": "Gemini credentials were rejected; check the API key and model access",
             "rate_limited": "Gemini rate limit reached; please try again shortly",
@@ -209,6 +210,8 @@ class GeminiKeyManager:
             return ("network_failure" if isinstance(exc, (ConnectionError, httpx.ConnectError)) else
                     "provider_overload" if status in {500, 502, 503} else
                     "provider_timeout"), False, None, False
+        if status == 400 and "schema" in text and "too many states" in text:
+            return "schema_too_complex", False, None, False
         if status == 404 or (status == 400 and "model" in text and
                              any(phrase in text for phrase in ("not found", "not supported", "does not exist"))):
             return "model_not_found", False, None, False

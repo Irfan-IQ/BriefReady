@@ -8,10 +8,13 @@ from pydantic import Field
 from dotenv import dotenv_values
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+
 class Settings(BaseSettings):
     database_url: str | None = None
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = DEFAULT_GEMINI_MODEL
     # Live Gemini is the safe default for deployed services. Local/offline work
     # must opt into mock mode explicitly.
     analysis_provider: Literal["mock", "gemini"] = "gemini"
