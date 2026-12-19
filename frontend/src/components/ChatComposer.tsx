@@ -90,7 +90,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   const [error, setError] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [voiceLanguage, setVoiceLanguage] = useState('')
+  const [voiceLanguage, setVoiceLanguage] = useState('english')
   const voiceSession = useRef<AbortController | null>(null)
   const workerRef = useRef<Worker | null>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
@@ -358,10 +358,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
             <select aria-label="Spoken language" title="Spoken language" value={voiceLanguage}
               disabled={inputDisabled || recording} onChange={e => setVoiceLanguage(e.target.value)}>
               <option value="">Auto-detect language</option>
-              {['English', 'Hindi', 'Spanish', 'French', 'German', 'Portuguese'].map(language =>
+              {['English', 'Hindi'].map(language =>
                 <option key={language} value={language.toLowerCase()}>{language}</option>)}
             </select>
-            {transcribing && <button type="button" onClick={cancelVoice}>Cancel voice input</button>}
+            {transcribing && <button type="button" className="composer-voice-cancel" onClick={cancelVoice}>Cancel voice input</button>}
             {selectedProject && onChooseProject && onRemoveProject && (
               <span className="composer-project-chip">
                 <button type="button" className="composer-project-name" title={`Change project: ${selectedProject.name}`} onClick={onChooseProject}>
