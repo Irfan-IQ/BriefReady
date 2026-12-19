@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Bell, ChevronDown, Folder, House, Info, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, UserRound, X, Wrench } from 'lucide-react'
+import { ArrowRight, Bell, ChevronDown, Folder, House, Info, LogOut, Menu, MessageCircle, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, UserRound, X, Wrench } from 'lucide-react'
 import { BrandMark } from '../components/BrandMark'
+import { FloatingMenu } from '../components/FloatingMenu'
+import { Modal } from '../components/Modal'
 import { useAuth, useGuestMigration } from '../lib/auth'
 import { useApi, useProjects } from '../lib/hooks'
 import type { Chat } from '../types/api'
@@ -34,6 +36,9 @@ export function AppLayout() {
   const [menu, setMenu] = useState<'new' | 'notifications' | 'profile' | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [projectNotice, setProjectNotice] = useState('')
+  const [rowMenu, setRowMenu] = useState<{ kind: 'project' | 'chat'; id: string; anchor: HTMLElement } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{ kind: 'project'; id: string; name: string } | { kind: 'chat'; id: string; projectId: string; title: string } | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const previousPath = useRef(location.pathname)
   const updatesTrigger = useRef<HTMLButtonElement>(null)
   const [newRef, notificationRef, profileRef] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)]
@@ -116,10 +121,10 @@ export function AppLayout() {
         {menu === 'new' && <div className="br-dropdown br-new-menu"><button type="button" onClick={openProjectCreate}><Folder size={19} /><span><b>New Project</b><small>Create a project and organise work.</small></span></button><Link to="/app/new" onClick={() => setMenu(null)}><MessageCircle size={19} /><span><b>New Chat</b><small>Analyse a new client request.</small></span></Link></div>}
       </div>
       <section className="br-sidebar-section"><button type="button" className="br-sidebar-heading" aria-expanded={projectsOpen} title="Projects" onClick={() => setProjectsOpen(!projectsOpen)}><span>Projects</span><ChevronDown size={17} className={projectsOpen ? 'open' : ''} /></button>
-        {projectsOpen && <div className="br-project-list">{sortedProjects.slice(0, 3).map((item) => { const count = chats.filter((chat) => chat.project_id === item.id).length; return <NavLink key={item.id} to={`/app/p/${item.id}`} title={item.name} className="br-project-row"><Folder size={19} /><span><strong>{item.name}</strong><small>{count} {count === 1 ? 'chat' : 'chats'} · {relativeTime(projectActivityAt(item, chats))}</small></span></NavLink> })}{!loading && sortedProjects.length === 0 && <p className="br-empty-side">No projects yet.</p>}<Link to="/app/projects" className="br-sidebar-view-all">View all projects <ArrowRight size={14} /></Link></div>}
+        {projectsOpen && <div className="br-project-list">{sortedProjects.slice(0, 3).map((item) => { const count = chats.filter((chat) => chat.project_id === item.id).length; return <div key={item.id} className="br-sidebar-item"><NavLink to={`/app/p/${item.id}`} title={item.name} className="br-project-row"><Folder size={19} /><span><strong>{item.name}</strong><small>{count} {count === 1 ? 'chat' : 'chats'} · {relativeTime(projectActivityAt(item, chats))}</small></span></NavLink><button type="button" className="br-row-menu-btn" aria-label={`Actions for project ${item.name}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); setRowMenu(rowMenu?.kind === 'project' && rowMenu.id === item.id ? null : { kind: 'project', id: item.id, anchor: event.currentTarget }) }}><MoreHorizontal size={15} /></button></div> })}{!loading && sortedProjects.length === 0 && <p className="br-empty-side">No projects yet.</p>}<Link to="/app/projects" className="br-sidebar-view-all">View all projects <ArrowRight size={14} /></Link></div>}
       </section>
       <section className="br-sidebar-section br-recent-section"><button type="button" className="br-sidebar-heading" aria-expanded={chatsOpen} title="Recent chats" onClick={() => setChatsOpen(!chatsOpen)}><span>Recent Chats</span><ChevronDown size={17} className={chatsOpen ? 'open' : ''} /></button>
-        {chatsOpen && <div className="br-recent-list">{chats.slice(0, visibleChats).map((item, index) => <Link key={item.id} to={item.project_id ? `/app/p/${item.project_id}/c/${item.id}` : `/app/c/${item.id}`} title={item.title} className={`br-recent-row ${index >= visibleChats - 10 && visibleChats > 10 ? 'br-revealed' : ''}`}><MessageCircle size={18} /><span>{item.title}</span></Link>)}{!loading && chats.length === 0 && <p className="br-empty-side">No chats yet.</p>}{visibleChats < chats.length && <button type="button" className="br-sidebar-view-all" onClick={() => setVisibleChats((count) => count + 10)}>Load more</button>}<Link to="/app/chats" className="br-sidebar-view-all">View all chats <ArrowRight size={14} /></Link></div>}
+        {chatsOpen && <div className="br-recent-list">{chats.slice(0, visibleChats).map((item, index) => <div key={item.id} className="br-sidebar-item"><Link to={item.project_id ? `/app/p/${item.project_id}/c/${item.id}` : `/app/c/${item.id}`} title={item.title} className={`br-recent-row ${index >= visibleChats - 10 && visibleChats > 10 ? 'br-revealed' : ''}`}><MessageCircle size={18} /><span>{item.title}</span></Link><button type="button" className="br-row-menu-btn" aria-label={`Actions for chat ${item.title}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); setRowMenu(rowMenu?.kind === 'chat' && rowMenu.id === item.id ? null : { kind: 'chat', id: item.id, anchor: event.currentTarget }) }}><MoreHorizontal size={14} /></button></div>)}{!loading && chats.length === 0 && <p className="br-empty-side">No chats yet.</p>}{visibleChats < chats.length && <button type="button" className="br-sidebar-view-all" onClick={() => setVisibleChats((count) => count + 10)}>Load more</button>}<Link to="/app/chats" className="br-sidebar-view-all">View all chats <ArrowRight size={14} /></Link></div>}
       </section>
     </aside></>}
     <main className={`main-content br-main ${isInformationPage ? 'br-information-main' : ''}`}>
@@ -127,6 +132,74 @@ export function AppLayout() {
       {chatError && <div role="alert" className="message-banner error-banner br-shell-error">{chatError}<button type="button" aria-label="Dismiss error" onClick={() => setChatError('')}><X size={14} /></button></div>}
       <Outlet context={{ projects: sortedProjects, chats, loading, error: projectsError || chatError, openProjectCreate, refreshWorkspace } satisfies WorkspaceContext} />
     </main>
+    {rowMenu && (
+      <FloatingMenu anchor={rowMenu.anchor} onClose={() => setRowMenu(null)} className="project-action-menu">
+        <button
+          type="button"
+          className="danger"
+          onClick={() => {
+            if (rowMenu.kind === 'project') {
+              const target = sortedProjects.find((p) => p.id === rowMenu.id)
+              if (target) setDeleteTarget({ kind: 'project', id: target.id, name: target.name })
+            } else {
+              const target = chats.find((c) => c.id === rowMenu.id)
+              if (target) setDeleteTarget({ kind: 'chat', id: target.id, projectId: target.project_id ?? 'standalone', title: target.title })
+            }
+            setRowMenu(null)
+          }}
+        >
+          {rowMenu.kind === 'project' ? 'Delete project' : 'Delete chat'}
+        </button>
+      </FloatingMenu>
+    )}
+    {deleteTarget && (
+      <Modal
+        open={Boolean(deleteTarget)}
+        title={deleteTarget.kind === 'project' ? 'Delete project?' : 'Delete chat?'}
+        onClose={() => { if (!deleting) setDeleteTarget(null) }}
+      >
+        <p style={{ margin: '0 0 16px', fontSize: 14, color: 'var(--color-muted)' }}>
+          {deleteTarget.kind === 'project'
+            ? <>This will permanently delete project <strong>{deleteTarget.name}</strong> and all of its chats and analyses.</>
+            : <>This will permanently delete chat <strong>{deleteTarget.title}</strong> and its analyses.</>}
+        </p>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <button type="button" className="secondary-button" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancel</button>
+          <button
+            type="button"
+            className="primary-button"
+            style={{ background: '#dc2626' }}
+            disabled={deleting}
+            onClick={() => {
+              void (async () => {
+                setDeleting(true)
+                try {
+                  if (deleteTarget.kind === 'project') {
+                    await api.deleteProject(deleteTarget.id)
+                    if (location.pathname.startsWith(`/app/p/${deleteTarget.id}`)) navigate('/app/projects')
+                    setProjectNotice('Project deleted')
+                  } else {
+                    await api.deleteChat(deleteTarget.projectId, deleteTarget.id)
+                    if (location.pathname.includes(`/c/${deleteTarget.id}`)) {
+                      navigate(deleteTarget.projectId !== 'standalone' ? `/app/p/${deleteTarget.projectId}` : '/app/new')
+                    }
+                    setProjectNotice('Chat deleted')
+                  }
+                  refreshWorkspace()
+                  setDeleteTarget(null)
+                } catch (reason) {
+                  setChatError((reason as Error).message)
+                } finally {
+                  setDeleting(false)
+                }
+              })()
+            }}
+          >
+            {deleting ? 'Deleting…' : deleteTarget.kind === 'project' ? 'Delete project' : 'Delete chat'}
+          </button>
+        </div>
+      </Modal>
+    )}
     {createOpen && <CreateProjectModal onCreate={createProject} onClose={() => setCreateOpen(false)} />}
     {projectNotice && <div className="create-project-toast" role="status">{projectNotice}</div>}
   </div>

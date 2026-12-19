@@ -396,13 +396,40 @@ def update_chat(
 
 
 @router.delete("/projects/{project_id}/chats/{chat_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_chat(
+async def delete_chat(
     project_id: str,
     chat_id: str,
     current_user: User = Depends(current_user_required),
     db: Session = Depends(get_db),
 ) -> None:
-    db.delete(require_chat(db, project_id, chat_id, current_user.id))
+    chat = require_chat(db, project_id, chat_id, current_user.id)
+    chat_title = chat.title
+    is_project_chat = project_id != "standalone"
+    project = require_project(db, project_id, current_user.id) if is_project_chat else None
+    db.delete(chat)
+    db.flush()
+
+    if project is not None:
+        remaining_runs = db.scalars(
+            select(AnalysisRun)
+            .where(AnalysisRun.project_id == project_id)
+            .order_by(AnalysisRun.created_at.asc())
+        ).all()
+        ledger: list[dict] = []
+        for run in remaining_runs:
+            if run.result_json:
+                response_obj = AnalysisResponse.model_validate(run.result_json)
+                ledger, _, _ = await update_project_ledger(ledger, response_obj)
+        project.requirement_ledger = ledger
+        project.updated_at = utc_now()
+        capture_if_meaningful(
+            db,
+            project,
+            current_user.id,
+            trigger="chat_deleted",
+            change_summary=f"Deleted chat: {chat_title}",
+        )
+
     db.commit()
 
 
