@@ -96,12 +96,25 @@ def test_isolated_demo_sessions_pulse_seed_and_version_comparison():
             assert len(data12["graph"]["nodes"]) > 0
             assert (data12["summary"]["clarified"] + data12["summary"]["modified"] + data12["summary"]["added"]) >= 1
 
-            # Verify seeded published ClarificationForm exists with 5 questions from the PDF
+            # Verify seeded published ClarificationForm exists with the 4 verified open questions from the PDF
             forms = client_a.get(f"/api/v1/clarification-form/projects/{proj_a['id']}").json()
             assert len(forms) == 1
             assert forms[0]["status"] == "published"
             form_detail = client_a.get(f"/api/v1/clarification-form/manage/{forms[0]['id']}").json()
-            assert len(form_detail["questions"]) == 5
+            assert len(form_detail["questions"]) == 4
+
+            # Verify one-click generate-and-publish works directly from the PDF baseline chat without stale warnings
+            gen_pub = client_a.post(
+                f"/api/v1/clarification-form/projects/{proj_a['id']}/generate-and-publish",
+                json={
+                    "source_type": "analysis_run",
+                    "analysis_run_id": runs[0]["id"],
+                    "title": "Pulse Fresh Form",
+                },
+            )
+            assert gen_pub.status_code == 201, gen_pub.text
+            assert gen_pub.json()["status"] == "published"
+            assert len(gen_pub.json()["questions"]) == 4
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

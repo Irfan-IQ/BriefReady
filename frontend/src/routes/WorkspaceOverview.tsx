@@ -53,6 +53,7 @@ export function WorkspaceOverview() {
   const [formManagementOpen, setFormManagementOpen] = useState(false)
   const [projectFormsCount, setProjectFormsCount] = useState<number>(0)
   const [formNotice, setFormNotice] = useState('')
+  const [formError, setFormError] = useState('')
   const [generatingForm, setGeneratingForm] = useState(false)
   const [readyForm, setReadyForm] = useState<PublishResponse | null>(null)
   const isGuestOrUnauthenticated = authState.kind !== 'user'
@@ -77,12 +78,13 @@ export function WorkspaceOverview() {
 
   async function handleGenerateAndPublishForm(selectedQuestions: ClarificationQuestion[]) {
     setFormNotice('')
+    setFormError('')
     if (isGuestOrUnauthenticated) {
       setFormNotice('Sign in to create and share client clarification forms.')
       return
     }
     if (!chatId || !runId) {
-      setFormNotice('Unable to determine the current analysis run.')
+      setFormError('Unable to determine the current analysis run.')
       return
     }
     if (selectedQuestions.length === 0) {
@@ -105,7 +107,7 @@ export function WorkspaceOverview() {
       setProjectFormsCount((c) => c + 1)
       setReadyForm(published)
     } catch (err) {
-      setFormNotice(err instanceof Error ? err.message : 'Unable to generate clarification form.')
+      setFormError(err instanceof Error ? err.message : 'Unable to generate clarification form.')
     } finally {
       setGeneratingForm(false)
     }
@@ -314,24 +316,34 @@ export function WorkspaceOverview() {
         {response.questions.length > 3 && <button type="button" className="br-see-all br-see-all-btn" onClick={() => openQuestions(null)}>View All Questions <ArrowRight size={14} /></button>}
         <div className="br-clarification-form-card">
           <div className="br-clarification-form-card-head">
-            <span className="br-clarification-form-icon" aria-hidden><ClipboardList size={18} /></span>
+            <span className="br-clarification-form-icon" aria-hidden><ClipboardList size={20} /></span>
             <div className="br-clarification-form-copy">
+              <span className="br-clarification-form-eyebrow">Client Questionnaire</span>
               <strong>Client Clarification Form</strong>
-              <p>Turn these questions into a shareable form and collect answers from your client.</p>
+              <p>Turn unresolved questions into a polished, shareable form your client can answer without signing in.</p>
             </div>
+            {response.questions.length > 0 && (
+              <span className="br-clarification-form-count">
+                {response.questions.length} question{response.questions.length === 1 ? '' : 's'}
+              </span>
+            )}
           </div>
           <div className="br-clarification-form-actions">
             <button
               type="button"
-              className="primary-button br-clarification-form-btn"
+              className={`primary-button br-clarification-form-primary${generatingForm ? ' is-loading' : ''}`}
               onClick={() => void handleGenerateAndPublishForm(response.questions)}
               disabled={response.questions.length === 0 || generatingForm}
             >
-              <Sparkles size={14} aria-hidden /> {generatingForm ? 'Generating…' : 'Generate Client Form'}
+              {generatingForm ? (
+                <><span className="button-spinner" aria-hidden /> Preparing your form…</>
+              ) : (
+                <><Sparkles size={15} aria-hidden /> Generate Client Form</>
+              )}
             </button>
             <button
               type="button"
-              className="secondary-button br-clarification-form-btn"
+              className="secondary-button br-clarification-form-secondary"
               onClick={() => handleLaunchFormBuilder(response.questions)}
               disabled={generatingForm}
             >
@@ -342,12 +354,18 @@ export function WorkspaceOverview() {
               className="br-clarification-form-link"
               onClick={handleOpenFormManagement}
             >
-              Manage forms and responses{canCreateForm && projectFormsCount > 0 ? ` (${projectFormsCount})` : ''}
+              Manage Forms &amp; Responses{canCreateForm && projectFormsCount > 0 ? ` (${projectFormsCount})` : ''}
             </button>
           </div>
           {response.questions.length === 0 && (
             <p className="br-inline-notice">
               BriefReady couldn&apos;t find any eligible clarification questions in this analysis. Try running a more detailed analysis or add questions manually.
+            </p>
+          )}
+          {formError && (
+            <p className="br-inline-error br-clarification-form-error" role="alert">
+              <AlertTriangle size={14} aria-hidden />
+              <span>{formError}</span>
             </p>
           )}
           {formNotice && <p className="br-inline-notice" role="status">{formNotice}</p>}

@@ -207,6 +207,13 @@ def _populate_demo_project(db: DbSession, project: Project, user: User) -> tuple
         version.created_at = stage_time
         db.flush()
 
+    # Keep the live project requirement ledger on the authoritative Stage 1 PDF baseline
+    # so the 4 Section 7 open questions stay fresh and actionable for Generate Client Form.
+    # Stage 2 remains available as a clearly labeled [Simulated] Version Tracker snapshot.
+    if stage1_ledger:
+        project.requirement_ledger = stage1_ledger
+        db.flush()
+
     raw_token = ""
     if stage1_resp is not None and stage1_run_id:
         _, raw_token = _create_published_pulse_form(
