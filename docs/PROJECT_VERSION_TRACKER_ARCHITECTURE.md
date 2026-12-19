@@ -1,5 +1,13 @@
 # Project Version Tracker Architecture
 
+## Current Option B integration
+
+The original storage design below describes the foundation before this integration. Current implementation details are in [VERSION_TRACKER_INTEGRATION_ARCHITECTURE.md](VERSION_TRACKER_INTEGRATION_ARCHITECTURE.md). `ProjectVersion` now stores both manual opaque snapshots and server-captured `project_requirement_ledger` schema 1 snapshots. The latter are constructed from `Project.requirement_ledger`; capture is transaction owned by the caller. The comparison engine reads only trusted immutable canonical versions and never changes the live ledger. `BriefVersion` remains independent.
+
+Capture runs after verified project analysis, owner requirement review, and successful clarification application finalization. A populated legacy ledger can be recorded as a baseline at the actual capture time. Semantic matching uses existing local ONNX models when available, with stable ID and exact matching first. Explicit ledger relationships and evidence-gated NLI candidates produce conflict records. Graph data derives from comparison results. No new database table or migration was added.
+
+## Original storage foundation (historical)
+
 ## Boundary
 
 Project versions are immutable, project-owned snapshots of an explicitly supplied generic JSON object. They are storage and retrieval infrastructure only; they are not a canonical requirements ledger and do not infer state from chats or analysis runs.

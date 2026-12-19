@@ -151,6 +151,7 @@ export interface AnalysisResponse {
   tasks: ActionTask[]
   stack_candidates: TechnologyStackCandidate[]
   brief_markdown: string
+  action_draft_markdown?: string
   verification?: VerificationReport
 }
 

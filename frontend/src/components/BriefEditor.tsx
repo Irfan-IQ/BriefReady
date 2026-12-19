@@ -15,7 +15,7 @@ interface Props {
   checklist?: ReactNode
 }
 
-function BriefPreview({ content }: { content: string }) {
+export function BriefPreview({ content }: { content: string }) {
   const lines = content.split('\n')
   return (
     <div className="brief-preview">

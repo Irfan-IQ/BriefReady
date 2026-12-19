@@ -8,10 +8,13 @@ from pydantic import Field
 from dotenv import dotenv_values
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+
 class Settings(BaseSettings):
     database_url: str | None = None
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = DEFAULT_GEMINI_MODEL
     # Live Gemini is the safe default for deployed services. Local/offline work
     # must opt into mock mode explicitly.
     analysis_provider: Literal["mock", "gemini"] = "gemini"
@@ -30,7 +33,7 @@ class Settings(BaseSettings):
     analysis_revision_flag_threshold: int = Field(default=2, ge=1, le=20)
     analysis_revision_timeout_seconds: float = Field(default=20, gt=0, le=120)
     analysis_deadline_seconds: float = Field(default=25, gt=1, le=300)
-    analysis_extraction_budget_seconds: float = Field(default=18, gt=0, le=300)
+    analysis_extraction_budget_seconds: float = Field(default=23, gt=0, le=300)
     analysis_verification_budget_seconds: float = Field(default=8, gt=0, le=300)
     analysis_reconciliation_budget_seconds: float = Field(default=5, gt=0, le=300)
     analysis_finalization_reserve_seconds: float = Field(default=1, ge=0, le=30)
@@ -48,6 +51,9 @@ class Settings(BaseSettings):
     semantic_max_coverage_clauses: int = Field(default=200, ge=1, le=2000)
     semantic_entailment_threshold: float = Field(default=0.72, ge=0.5, le=1)
     semantic_contradiction_threshold: float = Field(default=0.70, ge=0.5, le=1)
+    version_match_similarity_threshold: float = Field(default=0.78, ge=0.5, le=1)
+    version_conflict_similarity_threshold: float = Field(default=0.65, ge=0.5, le=1)
+    version_conflict_nli_threshold: float = Field(default=0.75, ge=0.5, le=1)
     cors_origins: list[str] = ["http://localhost:5173"]
     gmail_enabled: bool = False
     google_client_id: str | None = None

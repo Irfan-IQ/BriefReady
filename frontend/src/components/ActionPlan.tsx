@@ -77,6 +77,7 @@ interface TaskRowProps {
   index: number
   status: TaskStatus
   stageLabel?: string
+  prerequisites: string[]
   selected: boolean
   blocked?: BlockedTask
   questionMap: Map<string, ClarificationQuestion>
@@ -84,13 +85,10 @@ interface TaskRowProps {
   onOpenQuestion: (id: string) => void
 }
 
-function TaskRow({ task, index, status, stageLabel, selected, blocked, questionMap, onSelect, onOpenQuestion }: TaskRowProps) {
-  const resolvedQuestions = blocked
-    ? blocked.blocking_clarification_ids
+function TaskRow({ task, index, status, stageLabel, prerequisites, selected, questionMap, onSelect, onOpenQuestion }: TaskRowProps) {
+  const resolvedQuestions = task.blocking_clarification_ids
         .map((id) => questionMap.get(id))
         .filter((item): item is ClarificationQuestion => Boolean(item))
-    : []
-  const missingCount = blocked ? (blocked.blocking_clarification_ids.length || resolvedQuestions.length) : 0
   return (
     <div className="rm-row">
       <button
@@ -108,16 +106,18 @@ function TaskRow({ task, index, status, stageLabel, selected, blocked, questionM
           </div>
         </header>
         <p>{task.description}</p>
+        {task.explanation.startsWith('Completion check:') && <p>{task.explanation}</p>}
+        {prerequisites.length > 0 && <p>Depends on {prerequisites.join(', ')}</p>}
         <footer className="rm-task-foot">
-          <span className="rm-cat">{task.category}</span>
+          {task.category !== 'other' && <span className="rm-cat">{task.category}</span>}
           <span className={`rm-status-pill rm-status-${status}`}>{statusLabel[status]}</span>
         </footer>
       </button>
       <div className="rm-clarif-slot">
-        {blocked && (
+        {resolvedQuestions.length > 0 && (
           <ClarificationCard
             questions={resolvedQuestions}
-            missingCount={missingCount}
+            missingCount={resolvedQuestions.length}
             onOpen={onOpenQuestion}
           />
         )}
@@ -169,19 +169,9 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions, onOpenC
 
   const waitingSet = useMemo(() => {
     if (!plan) return new Set<string>()
-    const blocked = new Set(plan.blocked_tasks.map((item) => item.task.id))
-    const waiting = new Set<string>()
-    const walkFrom = (id: string) => {
-      effectiveTasks.forEach((task) => {
-        if (task.depends_on.includes(id) && !blocked.has(task.id) && !waiting.has(task.id)) {
-          waiting.add(task.id)
-          walkFrom(task.id)
-        }
-      })
-    }
-    blocked.forEach((id) => walkFrom(id))
-    return waiting
-  }, [plan, effectiveTasks])
+    return new Set(plan.blocked_tasks.filter(item => item.blocking_task_ids.length > 0
+      && !item.blocking_requirement_ids.length && !item.blocking_clarification_ids.length).map(item => item.task.id))
+  }, [plan])
 
   const openQuestion = useCallback((questionId: string) => {
     const question = questionMap.get(questionId)
@@ -258,7 +248,7 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions, onOpenC
       <div className="rm-roadmap">
         {rowsSource.map((task, index) => {
           const blocked = blockedById.get(task.id)
-          const status: TaskStatus = blocked ? 'blocked' : waitingSet.has(task.id) ? 'waiting' : 'ready'
+          const status: TaskStatus = waitingSet.has(task.id) ? 'waiting' : blocked || task.blocked ? 'blocked' : 'ready'
           const stageIndex = stageById.get(task.id)
           const stageLabel = !showFallback && stageIndex ? `Stage ${stageIndex}` : undefined
           return (
@@ -268,6 +258,7 @@ export function ActionPlan({ projectId, chatId, runId, tasks, questions, onOpenC
               index={index + 1}
               status={status}
               stageLabel={stageLabel}
+              prerequisites={task.depends_on.map(id => taskMap.get(id)?.title ?? id)}
               selected={activeId === task.id}
               blocked={blocked}
               questionMap={questionMap}

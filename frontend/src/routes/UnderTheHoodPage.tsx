@@ -1,5 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { ArrowDown, BrainCircuit, Database, GitBranch, Network, ShieldCheck, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  ArrowRight, Brain, BrainCircuit, ClipboardCheck, ClipboardList, Cpu, Database,
+  FileAudio, FileInput, FileSpreadsheet, FileText, GitCompare, History, KeyRound,
+  Mail, Network, Plug, SearchCheck, Share2, ShieldCheck, Sparkles, Workflow,
+} from 'lucide-react'
 import { TechnologyLogo } from '../components/TechnologyLogo'
 import { clarificationPresets } from '../lib/clarificationPresets'
 import { technologyPresets } from '../lib/technologyPresets'
@@ -32,36 +36,214 @@ function topsis(weights: number[]) {
   }).sort((a, b) => b.score - a.score)
 }
 
-function Section({ id, eyebrow, title, children }: { id: string; eyebrow: string; title: string; children: ReactNode }) {
-  return <section id={id} className="hood-section"><div className="hood-heading"><span>{eyebrow}</span><h2>{title}</h2></div>{children}</section>
+const navItems = [
+  { id: 'pipeline', label: 'Pipeline', icon: Workflow },
+  { id: 'stack', label: 'Technology Stack', icon: Cpu },
+  { id: 'conversion', label: 'Input Conversion', icon: FileInput },
+  { id: 'extraction', label: 'Extraction & Verification', icon: SearchCheck },
+  { id: 'engines', label: 'Decision Engines', icon: Brain },
+  { id: 'forms', label: 'Clarification Forms', icon: ClipboardList },
+  { id: 'context', label: 'Context & Versioning', icon: History },
+  { id: 'platform', label: 'Integrations & Platform', icon: Plug },
+] as const
+
+function Section({ id, eyebrow, title, lead, children }: { id: string; eyebrow: string; title: string; lead?: string; children: ReactNode }) {
+  return (
+    <section id={id} className="hood-section">
+      <div className="hood-heading"><span>{eyebrow}</span><h2>{title}</h2>{lead && <p className="hood-lead">{lead}</p>}</div>
+      {children}
+    </section>
+  )
 }
-function TechCard({ name, children }: { name: string; children: ReactNode }) { return <article className="hood-card tech-card"><TechnologyLogo name={name} size={40} /><div><h3>{name}</h3><p>{children}</p></div></article> }
+function TechCard({ name, icon, children }: { name: string; icon?: ReactNode; children: ReactNode }) {
+  return (
+    <article className="hood-card tech-card">
+      {icon ?? <TechnologyLogo name={name} size={34} />}
+      <div><h3>{name}</h3><p>{children}</p></div>
+    </article>
+  )
+}
+function FeatureCard({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <article className="hood-card feature-card">
+      <span className="feature-icon">{icon}</span>
+      <h3>{title}</h3>
+      <p>{children}</p>
+    </article>
+  )
+}
 
 export function UnderTheHoodPage() {
   const [clarificationPreset, setClarificationPreset] = useState<keyof typeof clarificationPresets>('balanced')
   const [technologyPreset, setTechnologyPreset] = useState<keyof typeof technologyPresets>('balanced')
+  const [activeSection, setActiveSection] = useState<string>(navItems[0].id)
   const rankedQuestions = useMemo(() => topsis(normalise(clarificationPresets[clarificationPreset])), [clarificationPreset])
   const rankedStacks = useMemo(() => { const weights = normalise(technologyPresets[technologyPreset]); return stacks.map((item) => ({ ...item, score: item.scores.reduce((sum, score, i) => sum + score * weights[i], 0) })).sort((a, b) => b.score - a.score) }, [technologyPreset])
+
+  useEffect(() => {
+    const targets = navItems.map(({ id }) => document.getElementById(id)).filter((el): el is HTMLElement => !!el)
+    if (targets.length === 0) return
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+      if (visible[0]) setActiveSection(visible[0].target.id)
+    }, { rootMargin: '-110px 0px -65% 0px', threshold: 0 })
+    targets.forEach((el) => observer.observe(el))
+    return () => observer.disconnect()
+  }, [])
+
   return <div className="hood-page">
-    <header className="hood-hero"><span className="hood-eyebrow">THE ENGINE BEHIND BRIEFREADY</span><h1>Built for clarity. <em>Engineered for execution.</em></h1><p>Turn ambiguous requests into clear briefs, useful questions, and practical plans.</p><div className="hood-pillars"><b><BrainCircuit />Hybrid extraction</b><b><ShieldCheck />Evidence-backed</b><b><Network />Deterministic decisions</b><b><Database />Persistent context</b></div></header>
-    <nav className="hood-anchor-nav" aria-label="Under the Hood sections">{[['stack','Technology Stack'],['architecture','Architecture'],['extraction','Extraction'],['engines','Decision Engines'],['context','Project Context']].map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}</nav>
+    <header className="hood-hero">
+      <span className="hood-eyebrow">THE ENGINE BEHIND BRIEFREADY</span>
+      <h1>Built for clarity. <em>Engineered for execution.</em></h1>
+      <p>Whatever a client sends, however it arrives, becomes a clear, evidence-backed brief — nothing slips through.</p>
+      <div className="hood-pillars"><b><BrainCircuit />Hybrid extraction</b><b><ShieldCheck />Evidence-backed</b><b><Network />Deterministic decisions</b><b><Database />Persistent context</b></div>
+    </header>
 
-    <Section id="why" eyebrow="WHY IT EXISTS" title="From intent to action"><p className="hood-lead">Make the unknowns visible before implementation.</p><div className="hood-grid three"><TechCard name="Understand">Separate facts from assumptions.</TechCard><TechCard name="Clarify">Prioritise unanswered questions.</TechCard><TechCard name="Execute">Build briefs and task plans.</TechCard></div></Section>
+    <div className="hood-layout">
+      <nav className="hood-sidenav" aria-label="Under the Hood sections">
+        <span className="hood-sidenav-label">On this page</span>
+        {navItems.map(({ id, label, icon: Icon }) => (
+          <a key={id} href={`#${id}`} className={activeSection === id ? 'active' : ''} aria-current={activeSection === id ? 'true' : undefined}>
+            <Icon aria-hidden="true" /><span>{label}</span>
+          </a>
+        ))}
+      </nav>
 
-    <Section id="stack" eyebrow="TECHNOLOGY STACK" title="The technologies powering BriefReady"><div className="hood-stack-groups"><div><h3>Frontend</h3><div className="hood-grid three"><TechCard name="React">Workspace and review UI.</TechCard><TechCard name="TypeScript">Typed client contracts.</TechCard><TechCard name="Vite">Build tooling.</TechCard><TechCard name="React Router">Application routes.</TechCard></div></div><div><h3>Backend and language processing</h3><div className="hood-grid three"><TechCard name="Python">Analysis and ranking engines.</TechCard><TechCard name="FastAPI">Validated API boundary.</TechCard><TechCard name="PostgreSQL">Projects and history.</TechCard><TechCard name="Google Gemini">Semantic extraction.</TechCard><TechCard name="spaCy + Regex">Linguistic and explicit-pattern extraction.</TechCard></div></div></div></Section>
+      <div className="hood-main">
+        <Section id="pipeline" eyebrow="SYSTEM PIPELINE" title="From raw request to tracked brief">
+          <div className="hood-steps">
+            {[
+              { title: 'Convert', copy: 'Normalise PDFs, DOCX, audio and spreadsheets into clean text', icon: FileInput },
+              { title: 'Extract', copy: 'Combine semantic, linguistic and pattern signals', icon: SearchCheck },
+              { title: 'Verify', copy: 'Cross-check findings and keep evidence', icon: ShieldCheck },
+              { title: 'Decide', copy: 'Rank questions, stacks and task order', icon: Brain },
+              { title: 'Track', copy: 'Snapshot and compare changes across versions', icon: History },
+              { title: 'Remember', copy: 'Persist context across conversations', icon: Database },
+            ].map(({ title, copy, icon: Icon }, index, items) => (
+              <div className="hood-step" key={title}>
+                <article>
+                  <span className="step-badge"><Icon aria-hidden="true" /></span>
+                  <div><span className="step-index">{String(index + 1).padStart(2, '0')}</span><h3>{title}</h3><p>{copy}</p></div>
+                </article>
+                {index < items.length - 1 && <ArrowRight aria-hidden="true" className="hood-step-arrow" />}
+              </div>
+            ))}
+          </div>
+        </Section>
 
-    <Section id="architecture" eyebrow="SYSTEM ARCHITECTURE" title="A clear path from request to output"><div className="hood-architecture">{[['01','Prepare','Validate and preserve the source'],['02','Extract','Combine semantic, linguistic, and pattern signals'],['03','Verify','Compare findings and retain evidence'],['04','Decide','Rank questions, stacks, and dependencies'],['05','Remember','Keep project history and brief versions']].map(([num,title,copy], index, items) => <article key={num} className="architecture-layer"><span>{num}</span><div><h3>{title}</h3><p>{copy}</p></div>{index < items.length - 1 && <ArrowDown aria-hidden="true" />}</article>)}</div></Section>
+        <Section id="stack" eyebrow="TECHNOLOGY STACK" title="The technologies powering BriefReady"
+          lead="A typed, modern frontend paired with a Python-native backend built for language and ranking work.">
+          <div className="hood-stack-groups">
+            <div>
+              <h3>Frontend</h3>
+              <div className="hood-grid four compact">
+                <TechCard name="React">Workspace & review UI</TechCard>
+                <TechCard name="TypeScript">Typed client contracts</TechCard>
+                <TechCard name="Vite">Build tooling</TechCard>
+                <TechCard name="React Router">Application routes</TechCard>
+              </div>
+            </div>
+            <div>
+              <h3>Backend & language processing</h3>
+              <div className="hood-grid four compact">
+                <TechCard name="FastAPI">Validated API boundary</TechCard>
+                <TechCard name="PostgreSQL">Projects & history</TechCard>
+                <TechCard name="SQLAlchemy">ORM & migrations</TechCard>
+                <TechCard name="Google Gemini">Semantic extraction</TechCard>
+                <TechCard name="Python">Analysis & ranking engines</TechCard>
+                <TechCard name="spaCy + Regex">Linguistic & pattern extraction</TechCard>
+              </div>
+            </div>
+          </div>
+        </Section>
 
-    <Section id="extraction" eyebrow="HYBRID REQUIREMENT EXTRACTION" title="Three extraction methods. One evidence-backed understanding."><div className="hood-grid three"><TechCard name="Google Gemini">Understands client intent, requested features and contextual ambiguity, returning structured extraction data.</TechCard><TechCard name="spaCy">Uses linguistic structures and conservative rules as an independent non-LLM extractor.</TechCard><TechCard name=".* Regex">Detects explicit quantities, dates, deadlines and other recognisable constraints deterministically.</TechCard></div><article className="hood-card hood-wide"><GitBranch /><div><h3>Comparison and Reconciliation Engine</h3><p>Results are compared against the preserved source text. Supported findings receive evidence spans; disagreements remain unclear unless the implemented reconciliation path can select a supported finding. Multiple methods improve cross-checking, not a guarantee of accuracy.</p></div></article><div className="hood-example"><b>Illustrative example</b><p>“Build an e-commerce website with no more than five pages. It should support online payments.”</p><span>Gemini: e-commerce and payments</span><span>spaCy: website actions and entities</span><span>Regex: maximum five pages</span></div></Section>
+        <Section id="conversion" eyebrow="INPUT CONVERSION" title="Any format in, one clean source out"
+          lead="Before extraction ever runs, every submission is normalised into plain text so the same pipeline handles it consistently.">
+          <div className="hood-grid four compact">
+            <FeatureCard icon={<FileText />} title="PDF">Extracts text while preserving document structure.</FeatureCard>
+            <FeatureCard icon={<FileText />} title="DOCX">Reads Word briefs section by section.</FeatureCard>
+            <FeatureCard icon={<FileAudio />} title="Audio">Transcribes voice notes and calls before extraction.</FeatureCard>
+            <FeatureCard icon={<FileSpreadsheet />} title="CSV & Text">Normalises spreadsheets and plain text alike.</FeatureCard>
+          </div>
+        </Section>
 
-    <Section id="classification" eyebrow="EVIDENCE-BACKED CLASSIFICATION" title="Every requirement has a reason to exist."><div className="hood-grid three"><article className="hood-card status confirmed"><h3>Confirmed</h3><p>Explicitly supported by the client’s request and linked to source evidence.</p></article><article className="hood-card status vague"><h3>Vague</h3><p>Mentioned, but not specific enough for confident implementation.</p></article><article className="hood-card status missing"><h3>Missing</h3><p>Not provided; represented as a clarification need without invented evidence.</p></article></div><div className="hood-example"><b>“I need a website with online payments.”</b><p><strong>Confirmed:</strong> Website must support online payments. &nbsp; <strong>Vague:</strong> Which payment gateway? &nbsp; <strong>Missing:</strong> Delivery deadline.</p></div></Section>
+        <Section id="extraction" eyebrow="HYBRID EXTRACTION & VERIFICATION" title="Three methods. One evidence-backed understanding."
+          lead="Each method reads the request independently, then every finding is checked against the other two before it's trusted.">
+          <div className="hood-grid three compact">
+            <TechCard name="Google Gemini">Client intent, requested features & ambiguity</TechCard>
+            <TechCard name="spaCy">Independent, non-LLM linguistic structure</TechCard>
+            <TechCard name=".* Regex">Explicit quantities, dates & deadlines</TechCard>
+          </div>
+          <p className="hood-note">Results are reconciled against the source text: supported findings get an evidence span, disagreements stay unclear rather than guessed.</p>
+          <div className="hood-status-row">
+            <span className="status-chip confirmed">Confirmed — backed by evidence</span>
+            <span className="status-chip vague">Vague — mentioned, not specific</span>
+            <span className="status-chip missing">Missing — nothing invented</span>
+          </div>
+        </Section>
 
-    <Section id="engines" eyebrow="DECISION ENGINES" title="Not every unanswered question is equally important."><div className="hood-algorithm"><div><span className="hood-algorithm-name">TOPSIS</span><h3>Technique for Order Preference by Similarity to Ideal Solution</h3><p>The deterministic ranking engine scores questions by business impact, dependency blocking, urgency, scope ambiguity and rework risk. It can rerank existing questions without another Gemini request.</p><p className="formula">Cᵢ = Dᵢ⁻ / (Dᵢ⁺ + Dᵢ⁻)</p></div><div className="hood-criteria">{criteria.map((item) => <span key={item}>{item}</span>)}</div></div><div className="hood-demo"><div className="hood-demo-head"><b>Illustrative TOPSIS ranking</b><div>{(Object.keys(clarificationPresets) as Array<keyof typeof clarificationPresets>).map((item) => <button className={item === clarificationPreset ? 'selected' : ''} onClick={() => setClarificationPreset(item)} key={item}>{item}</button>)}</div></div>{rankedQuestions.map((item, index) => <div className="rank-row" key={item.name}><b>0{index + 1}</b><span>{item.name}</span><strong>{item.score.toFixed(3)}</strong></div>)}</div>
-      <div className="hood-action"><div><span className="hood-algorithm-name">DAG + KAHN’S ALGORITHM</span><h3>From requirements to the right execution order.</h3><p>Actionable Draft models task prerequisites as a directed acyclic graph. Kahn’s algorithm processes zero-in-degree tasks, updates dependents and detects cycles—producing a valid topological order in O(V + E).</p></div><ol><li>Define project requirements</li><li>Design database schema</li><li>Implement authentication <small>Awaiting: authentication approach</small></li><li>Integrate payment gateway</li><li>Build frontend interface</li><li>Testing and deployment</li></ol></div>
-      <div className="hood-mcda"><span className="hood-algorithm-name">MCDA · MULTI-CRITERIA DECISION ANALYSIS</span><h3>The best technology stack depends on your priorities.</h3><p>Candidate stacks are rule-based, matched to project features and checked for compatibility. Scores use development speed, deployment simplicity, scalability, cost efficiency, maintainability and team familiarity.</p><div className="hood-demo-head"><b>Illustrative weighted ranking</b><div>{(['speed','scale','budget'] as Array<keyof typeof technologyPresets>).map((item) => <button className={item === technologyPreset ? 'selected' : ''} onClick={() => setTechnologyPreset(item)} key={item}>{item === 'speed' ? 'Faster development' : item === 'scale' ? 'Scalability' : 'Cost efficiency'}</button>)}</div></div>{rankedStacks.map((item, index) => <div className="stack-rank" key={item.name}><TechnologyLogo name={item.logos} size={30} /><span><b>{index === 0 ? 'Recommended · ' : ''}{item.name}</b><small>{techCriteria.map((criterion, i) => `${criterion}: ${item.scores[i].toFixed(2)}`).join(' · ')}</small></span><strong>{item.score.toFixed(3)}</strong></div>)}</div></Section>
+        <Section id="engines" eyebrow="DECISION ENGINES" title="Not every unanswered question is equally important."
+          lead="Ranking, matching and sequencing run on deterministic algorithms — so the same inputs always produce the same decision, no model call required.">
+          <div className="hood-algorithm">
+            <div>
+              <span className="hood-algorithm-name">TOPSIS</span>
+              <h3>Order Preference by Similarity to Ideal Solution</h3>
+              <p>Scores questions by impact, blocking, urgency, ambiguity and rework risk — and can rerank instantly, without another Gemini call.</p>
+              <p className="formula">Cᵢ = Dᵢ⁻ / (Dᵢ⁺ + Dᵢ⁻)</p>
+            </div>
+            <div className="hood-criteria">{criteria.map((item) => <span key={item}>{item}</span>)}</div>
+          </div>
+          <div className="hood-demo">
+            <div className="hood-demo-head"><b>Illustrative ranking</b><div>{(Object.keys(clarificationPresets) as Array<keyof typeof clarificationPresets>).map((item) => <button className={item === clarificationPreset ? 'selected' : ''} onClick={() => setClarificationPreset(item)} key={item}>{item}</button>)}</div></div>
+            {rankedQuestions.map((item, index) => <div className="rank-row" key={item.name}><b>0{index + 1}</b><span>{item.name}</span><strong>{item.score.toFixed(3)}</strong></div>)}
+          </div>
 
-    <Section id="context" eyebrow="PROJECT CONTEXT AND HISTORY" title="Multiple conversations. One shared understanding."><div className="hood-context"><article>Conversation 01<br/><b>Initial requirements</b><p>“Build an e-commerce website with product listings and payments.”</p></article><article className="context-core"><Database /><b>Shared Project Context</b><p>Original request · identified requirements · unresolved questions · relevant decisions · latest available brief</p></article><article>Conversation 02<br/><b>Further clarification</b><p>“Use Stripe for payments and include order tracking.”</p></article></div><p className="hood-lead">Project routes, SQLAlchemy models and PostgreSQL persistence retain relevant project history. The context builder uses stored knowledge as background rather than treating every historical message as unlimited prompt content.</p><div className="hood-version"><b>Initial brief</b><ArrowDown /><b>Client clarifications</b><ArrowDown /><b>Updated brief</b></div></Section>
+          <div className="hood-mcda">
+            <span className="hood-algorithm-name">MCDA · MULTI-CRITERIA DECISION ANALYSIS</span>
+            <h3>The best stack depends on your priorities.</h3>
+            <p>Candidate stacks are rule-matched to project features, then scored across six criteria.</p>
+            <div className="hood-demo-head"><b>Illustrative weighted ranking</b><div>{(['speed', 'scale', 'budget'] as Array<keyof typeof technologyPresets>).map((item) => <button className={item === technologyPreset ? 'selected' : ''} onClick={() => setTechnologyPreset(item)} key={item}>{item === 'speed' ? 'Faster development' : item === 'scale' ? 'Scalability' : 'Cost efficiency'}</button>)}</div></div>
+            {rankedStacks.map((item, index) => <div className="stack-rank" key={item.name}><TechnologyLogo name={item.logos} size={28} /><span><b>{index === 0 ? 'Recommended · ' : ''}{item.name}</b><small>{techCriteria.map((criterion, i) => `${criterion}: ${item.scores[i].toFixed(2)}`).join(' · ')}</small></span><strong>{item.score.toFixed(3)}</strong></div>)}
+          </div>
 
-    <footer className="hood-closing"><Sparkles /><p>“BriefReady uses AI to understand the request, deterministic algorithms to organise decisions, and persistent project context to maintain continuity throughout development.”</p></footer>
+          <div className="hood-dag">
+            <span className="hood-algorithm-name">DAG + KAHN'S ALGORITHM</span>
+            <h3>From requirements to the right execution order</h3>
+            <p>Task prerequisites form a directed acyclic graph; Kahn's algorithm produces a valid build order and flags cycles in <strong>O(V + E)</strong>.</p>
+          </div>
+        </Section>
+
+        <Section id="forms" eyebrow="CLARIFICATION FORMS" title="Ranked questions become a form clients can actually answer"
+          lead="The top-ranked questions don't just sit in a list — they become a shareable form, and every answer feeds straight back into the project.">
+          <div className="hood-grid four compact">
+            <FeatureCard icon={<ClipboardCheck />} title="Build">Top-ranked questions become structured form fields.</FeatureCard>
+            <FeatureCard icon={<Share2 />} title="Share">A public link lets the client answer without an account.</FeatureCard>
+            <FeatureCard icon={<ShieldCheck />} title="Validate">Responses are checked for completeness and type.</FeatureCard>
+            <FeatureCard icon={<GitCompare />} title="Reconcile">Answers merge back into evidence and project context.</FeatureCard>
+          </div>
+        </Section>
+
+        <Section id="context" eyebrow="PROJECT CONTEXT & VERSIONING" title="Multiple conversations. One tracked understanding."
+          lead="Nothing starts from zero — every new message builds on everything the project already knows.">
+          <div className="hood-context">
+            <article>Conversation 01<br /><b>Initial requirements</b><p>"Build an e-commerce website with product listings and payments."</p></article>
+            <article className="context-core"><Database /><b>Shared Project Context</b><p>Requirements · open questions · decisions · latest brief</p></article>
+            <article>Conversation 02<br /><b>Further clarification</b><p>"Use Stripe and include order tracking."</p></article>
+          </div>
+          <p className="hood-note">Every brief update is saved as a snapshot, diffed and matched across conversations to surface what changed — and flag conflicting requests before they cause rework.</p>
+        </Section>
+
+        <Section id="platform" eyebrow="INTEGRATIONS & PLATFORM" title="Connected to where requests already happen"
+          lead="BriefReady meets client conversations where they already live, and keeps every project locked to the account it belongs to.">
+          <div className="hood-grid three compact">
+            <FeatureCard icon={<Mail />} title="Gmail Integration">Imports client email threads directly into analysis.</FeatureCard>
+            <FeatureCard icon={<KeyRound />} title="Authentication">JWT-based accounts keep projects scoped per user.</FeatureCard>
+            <FeatureCard icon={<ShieldCheck />} title="Rate Limiting">Per-user limits protect the API from abuse.</FeatureCard>
+          </div>
+        </Section>
+
+        <footer className="hood-closing"><Sparkles /><p>AI understands the request. Deterministic algorithms make the decisions. Persistent, versioned context keeps it all continuous — brief after brief.</p></footer>
+      </div>
+    </div>
   </div>
 }

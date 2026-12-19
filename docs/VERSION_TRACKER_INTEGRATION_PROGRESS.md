@@ -1,40 +1,43 @@
-# Version Tracker Integration — Progress
+# Version Tracker integration progress
 
-- **Starting commit:** `80373ae706e0c32d851bada2667a581c97b96a8d`
-- **Branch:** `feature/version-tracker`
+Starting commit: `495f1fe`; implementation began in the `feature/version-tracker` worktree. All 15 requested phases have implementation and verification work. The user later requested a single commit on `main`; the worktree branch is fast-forwarded to `main` after verification. No push is performed.
 
-## Fifteen-Phase Checklist
+## Phase record
 
-### Batch 1 (Phases 1–5)
-- [x] Phase 1 — Repository Audit and Version Tracker Architecture
-- [x] Phase 2 — Fix and Verify Existing Version Storage APIs
-- [x] Phase 3 — Canonical Project Ledger Snapshot Format
-- [x] Phase 4 — Transaction-Aware Version Capture Service
-- [x] Phase 5 — Meaningful Snapshot Detection and Versioning Policy
+1. Audited storage, Option B state, mutation paths, authorization, tests, and migration heads; documented the integration architecture.
+2. Fixed the POST handler/service name collision and exercised the real HTTP API, retrieval, pagination, idempotency, and access checks.
+3. Added compact validated `project_requirement_ledger` schema 1 snapshots with evidence, source references, relationships, and last meaningful event. Reserved the format from manual creation.
+4. Added transaction owned canonical capture, project row locking, numbering, operation identity, and rollback tests. Manual creation retains its existing commit behavior.
+5. Added semantic scope fingerprints, no-op suppression, an automatic pre-mutation baseline, and an explicit canonical checkpoint endpoint.
+6. Added typed directional comparison, change, conflict, summary, and graph contracts.
+7. Added stable ID, explicit supersession, and unique exact content matching. Superseded old and replacement new IDs form one revision change.
+8. Added bounded local embedding/NLI matching with factual guards, configurable thresholds, top-k selection, timeout fallback, and uncertainty for ambiguous candidates.
+9. Added directional common, added, removed, modified, clarified, superseded, rejected, and uncertain classification with before/after fields, evidence, flags, and explanations.
+10. Added explicit ledger and evidence-gated semantic conflict detection, intentional revision reporting, and separate unresolved conflict counts.
+11. Added deterministic graph nodes and edges from comparison results, with filtering by change type and valid endpoint checks.
+12. Added authenticated compare API, bounded process cache, candidate/requirement limits, request body bound, and offline exact-comparison benchmark.
+13. Wired capture into quick and project chat analyses, owner review, and the existing clarification application finalization transaction. Replays do not add versions.
+14. Added digest/provenance checks, reserved manual fields, cross-project and authorization tests, rollback tests, and immutable history checks.
+15. Added two-analysis Option B end-to-end and clarification end-to-end tests, docs, frontend handover, and scope audit.
 
-### Batch 2 (Phases 6–10)
-- [x] Phase 6 — Version Comparison Contracts
-- [x] Phase 7 — Exact Matching and Stable Requirement Identity
-- [x] Phase 8 — Semantic Matching of Unmatched Requirements
-- [x] Phase 9 — Requirement Change Classification
-- [x] Phase 10 — Contradiction and Conflict Detection
+## Environment and verification
 
-### Batch 3 (Phases 11–15)
-- [ ] Phase 11 — Comparison Graph Data Generation
-- [ ] Phase 12 — Version Comparison APIs and Performance
-- [ ] Phase 13 — Automatic Version Capture across Project Workflows
-- [ ] Phase 14 — Security, Concurrency and Reliability Hardening
-- [ ] Phase 15 — End-to-End Verification and Documentation
+- Baseline version tests: 5 passed. Focused integration tests during development: 47 passed, then 21 passed after clarification and comparison wiring. Final complete backend suite: **351 passed, 0 failed, 0 skipped, 5 warnings** with `ANALYSIS_PROVIDER=mock` and cache plugin disabled.
+- Offline exact comparison benchmark on this machine: 20 requirements, mean 6.90 ms, p95 12.54 ms over 100 runs; 200 requirements, mean 40.61 ms, p95 63.35 ms over 20 runs. Synthetic snapshots; these timings do not measure database or real model inference.
+- `alembic heads` reports two preexisting heads: `0014_clarification_applications` and `0014_project_context_reviewed`. No migration was introduced or applied. Resolving the existing migration heads remains a deployment coordination task.
+- No PostgreSQL URL, `psql`, or Docker command is available in this environment. SQLite tests do not verify PostgreSQL row locks or concurrent write behavior.
+- Local ONNX embedding and NLI model files are absent, so real model accuracy and latency were not evaluated. Fake model tests cover equivalence, unrelated subjects, numeric guards, ambiguity, timeout, and conflict candidates. No production accuracy metric is claimed.
+- Clarification application finalization is present in this checkout and wired. Its full form publish, submit, review, apply, compare, and replay test passes on SQLite with deterministic mock providers.
+- No frontend, input conversion, Whisper, or BriefVersion implementation files were modified. No secrets, model weights, or caches were added to tracked source.
 
-## Phase Checkpoints & Baseline
+## Commands
 
-- **Phase 1 baseline tests** (`test_project_versions.py`, `test_project_ledger_api.py`, `test_project_ledger_phase4.py`, `test_platform.py`, `test_auth.py`): **30 passed, 0 failed**.
-- **Phase 2** (`test_project_versions_api.py`, `test_project_versions.py`): **6 passed, 0 failed**. Fixed `create_project_version` shadowing in `routes/project_versions.py`.
-- **Phase 3** (`test_canonical_snapshots.py`, `test_project_versions_api.py`, `test_project_versions.py`): **9 passed, 0 failed**. Added `CanonicalLedgerSnapshot`, `build_canonical_snapshot()`, `validate_canonical_snapshot()`, `is_canonical_snapshot()`, and reserved format guard (`project_requirement_ledger`).
-- **Phase 4** (`test_version_capture_service.py` + suite): **10 passed, 0 failed**. Refactored `ProjectVersionService.create_in_transaction()` and added `capture_project_version()`.
-- **Phase 5** (`test_versioning_policy.py` + suite): **11 passed, 0 failed**. Added `semantic_state_fingerprint()`, `latest_canonical_version()`, and `capture_if_meaningful_change()` with baseline capture and no-op/reordering suppression.
-- **Phase 6** (`test_comparison_contracts.py`): **1 passed, 0 failed**. Added `VersionComparisonResult`, `RequirementChange`, `ConflictItem`, `ComparisonSummaryCounts`, `GraphNode`, `GraphEdge`, `ComparisonGraph`, and `unsupported_comparison_result()`.
-- **Phase 7** (`test_version_matching.py`, `test_comparison_contracts.py`): **2 passed, 0 failed**. Implemented `exact_match_requirements()` with O(N) `stable_id` lookup, validated supersession chains, and unique exact-content matching.
-- **Phase 8** (`test_version_matching.py`, `test_comparison_contracts.py`): **3 passed, 0 failed**. Implemented `match_requirements()` with batched embedding top-k search, bidirectional NLI, ambiguity/split/merge detection, and graceful fallback when models are absent or time out.
-- **Phase 9** (`test_version_comparison.py`, `test_version_matching.py`, `test_comparison_contracts.py`): **4 passed, 0 failed**. Implemented `compare_canonical_snapshots()` with field diffing, unit/currency guards, verification-gated clarifications, and deterministic explanations.
-- **Phase 10** (`test_version_conflicts.py` + suite): **7 passed, 0 failed**. Implemented `detect_conflicts()` distinguishing intentional revisions/compatible roles from recorded conflicts, deterministic polarity/numeric incompatibilities, and bounded semantic contradictions.
+From the worktree's `backend` directory in this Windows environment:
+
+```powershell
+$env:ANALYSIS_PROVIDER='mock'
+C:\Users\Dell\Projects\BriefReady\backend\.venv\Scripts\python.exe -m pytest tests -q -p no:cacheprovider
+C:\Users\Dell\Projects\BriefReady\backend\.venv\Scripts\alembic.exe heads
+```
+
+No new migration command is needed for this feature. An existing database must already have the `0012_project_versions` and `0013_project_requirement_ledger` migrations applied. The two unrelated `0014` heads need a coordinated migration plan before a single `alembic upgrade head` deployment command can be used.

@@ -88,34 +88,34 @@ export function MustHaveFeatures({
   }
 
   return (
-    <aside className="mhf-panel" aria-label="Must-Have Features">
+    <aside className="mhf-panel" aria-label="Confirmed Requirements">
       <div className="mhf-head">
         <h4>
           <ListChecks size={15} aria-hidden />
-          <span>Must-Have Features</span>
+          <span>Confirmed Requirements</span>
         </h4>
         <p className="mhf-subtitle">
-          Confirmed features extracted from the client&apos;s request.
+          Requirements marked confirmed from the client&apos;s request. Check them off as you address them.
         </p>
       </div>
 
       {totalCount === 0 ? (
         <div className="mhf-empty">
-          <strong>No confirmed features yet</strong>
+          <strong>No confirmed requirements yet</strong>
           <p>
-            Clarify the client&apos;s requirements to identify the essential features for this project.
+            Clarify the client&apos;s request to identify confirmed requirements for this project.
           </p>
         </div>
       ) : (
         <>
           <div className="mhf-progress-wrap">
             <div className="mhf-counter">
-              <span>{completedCount} of {totalCount} completed</span>
+              <span>{completedCount} of {totalCount} checked off</span>
             </div>
             <div
               className="mhf-progress-track"
               role="progressbar"
-              aria-label="Must-have features completion"
+              aria-label="Confirmed requirements checked off"
               aria-valuemin={0}
               aria-valuemax={totalCount}
               aria-valuenow={completedCount}

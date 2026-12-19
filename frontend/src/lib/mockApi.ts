@@ -8,6 +8,7 @@ import { clarificationPresets } from './clarificationPresets'
 import { technologyPresets } from './technologyPresets'
 import { deriveChatTitle } from './titles'
 import type { BriefReadyApi, QuickAnalysisResult } from './api'
+import type { ProjectVersionDetail, ProjectVersionHistory, VersionComparison, VersionComparisonSummary, VersionGraphEdge, VersionRequirementChange, SnapshotRequirement } from '../types/projectVersions'
 
 interface MockQuickToken {
   token: string
@@ -60,6 +61,57 @@ function mockResponse(input: ClientInput, runId: string): AnalysisResponse {
   }
 }
 
+function demoVersions(projectId: string): ProjectVersionDetail[] {
+  const iso = (day: number, hour: number) => new Date(Date.UTC(2025, 11, day, hour)).toISOString()
+  const req = (stable_id: string, statement: string, status = 'confirmed', conflicts_with: string[] = []): SnapshotRequirement => ({
+    stable_id, statement, category: 'feature', status, lifecycle: 'active', modality: 'required', polarity: 'positive',
+    verification: { state: 'supported', method: 'hybrid', issues: [] }, evidence: [{ source_id: 'client_request', quote: statement }],
+    source_references: ['S001'], conflicts_with, superseded_by: null, review_reason: '', last_event: { change: 'updated', analysis_id: `demo-${projectId}` },
+  })
+  const snapshots: SnapshotRequirement[][] = [
+    [req('budget', 'The project budget is ₹50,000.'), req('payments', 'Payments must be available only through UPI.'), req('delivery', 'Delivery is required in June.')],
+    [req('budget', 'The project budget is ₹50,000.'), req('payments', 'Payments must be available only through UPI.'), req('delivery', 'Delivery is required in June.'), req('dashboard', 'An admin dashboard is required.')],
+    [req('budget', 'The project budget is ₹40,000.'), req('payments', 'Payments must support UPI for all orders.'), req('delivery', 'Delivery is required in June.'), req('dashboard', 'An admin dashboard is required.')],
+    [req('budget', 'The project budget is ₹40,000.'), req('payments', 'Payments must support UPI for all orders.'), req('delivery', 'Delivery is required in June.'), req('dashboard', 'An admin dashboard is required.'), req('card-payments', 'Card payments must also be supported.', 'needs_review', ['payments'])],
+  ]
+  return snapshots.map((requirements, index) => {
+    const version_number = index + 1
+    return {
+      id: `mock-${projectId}-version-${version_number}`, project_id: projectId, created_by_user_id: 'mock-user', version_number,
+      title: version_number === 1 ? 'Initial project scope' : `Project scope update ${version_number}`,
+      description: version_number === 1 ? 'Initial snapshot' : ['Dashboard requirement added', 'Budget revised and payment wording clarified', 'Card payment requirement added'][index - 1],
+      snapshot_format: 'project_requirement_ledger', schema_version: 1, content_digest: `mock-digest-${projectId}-${version_number}`,
+      created_at: iso(14 + index, [10, 11, 14, 16][index]), source_metadata: { source_type: index === 0 ? 'initial_scope' : 'analysis_update' },
+      snapshot: { project_id: projectId, project_type: 'software', requirements },
+    }
+  })
+}
+
+function compareMock(base: ProjectVersionDetail, target: ProjectVersionDetail, projectId: string): VersionComparison {
+  const before = (base.snapshot.requirements ?? []) as SnapshotRequirement[]
+  const after = (target.snapshot.requirements ?? []) as SnapshotRequirement[]
+  const beforeMap = new Map(before.map((item) => [item.stable_id, item]))
+  const afterMap = new Map(after.map((item) => [item.stable_id, item]))
+  const changes: VersionRequirementChange[] = []
+  for (const item of [...before, ...after.filter((item) => !beforeMap.has(item.stable_id))]) {
+    const old = beforeMap.get(item.stable_id) ?? null
+    const current = afterMap.get(item.stable_id) ?? null
+    const change_type = !old ? 'added' : !current ? 'removed' : old.statement !== current.statement ? (item.stable_id === 'payments' ? 'clarified' : 'modified') : 'common'
+    changes.push({ change_type, match_method: old && current ? 'stable_id' : 'unresolved', base: old, target: current, flags: old && current && old.statement !== current.statement ? ['statement'] : [], explanation: change_type === 'added' ? 'Requirement added in the target version.' : change_type === 'modified' ? 'Requirement wording changed.' : change_type === 'clarified' ? 'Payment requirement wording was clarified.' : change_type === 'removed' ? 'Requirement is not present in the target snapshot.' : 'Requirement is unchanged.', similarity_score: null })
+  }
+  const unresolved = after.filter((item) => item.conflicts_with?.length).flatMap((item) => item.conflicts_with!.map((related) => ({
+    id: `mock-conflict-${item.stable_id}-${related}`, base_requirement_id: related, target_requirement_id: item.stable_id, related_requirement_id: related,
+    source: 'ledger' as const, classification: 'unresolved' as const, explanation: 'The target requirement may conflict with an earlier exclusive payment requirement.', review_recommended: true,
+    evidence: [...(beforeMap.get(related)?.evidence ?? []), ...(item.evidence ?? [])],
+  })))
+  const summary: VersionComparisonSummary = { common: 0, added: 0, removed: 0, modified: 0, clarified: 0, superseded: 0, rejected: 0, uncertain: 0, unresolved_conflicts: unresolved.length }
+  changes.forEach((item) => { summary[item.change_type] += 1 })
+  const nodes = changes.flatMap((item) => [item.base && { id: `${base.id}:${item.base.stable_id}`, version_id: base.id, stable_requirement_id: item.base.stable_id, label: item.base.statement, status: item.base.status, lifecycle: item.base.lifecycle, change_type: item.change_type }, item.target && { id: `${target.id}:${item.target.stable_id}`, version_id: target.id, stable_requirement_id: item.target.stable_id, label: item.target.statement, status: item.target.status, lifecycle: item.target.lifecycle, change_type: item.change_type }].filter((node) => node !== null))
+  const edges: VersionGraphEdge[] = changes.filter((item) => item.base && item.target).map((item) => ({ id: `edge-${item.base!.stable_id}`, source: `${base.id}:${item.base!.stable_id}`, target: `${target.id}:${item.target!.stable_id}`, relationship: item.change_type === 'clarified' ? 'clarified' : item.change_type === 'modified' ? 'modified' : 'common', explanation: item.explanation }))
+  unresolved.forEach((conflict) => edges.push({ id: conflict.id, source: `${base.id}:${conflict.related_requirement_id}`, target: `${target.id}:${conflict.target_requirement_id}`, relationship: 'contradicts', explanation: conflict.explanation }))
+  return { project_id: projectId, base_version_id: base.id, target_version_id: target.id, snapshot_format: 'project_requirement_ledger', schema_version: 1, comparison_status: 'complete', semantic_status: 'available', changes, conflicts: unresolved, summary, warnings: [], graph: { nodes, edges, summary } }
+}
+
 function applyMockMetadata(project: Project, run: AnalysisRun) {
   // Offline mode has evidence only for the shared fixture. Other requests stay unclassified.
   if (run.response.input.text !== fixture.input.text) return
@@ -81,6 +133,24 @@ function applyMockMetadata(project: Project, run: AnalysisRun) {
 }
 
 export const mockApi: BriefReadyApi = {
+  async listProjectVersions(projectId, limit = 20, beforeVersion) {
+    requireItem(load().projects.find((item) => item.id === projectId), 'Project')
+    const items = demoVersions(projectId).filter((item) => beforeVersion === undefined || item.version_number < beforeVersion).reverse()
+    const page = items.slice(0, limit)
+    return { items: page.map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'snapshot' && key !== 'source_metadata')) as unknown as ProjectVersionHistory['items'][number]), next_before_version: items.length > limit ? page[page.length - 1].version_number : null } satisfies ProjectVersionHistory
+  },
+  async getProjectVersion(projectId, versionId) {
+    requireItem(load().projects.find((item) => item.id === projectId), 'Project')
+    return requireItem(demoVersions(projectId).find((item) => item.id === versionId), 'Project version') satisfies ProjectVersionDetail
+  },
+  async compareProjectVersions(projectId, input) {
+    requireItem(load().projects.find((item) => item.id === projectId), 'Project')
+    if (input.base_version_id === input.target_version_id) throw new Error('Choose two different versions to compare.')
+    const all = demoVersions(projectId)
+    const base = requireItem(all.find((item) => item.id === input.base_version_id), 'Base version')
+    const target = requireItem(all.find((item) => item.id === input.target_version_id), 'Target version')
+    return compareMock(base, target, projectId)
+  },
   async listProjects() { const store = load(); return store.projects.slice().reverse().map((project) => ({ ...project, shared_context: store.contexts?.[project.id] ?? project.shared_context ?? '' })) },
   async createProject(input) {
     const store = load()

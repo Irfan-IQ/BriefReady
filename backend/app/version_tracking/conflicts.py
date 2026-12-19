@@ -1,230 +1,167 @@
-"""Read-only contradiction and conflict detection for canonical project snapshots."""
+"""Evidence-gated conflict reporting from explicit ledger relationships."""
 
 from __future__ import annotations
 
-import asyncio
 import re
-from typing import Any
-
 import numpy as np
 
 from app.analysis.semantic_models import EmbeddingModel, NLIModel, cosine
-from app.version_tracking.contracts import (
-    CanonicalLedgerSnapshot,
-    CanonicalRequirementSnapshot,
-    ConflictItem,
-    DiagnosticScores,
-    RequirementChange,
-)
 
-MAX_CONFLICT_NLI_PAIRS = 20
-_STOPWORDS = {
-    "the", "and", "for", "with", "that", "this", "from", "must", "should", "could",
-    "would", "have", "need", "required", "optional", "preferred", "support", "system",
-    "application", "project", "use", "using", "only", "both", "not", "all",
-}
-_UNITS_RE = re.compile(r"\b(INR|USD|EUR|GBP|CAD|AUD|pages|users|seats|days|weeks|months|years)\b", re.IGNORECASE)
-_NUMS_RE = re.compile(r"(?<![\w])\d+(?:[,.]\d+)*")
+from app.version_tracking.contracts import PotentialConflict, RequirementChange
+from app.version_tracking.snapshots import CanonicalSnapshot
+
+MAX_CONFLICT_PAIRS = 128
+_STOP = {"a", "an", "and", "be", "by", "for", "in", "is", "must", "need", "required", "the", "to", "use", "with"}
 
 
-def _subject_tokens(text: str) -> set[str]:
-    words = set(re.findall(r"[a-z]{3,}", text.casefold()))
-    return words - _STOPWORDS
+def _subject_tokens(statement: str) -> set[str]:
+    return {word for word in re.findall(r"[a-z]+", statement.casefold()) if word not in _STOP and len(word) > 2}
 
 
-def _units(text: str) -> set[str]:
-    return {m.upper() for m in _UNITS_RE.findall(text)}
+def _unit(statement: str) -> str | None:
+    match = re.search(r"\b(?:inr|usd|eur|gbp|days?|hours?|percent)\b|[%$₹€£]", statement.casefold())
+    return match.group() if match else None
 
 
-def _nums(text: str) -> list[float]:
-    out: list[float] = []
-    for raw in _NUMS_RE.findall(text):
-        try:
-            out.append(float(raw.replace(",", "")))
-        except ValueError:
-            continue
-    return out
-
-
-def _compatible_non_conflict(a: CanonicalRequirementSnapshot, b: CanonicalRequirementSnapshot) -> bool:
-    """Return True when two requirements are clearly compatible (different roles, platforms, or modalities)."""
-    a_low, b_low = a.statement.casefold(), b.statement.casefold()
-    # Different platforms (mobile vs desktop)
-    if ("mobile" in a_low and "desktop" in b_low) or ("desktop" in a_low and "mobile" in b_low):
+def _compatible_bounds(left: str, right: str) -> bool:
+    def bound(statement: str):
+        lowered = statement.casefold()
+        number = re.search(r"(?<!\w)\d+(?:[,.]\d+)*", lowered)
+        if number is None:
+            return None
+        value = float(number.group().replace(",", ""))
+        if re.search(r"\b(?:maximum|max|at most|no more than|under|below)\b", lowered):
+            return "upper", value
+        if re.search(r"\b(?:minimum|min|at least|no less than|over|above)\b", lowered):
+            return "lower", value
+        return None
+    a, b = bound(left), bound(right)
+    if not a or not b:
+        return False
+    if a[0] == b[0]:
         return True
-    # Persistent storage vs caching roles
-    if ("storage" in a_low and "cach" in b_low) or ("cach" in a_low and "storage" in b_low):
-        return True
-    # Preferred vs mandatory/required
-    if {a.modality, b.modality} == {"preferred", "required"}:
-        return True
-    # Optional sub-feature alongside required capability (both positive)
-    if a.polarity == b.polarity == "positive" and {a.modality, b.modality} == {"optional", "required"}:
-        return True
-    # Different explicit units/currencies
-    u_a, u_b = _units(a.statement), _units(b.statement)
-    if u_a and u_b and not (u_a & u_b):
-        return True
-    return False
+    lower, upper = (a, b) if a[0] == "lower" else (b, a)
+    return lower[1] <= upper[1]
 
 
-async def detect_conflicts(
-    *,
-    base: CanonicalLedgerSnapshot,
-    target: CanonicalLedgerSnapshot,
-    changes: list[RequirementChange],
-    embedder: EmbeddingModel | None = None,
-    nli: NLIModel | None = None,
-    deadline: float = 4.0,
-) -> list[ConflictItem]:
-    """Detect unresolved conflicts while distinguishing intentional revisions and supersessions."""
-    target_by_id = {r.stable_id: r for r in target.requirements}
-    conflicts: list[ConflictItem] = []
-    seen_pairs: set[tuple[str, str]] = set()
-    idx = 1
-
-    def _pair_key(id1: str, id2: str) -> tuple[str, str]:
-        return (id1, id2) if id1 <= id2 else (id2, id1)
-
-    # 1. Recorded conflicts from canonical target records
-    for req in target.requirements:
-        for other_id in req.conflicts_with:
-            other = target_by_id.get(other_id)
-            if other is None:
+def detect_conflicts(base: CanonicalSnapshot, target: CanonicalSnapshot,
+                     changes: list[RequirementChange]) -> list[PotentialConflict]:
+    current = {item.stable_id: item for item in target.requirements}
+    previous = {item.stable_id: item for item in base.requirements}
+    result: list[PotentialConflict] = []
+    seen: set[tuple[str, str]] = set()
+    for item in target.requirements:
+        for related_id in item.conflicts_with:
+            related = current[related_id]
+            key = tuple(sorted((item.stable_id, related_id)))
+            if key in seen:
                 continue
-            pk = _pair_key(req.stable_id, other_id)
-            if pk in seen_pairs:
-                continue
-            seen_pairs.add(pk)
-            if req.lifecycle in {"superseded", "rejected"} or other.lifecycle in {"superseded", "rejected"}:
-                conflicts.append(
-                    ConflictItem(
-                        conflict_id=f"conf-{idx}",
-                        requirement_ids=[req.stable_id, other_id],
-                        base_requirement_id=other_id,
-                        target_requirement_id=req.stable_id,
-                        conflict_type="resolved_conflict",
-                        status="resolved",
-                        reason=f"Earlier conflict between {req.stable_id} and {other_id} was resolved.",
-                        evidence=[*req.evidence, *other.evidence],
-                        resolution_reference=req.superseded_by or other.superseded_by,
-                        review_recommended=False,
-                    )
-                )
+            seen.add(key)
+            if not item.evidence or not related.evidence:
+                classification = "uncertain"
+                reason = "Ledger relationship lacks evidence on one or both sides."
+            elif item.lifecycle in {"rejected", "superseded"} or related.lifecycle in {"rejected", "superseded"}:
+                classification = "resolved"
+                reason = "An owner review or revision made one requirement inactive."
+            elif item.lifecycle == "review" or related.lifecycle == "review":
+                classification = "unresolved"
+                reason = "The ledger marks these evidenced requirements as a potential scope conflict needing review."
             else:
-                conflicts.append(
-                    ConflictItem(
-                        conflict_id=f"conf-{idx}",
-                        requirement_ids=[req.stable_id, other_id],
-                        base_requirement_id=other_id,
-                        target_requirement_id=req.stable_id,
-                        conflict_type="recorded_conflict",
-                        status="unresolved",
-                        reason=req.review_reason or f"Recorded conflict between '{req.statement}' and '{other.statement}'.",
-                        evidence=[*req.evidence, *other.evidence],
-                        review_recommended=True,
-                    )
-                )
-            idx += 1
+                classification = "uncertain"
+                reason = "The ledger links these requirements, but neither is awaiting review."
+            result.append(PotentialConflict(
+                id=f"ledger:{key[0]}:{key[1]}", source="ledger",
+                base_requirement_id=item.stable_id if item.stable_id in previous else None,
+                target_requirement_id=item.stable_id, related_requirement_id=related_id,
+                classification=classification, explanation=reason,
+                review_recommended=classification in {"unresolved", "uncertain"},
+                evidence=[e.model_dump(mode="json") for e in item.evidence + related.evidence],
+            ))
+    for change in changes:
+        if change.match_method != "explicit_supersession" or change.base is None or change.target is None:
+            continue
+        if change.base.evidence and change.target.evidence:
+            result.append(PotentialConflict(
+                id=f"revision:{change.base.stable_id}:{change.target.stable_id}", source="revision",
+                base_requirement_id=change.base.stable_id,
+                target_requirement_id=change.target.stable_id,
+                related_requirement_id=change.base.stable_id,
+                classification="intentional_revision",
+                explanation="The ledger explicitly supersedes the earlier requirement.",
+                evidence=[e.model_dump(mode="json") for e in change.base.evidence + change.target.evidence],
+            ))
+    for predecessor in target.requirements:
+        if predecessor.lifecycle != "superseded" or predecessor.superseded_by not in current:
+            continue
+        replacement = current[predecessor.superseded_by]
+        if predecessor.stable_id not in previous or not predecessor.evidence or not replacement.evidence:
+            continue
+        if any(item.classification == "intentional_revision" and
+               item.target_requirement_id == replacement.stable_id for item in result):
+            continue
+        result.append(PotentialConflict(
+            id=f"revision:{predecessor.stable_id}:{replacement.stable_id}", source="revision",
+            base_requirement_id=predecessor.stable_id,
+            target_requirement_id=replacement.stable_id,
+            related_requirement_id=predecessor.stable_id,
+            classification="intentional_revision",
+            explanation="The target ledger explicitly supersedes the earlier requirement.",
+            evidence=[e.model_dump(mode="json") for e in predecessor.evidence + replacement.evidence],
+        ))
+    return result
 
-    # 2. Deterministic incompatibilities among coexisting active/review requirements in target
-    coexisting = [r for r in target.requirements if r.lifecycle in {"active", "review"}]
-    candidate_nli_pairs: list[tuple[CanonicalRequirementSnapshot, CanonicalRequirementSnapshot]] = []
 
-    for i in range(len(coexisting)):
-        for j in range(i + 1, len(coexisting)):
-            a, b = coexisting[i], coexisting[j]
-            pk = _pair_key(a.stable_id, b.stable_id)
-            if pk in seen_pairs:
+async def detect_semantic_conflicts(target: CanonicalSnapshot, existing: list[PotentialConflict],
+                                    embedder: EmbeddingModel | None, nli: NLIModel | None,
+                                    deadline: float, similarity_threshold: float = 0.65,
+                                    nli_threshold: float = 0.75) -> tuple[list[PotentialConflict], str | None]:
+    if embedder is None or nli is None:
+        return [], None
+    eligible = [item for item in target.requirements if item.lifecycle in {"active", "review"}
+                and item.status == "confirmed" and (item.verification or {}).get("state") == "supported"
+                and item.modality in {"required", "prohibited"} and item.evidence]
+    if len(eligible) < 2:
+        return [], None
+    linked = {tuple(sorted((item.target_requirement_id, item.related_requirement_id))) for item in existing}
+    candidates = []
+    for index, left in enumerate(eligible):
+        for right in eligible[index + 1:]:
+            if left.category != right.category or left.stable_id == right.stable_id:
                 continue
-            if a.category != b.category:
+            pair = tuple(sorted((left.stable_id, right.stable_id)))
+            if pair in linked or left.superseded_by == right.stable_id or right.superseded_by == left.stable_id:
                 continue
-            if _compatible_non_conflict(a, b):
+            if _unit(left.statement) != _unit(right.statement) or _compatible_bounds(left.statement, right.statement):
                 continue
-            tok_a, tok_b = _subject_tokens(a.statement), _subject_tokens(b.statement)
-            overlap = tok_a & tok_b
-            if not overlap:
+            a, b = _subject_tokens(left.statement), _subject_tokens(right.statement)
+            if a and b and len(a & b) / len(a | b) >= 0.45:
+                candidates.append((left, right))
+                if len(candidates) > MAX_CONFLICT_PAIRS:
+                    return [], "Semantic conflict candidate bound reached."
+    if not candidates:
+        return [], None
+    try:
+        vectors = np.asarray(await embedder.embed([item.statement for item in eligible], deadline))
+        if vectors.shape[0] != len(eligible):
+            raise ValueError("Embedding result count mismatch")
+        positions = {item.stable_id: index for index, item in enumerate(eligible)}
+        likely = [(left, right) for left, right in candidates
+                  if cosine(vectors[positions[left.stable_id]], vectors[positions[right.stable_id]:positions[right.stable_id] + 1])[0] >= similarity_threshold]
+        pairs = [(left.statement, right.statement) for left, right in likely]
+        pairs += [(right.statement, left.statement) for left, right in likely]
+        predictions = await nli.predict(pairs, deadline) if pairs else []
+        found = []
+        for index, (left, right) in enumerate(likely):
+            forward, backward = predictions[index], predictions[index + len(likely)]
+            if max(forward.get("contradiction", 0), backward.get("contradiction", 0)) < nli_threshold:
                 continue
-
-            # Negated capability on same subject
-            if a.polarity != b.polarity and len(overlap) >= 2:
-                seen_pairs.add(pk)
-                conflicts.append(
-                    ConflictItem(
-                        conflict_id=f"conf-{idx}",
-                        requirement_ids=[a.stable_id, b.stable_id],
-                        base_requirement_id=a.stable_id,
-                        target_requirement_id=b.stable_id,
-                        conflict_type="deterministic_incompatibility",
-                        status="unresolved",
-                        reason=f"Conflicting polarity on '{', '.join(sorted(overlap)[:3])}': '{a.statement}' vs '{b.statement}'.",
-                        evidence=[*a.evidence, *b.evidence],
-                        review_recommended=True,
-                    )
-                )
-                idx += 1
-                continue
-
-            # Incompatible numeric bounds with same unit
-            nums_a, nums_b = _nums(a.statement), _nums(b.statement)
-            u_a, u_b = _units(a.statement), _units(b.statement)
-            if nums_a and nums_b and (u_a == u_b) and nums_a != nums_b and len(overlap) >= 1:
-                a_low, b_low = a.statement.casefold(), b.statement.casefold()
-                incompatible_bounds = (
-                    ("maximum" in a_low and "minimum" in b_low and nums_a[0] < nums_b[0])
-                    or ("minimum" in a_low and "maximum" in b_low and nums_b[0] < nums_a[0])
-                    or ("maximum" in a_low and "maximum" in b_low)
-                    or ("minimum" in a_low and "minimum" in b_low)
-                )
-                if incompatible_bounds:
-                    seen_pairs.add(pk)
-                    conflicts.append(
-                        ConflictItem(
-                            conflict_id=f"conf-{idx}",
-                            requirement_ids=[a.stable_id, b.stable_id],
-                            base_requirement_id=a.stable_id,
-                            target_requirement_id=b.stable_id,
-                            conflict_type="deterministic_incompatibility",
-                            status="unresolved",
-                            reason=f"Incompatible numeric constraints: '{a.statement}' vs '{b.statement}'.",
-                            evidence=[*a.evidence, *b.evidence],
-                            review_recommended=True,
-                        )
-                    )
-                    idx += 1
-                    continue
-
-            if len(candidate_nli_pairs) < MAX_CONFLICT_NLI_PAIRS:
-                candidate_nli_pairs.append((a, b))
-
-    # 3. Bounded semantic contradiction check on remaining coexisting candidates
-    if embedder is not None and nli is not None and candidate_nli_pairs:
-        try:
-            nli_inputs = [(a.statement, b.statement) for a, b in candidate_nli_pairs]
-            scores = await asyncio.wait_for(nli.predict(nli_inputs, deadline), timeout=max(0.1, deadline))
-            for (a, b), sc in zip(candidate_nli_pairs, scores):
-                con = float(sc.get("contradiction", 0.0))
-                if con >= 0.72:
-                    pk = _pair_key(a.stable_id, b.stable_id)
-                    if pk in seen_pairs:
-                        continue
-                    seen_pairs.add(pk)
-                    conflicts.append(
-                        ConflictItem(
-                            conflict_id=f"conf-{idx}",
-                            requirement_ids=[a.stable_id, b.stable_id],
-                            base_requirement_id=a.stable_id,
-                            target_requirement_id=b.stable_id,
-                            conflict_type="semantic_contradiction",
-                            status="needs_review",
-                            reason=f"Potential semantic contradiction between '{a.statement}' and '{b.statement}'.",
-                            evidence=[*a.evidence, *b.evidence],
-                            review_recommended=True,
-                            diagnostic_scores=DiagnosticScores(contradiction_max=round(con, 4)),
-                        )
-                    )
-                    idx += 1
-        except Exception:
-            pass
-
-    return conflicts
+            found.append(PotentialConflict(
+                id=f"semantic:{min(left.stable_id, right.stable_id)}:{max(left.stable_id, right.stable_id)}",
+                source="semantic", review_recommended=True,
+                target_requirement_id=left.stable_id, related_requirement_id=right.stable_id,
+                classification="unresolved", explanation="Local NLI found opposing, evidenced commitments on a shared subject; review required.",
+                evidence=[e.model_dump(mode="json") for e in left.evidence + right.evidence],
+            ))
+        return found, None
+    except Exception:
+        return [], "Semantic conflict inference unavailable; explicit ledger conflicts remain visible."

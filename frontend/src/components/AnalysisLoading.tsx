@@ -51,26 +51,35 @@ function LoadingScreen({ state, close }: { state: LoadingState; close: () => voi
 
   useEffect(() => {
     if (!canReveal) return
+    // Let the final line and checkmark land before the card joins the brief.
+    const finishTimer = window.setTimeout(() => setRevealing(true), reducedMotion ? 0 : 650)
+    return () => window.clearTimeout(finishTimer)
+  }, [canReveal, reducedMotion])
+
+  useEffect(() => {
+    if (!revealing) return
     const target = document.querySelector('.br-overall')
     if (target && card.current && !reducedMotion) {
       const destination = target.getBoundingClientRect()
       const source = card.current.getBoundingClientRect()
       setMovement(`translate(${destination.left + destination.width / 2 - source.left - source.width / 2}px, ${destination.top + destination.height / 2 - source.top - source.height / 2}px) scale(${destination.width / source.width}, ${destination.height / source.height})`)
     }
-    setRevealing(true)
     const timer = window.setTimeout(close, reducedMotion ? 250 : target ? 1000 : 500)
     return () => window.clearTimeout(timer)
-  }, [canReveal, close, reducedMotion])
+  }, [revealing, close, reducedMotion])
 
-  const completedRows = canReveal ? widths.length : 0
+  // The work can take longer than the demo. Approach the end while waiting,
+  // and only show 100% once the result is loaded on its destination page.
+  const progress = canReveal ? 1 : Math.min(0.92, 0.92 * (1 - Math.exp(-elapsed / 4500)))
+  const completedRows = canReveal ? widths.length : Math.floor(progress * widths.length)
 
   return <div className={`analysis-loading ${revealing ? 'analysis-loading-reveal' : ''} ${reducedMotion ? 'analysis-loading-reduced' : ''}`} role="status" aria-live="polite" aria-label="Writing your brief">
     <div className="analysis-loading-bg" />
     <div className="analysis-loading-card" ref={card} style={movement ? { transform: movement } : undefined}>
-      <div className="analysis-loading-head"><span>Writing your brief</span><b>{state.stage}</b></div>
-      <div className="analysis-loading-track"><i style={{ transform: `scaleX(${canReveal ? 1 : 0})` }} /></div>
+      <div className="analysis-loading-head"><span>Writing your brief</span><b>{Math.round(progress * 100)}%</b></div>
+      <div className="analysis-loading-track"><i style={{ transform: `scaleX(${progress})` }} /></div>
       <div className="analysis-loading-rows" aria-hidden="true">{widths.map((width, index) => {
-        const rowProgress = canReveal ? 1 : 0
+        const rowProgress = Math.max(0, Math.min(1, progress * widths.length - index))
         return <div className={`analysis-loading-row ${index < completedRows ? 'done' : ''}`} key={index}>
           <span className="analysis-loading-check"><svg viewBox="0 0 12 12" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 6.5 5 9l4.5-5.5" /></svg></span>
           <span className="analysis-loading-bar"><i style={{ width: `${width}%`, transform: `scaleX(${canReveal ? 1 : rowProgress})` }} /></span>

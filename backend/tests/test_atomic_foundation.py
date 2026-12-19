@@ -11,7 +11,7 @@ from app.analysis.ledger import AtomicExtraction, AtomicRequirement, Modality, b
 from app.analysis.pipeline import analyze
 from app.analysis.render import render_brief
 from app.analysis.segments import resolve_evidence, segment_source, segment_sources
-from app.schemas import ClientInput
+from app.schemas import ClientInput, ClarificationQuestion
 
 
 TEXT = ("Hello team,\n- Customers should browse products, view prices and place orders.\n"
@@ -62,10 +62,32 @@ def test_ledger_quarantines_bad_evidence_and_renders_deterministically():
     assert ledger.get("R4").modality == Modality.PROHIBITED
     brief = render_brief(ledger)
     assert brief == render_brief(ledger)
-    assert "## Claims requiring review" in brief and "Customer accounts are excluded." in brief
-    assert "## Preferences" not in brief and "Launch by June 1, 2027 is preferred." in brief
-    assert "Suggested clarification: Clarify fulfillment process." in brief
+    assert "## Explicit exclusions" in brief and "Customer accounts are excluded." in brief
+    assert "## Preferences" in brief and "Launch by June 1, 2027 is preferred." in brief
+    assert "Clarify fulfillment process." not in brief
     assert "Use Stripe" not in brief
+
+
+def test_brief_is_clean_when_verification_is_incomplete_and_questions_exist():
+    ledger, _ = build_ledger(extraction(), segment_source(TEXT, "client"))
+    for item in ledger.requirements:
+        item.verification.state = "uncertain"
+    question = ClarificationQuestion(id="Q1", question="Which payment provider should be used?",
+                                     priority=1, requirement_ids=["R6"])
+    ledger.questions = [question]
+
+    brief = render_brief(ledger)
+
+    assert "## Project overview\n\nBuild a clothing store website." in brief
+    assert "## Functional requirements\n\n- Customers can browse products." in brief
+    assert "## Budget and timeline constraints" in brief
+    assert "## Pending decisions" in brief and "Payment provider is undecided." in brief
+    assert "verification" not in brief.lower()
+    assert "confirm against the source" not in brief
+    assert "Claims requiring review" not in brief
+    assert "Clarification questions" not in brief and question.question not in brief
+    assert ledger.questions == [question]
+    assert all(item.verification.state == "uncertain" for item in ledger.requirements)
 
 
 def test_atomic_pipeline_preserves_public_contract_without_revision():
@@ -132,15 +154,32 @@ def test_live_provider_requests_compact_atomic_schema_once():
 
     async def generate_content(**kwargs):
         calls.append(kwargs)
-        return SimpleNamespace(text=extraction().model_dump_json())
+        data = extraction().model_dump()
+        data["action_draft"] = [
+            {"id": "browse", "requirement_ids": ["R1"], "depends_on": ["catalog"], "heading": "Product browsing",
+             "instructions": "Organize the clothing catalog for browsing.",
+             "completion_check": "A customer can browse the available clothes."},
+            {"id": "catalog", "requirement_ids": ["R1"], "heading": "Catalog layout",
+             "instructions": "Define the clothing catalog layout.", "completion_check": "The layout is reviewed."},
+            {"id": "payment", "requirement_ids": ["R9"], "heading": "Stripe integration",
+             "instructions": "Configure Stripe.", "completion_check": "Stripe is enabled."},
+        ]
+        return SimpleNamespace(text=AtomicExtraction.model_validate(data).model_dump_json())
 
     client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
     provider = LiveGeminiProvider(GeminiKeyManager([("test", "fake")], client_factory=lambda _: client))
     response = asyncio.run(analyze(ClientInput(text=TEXT), provider, cache_scope="test-user:test-project"))
     assert len(calls) == 1
-    assert calls[0]["config"].response_schema is AtomicExtraction
+    config = calls[0]["config"]
+    assert config.response_schema is None
+    assert config.response_mime_type == "application/json"
+    assert 'AtomicExtraction' in config.system_instruction
     assert "[S002]" in calls[0]["contents"]
-    assert "Do not generate Markdown" in calls[0]["config"].system_instruction
+    assert "Write the actionable draft yourself" in config.system_instruction
+    assert "A customer can browse the available clothes." in response.action_draft_markdown
+    assert "Stripe" not in response.action_draft_markdown
+    assert [task.id for task in response.tasks] == ["catalog", "browse"]
+    assert response.tasks[1].depends_on == ["catalog"]
     assert response.requirements[0].evidence[0].quote in TEXT
     assert response.verification.revision_attempts == 0
 

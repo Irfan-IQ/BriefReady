@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, Mail, Pencil, Sparkles } from 'lucide-react'
+import { Check, ClipboardList, Copy, Mail, Pencil, Sparkles } from 'lucide-react'
 import { useApi } from '../lib/hooks'
 import { clarificationPresets, type ClarificationPreset } from '../lib/clarificationPresets'
 import type { ClarificationQuestion } from '../types/api'
@@ -11,6 +11,7 @@ interface Props {
   runId: string
   questions: ClarificationQuestion[]
   focusQuestionId?: string | null
+  onCreateForm?: (selectedQuestions: ClarificationQuestion[]) => void
 }
 
 const criterionLabels: Record<string, string> = {
@@ -33,7 +34,7 @@ const ambiguityLabel: Record<ClarificationQuestion['ambiguity'], string> = {
   conflict: 'Conflicting detail',
 }
 
-export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuestionId }: Props) {
+export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuestionId, onCreateForm }: Props) {
   const api = useApi()
   const [preset, setPreset] = useState<ClarificationPreset>('balanced')
   const [ranking, setRanking] = useState<ClarificationRankingResult | null>(null)
@@ -227,6 +228,16 @@ export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuest
           <strong>{selectedIds.size}</strong> selected
         </div>
         <div className="questions-action-right">
+          {onCreateForm && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => onCreateForm(ordered.filter((item) => selectedIds.has(item.id)))}
+              disabled={selectedIds.size === 0 || busy !== ''}
+            >
+              <ClipboardList size={14} aria-hidden /> Create form
+            </button>
+          )}
           <button type="button" className="primary-button" onClick={() => void buildMessage()} disabled={selectedIds.size === 0 || busy !== ''}>
             {busy === 'message' ? 'Preparing…' : 'Preview client message'}
           </button>

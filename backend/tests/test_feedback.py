@@ -192,4 +192,7 @@ def test_revision_prompt_contains_original_request_draft_feedback_and_context():
     assert SOURCE in contents and "$7,000" in contents and "Budget differs from source" in contents
     assert "Existing store branding" in contents
     assert "Retain all explicitly requested capabilities" in contents
-    assert calls[0]["config"].response_schema is GeminiBrief
+    config = calls[0]["config"]
+    assert config.response_schema is None
+    assert config.response_mime_type == "application/json"
+    assert 'GeminiBrief' in config.system_instruction

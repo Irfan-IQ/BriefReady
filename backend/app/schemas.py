@@ -246,4 +246,5 @@ class AnalysisResponse(BaseModel):
     tasks: list[ActionTask]
     stack_candidates: list[TechnologyStackCandidate]
     brief_markdown: str
+    action_draft_markdown: str = ""
     verification: VerificationReport = Field(default_factory=VerificationReport)

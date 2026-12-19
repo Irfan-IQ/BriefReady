@@ -311,7 +311,7 @@ def test_reverse_coverage_retains_pdf_qualification_even_with_forward_entailment
     assert report.coverage_findings[0].state == "potential_omission"
 
 
-def test_unsupported_claim_is_rendered_outside_confirmed_scope(monkeypatch):
+def test_unsupported_claim_is_kept_in_details_and_omitted_from_brief(monkeypatch):
     source = "We have not selected a payment provider."
     claim = record("R1", "Stripe integration is mandatory.")
     monkeypatch.setattr("app.analysis.pipeline.get_semantic_models", lambda settings: (FakeEmbeddings(), FakeNLI()))
@@ -320,4 +320,5 @@ def test_unsupported_claim_is_rendered_outside_confirmed_scope(monkeypatch):
     assert response.requirements[0].status == "confirmed"
     assert response.requirements[0].verification["state"] == "unsupported"
     assert "## Functional requirements" not in response.brief_markdown
-    assert "## Claims requiring review\n\n- Stripe integration is mandatory. (unsupported; review evidence)" in response.brief_markdown
+    assert "Stripe integration is mandatory." not in response.brief_markdown
+    assert "Claims requiring review" not in response.brief_markdown

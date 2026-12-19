@@ -3,8 +3,8 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0015_clarification_form_standalone"
-down_revision = "0014_clarification_applications"
+revision = "0017_clarification_form_standalone"
+down_revision = "0016_user_release_ack"
 branch_labels = None
 depends_on = None
 

@@ -18,6 +18,8 @@ from app.models import Project, ProjectVersion, User, new_id, utc_now
 MAX_SNAPSHOT_BYTES = 512 * 1024
 MAX_SOURCE_METADATA_BYTES = 32 * 1024
 MAX_NESTING_DEPTH = 20
+RESERVED_SNAPSHOT_FORMATS = frozenset({"project_requirement_ledger"})
+RESERVED_IDEMPOTENCY_PREFIX = "server:"
 
 
 class SnapshotValidationError(ValueError):
@@ -73,6 +75,10 @@ class SnapshotCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_json(self) -> "SnapshotCreateRequest":
+        if self.snapshot_format in RESERVED_SNAPSHOT_FORMATS:
+            raise ValueError("snapshot_format is reserved for server-generated canonical snapshots")
+        if self.idempotency_key and self.idempotency_key.startswith(RESERVED_IDEMPOTENCY_PREFIX):
+            raise ValueError("idempotency_key uses a reserved server prefix")
         _check_json(self.snapshot)
         if len(_json_bytes(self.snapshot)) > MAX_SNAPSHOT_BYTES:
             raise ValueError(f"snapshot exceeds {MAX_SNAPSHOT_BYTES} serialized bytes")

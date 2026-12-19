@@ -45,11 +45,22 @@ class AtomicRequirement(BaseModel):
     verification: ClaimVerification = Field(default_factory=ClaimVerification)
 
 
+class DraftStep(BaseModel):
+    id: str = Field(min_length=1)
+    depends_on: list[str] = Field(default_factory=list)
+    blocking_clarification_ids: list[str] = Field(default_factory=list)
+    requirement_ids: list[str] = Field(min_length=1)
+    heading: str = Field(min_length=1)
+    instructions: str = Field(min_length=1)
+    completion_check: str = Field(min_length=1)
+
+
 class AtomicExtraction(BaseModel):
     title: str = ""
     objective: str = ""
     requirements: list[AtomicRequirement] = Field(default_factory=list)
     questions: list[ClarificationQuestion] = Field(default_factory=list)
+    action_draft: list[DraftStep] = Field(default_factory=list)
 
 
 class RequirementLedger(BaseModel):

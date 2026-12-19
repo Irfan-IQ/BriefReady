@@ -1,39 +1,28 @@
-# Version Tracker Integration with Option B — Architecture
+# Version Tracker integration architecture
 
-- **Starting commit:** `80373ae706e0c32d851bada2667a581c97b96a8d`
-- **Branch:** `feature/version-tracker`
-- **Alembic head:** `0014_clarification_applications` (no new migration required; reuses `project_versions` from `0012_project_versions`)
+Starting commit: `495f1fe` (`main`). Implementation branch: `feature/version-tracker` in an isolated worktree.
 
-## 1. Existing Implementation & Mutation Audit
+`ProjectVersion` and migration `0012_project_versions` already provide immutable JSON storage, project scoped numbering, and idempotency. `Project.requirement_ledger` is the sole canonical requirement state. `BriefVersion` remains separate Markdown revision history. The Option B ledger uses stable IDs, lifecycle, evidence, verification, and review history. The current checkout also contains clarification application integration and two migration heads (`0014_clarification_applications`, `0014_project_context_reviewed`); this feature adds no migration.
 
-### Existing Version Infrastructure
-- `backend/app/models.py`: `ProjectVersion` (`project_versions` table) with `(project_id, version_number)` and `(project_id, idempotency_key)` uniqueness constraints.
-- `backend/app/project_versions.py`: `SnapshotCreateRequest`, `ProjectVersionService.create()`, `create_project_version()`, `to_detail()`, 512 KiB `MAX_SNAPSHOT_BYTES` limit.
-- `backend/app/routes/project_versions.py`: `POST /api/v1/projects/{project_id}/versions`, `GET /`, `GET /latest`, `GET /{version_id}`. **Bug identified:** route handler `create_project_version` shadows the imported service `create_project_version`.
+Canonical format `project_requirement_ledger`, schema 1, stores compact validated requirement state with stable IDs, statement, category, status, lifecycle, modality, polarity, verification, evidence, relationships, and the last relevant ledger event. It retains source evidence in the snapshot. Navigation to a deleted external source is not guaranteed. The full content digest covers stored content; a separate semantic fingerprint excludes volatile evidence repetitions and confidence.
 
-### Canonical Project Ledger Mutation Paths
-1. `POST /api/v1/analyses/quick` (`quick_analysis` in `platform.py` when `project_id` is provided) -> **automatic snapshot capture**.
-2. `POST /api/v1/projects/{project_id}/chats/{chat_id}/analyses` (`create_analysis` in `platform.py` when `project_id != "standalone"`) -> **automatic snapshot capture**.
-3. `POST /api/v1/projects/{project_id}/requirement-ledger/{stable_id}/resolve` (`resolve_project_requirement_review` in `platform.py`) -> **automatic snapshot capture**.
-4. `POST /api/v1/clarification-form/manage/{form_id}/submissions/{submission_id}/apply` (`apply_clarification_submission` in `clarification_form_integration.py`) -> **automatic snapshot capture** (present on base branch, wired in Phase 13).
-5. Read-only operations (`GET /requirement-ledger`, `GET /knowledge`) and individual `BriefVersion` Markdown edits -> **no automatic `ProjectVersion` capture**.
+The capture service accepts a caller owned SQLAlchemy transaction and a locked project row. It never commits. It numbers after locking, checks operation identity, and flushes. Manual creation continues to own its transaction. Oversized canonical snapshots fail explicitly, without omitting requirements. An existing populated project can capture its current state as a baseline at the actual capture time; historical analysis runs are never reconstructed or backdated.
 
-## 2. Planned Subsystem Structure (`backend/app/version_tracking/`)
+Comparison validates both stored canonical schemas, pairs stable IDs first, follows validated supersession links, uses safe exact content matching, then bounded embedding/NLI candidates. It classifies directional changes independently of conflict candidates. Contradictions require evidence and compatible subjects; explicit revisions and owner resolution are distinguished from unresolved commitments. Graph nodes and edges derive from comparison results. The API is `POST /api/v1/projects/{project_id}/versions/compare`, with optional graph data. Authorization precedes comparison and caching.
 
-- `contracts.py`: Canonical snapshot schema (`project_requirement_ledger`, `schema_version=1`), comparison result contracts, change categories, match methods, conflict contracts, and graph node/edge contracts.
-- `snapshots.py`: Canonical snapshot builder/validator, semantic state fingerprint, transaction-aware `capture_project_version(db, project, user_id, trigger, operation_id, source_metadata)`, baseline capture policy, and reserved format guard.
-- `matching.py`: Deterministic stable-ID, supersession, and safe exact matching, plus bounded semantic matching (`get_semantic_models()`, `cosine()`).
-- `comparison.py`: Directional `base -> target` comparison engine, change classification, deterministic explanations, and bounded comparison cache.
-- `conflicts.py`: Contradiction and conflict detection distinguishing intentional revisions/supersessions from genuine unresolved contradictions.
-- `graph.py`: Deterministic, bounded graph-ready node/edge/summary generator.
+Mutation sites are quick project analysis, project chat analysis, owner requirement review, and the existing clarification application finalization. Read routes and individual Markdown brief edits are outside capture. Clarification capture runs in the successful finalization transaction after its final ledger is assigned, using the durable application ID as operation identity. The combined clarification test passes with deterministic mock providers on SQLite.
 
-## 3. Planned APIs & Compatibility
+Fifteen phases: 1 architecture; 2 storage API; 3 canonical schema; 4 transaction capture; 5 meaningful change policy; 6 comparison contracts; 7 exact matching; 8 semantic matching; 9 change classification; 10 conflict detection; 11 graph; 12 API and performance; 13 mutation integration; 14 security and concurrency; 15 end to end verification and handover. Commits require approval after each five phases.
 
-- Fix `POST /api/v1/projects/{project_id}/versions` handler shadowing while preserving manual snapshot creation and legacy snapshot retrieval.
-- Add `POST /api/v1/projects/{project_id}/versions/compare` (`{base_version_id, target_version_id, include_graph}`) with format compatibility checks, authorization before cache access, and read-only semantics.
-- Existing `BriefVersion` remains strictly per-analysis-run Markdown revision history.
+Implementation details:
 
-## 4. Known Limitations
+- Snapshot fields: project ID/type; sorted requirement records with stable ID, statement, category, semantic status, lifecycle, modality, polarity, verification, evidence, source references, relationships, review reason, and last event. Only the last event is embedded, avoiding cumulative history growth. A 2 MiB serialized limit rejects oversized states explicitly.
+- Manual creation remains capped at 512 KiB and cannot select the reserved canonical format or `server:` idempotency prefix. Canonical comparison also validates the server operation key, metadata, schema, project association, and full content digest.
+- The semantic fingerprint sorts stable IDs and ignores evidence repetition, confidence, and operational history. It retains exact normalized statement text, numbers, negation, status, lifecycle, modality, polarity, verification state, and relationships. It is distinct from the full integrity digest.
+- `capture_if_meaningful` locks the project row, compares only the latest trusted canonical version, and calls `capture_project_version` for a changed nonempty state. Public manual creation keeps its own commit; automatic capture flushes into the caller's transaction. A failed flush causes the caller's transaction to roll back.
+- Matching order: stable ID, explicit supersession, unique exact content, then local embedding similarity and bidirectional NLI. Numeric, polarity, category, and modality mismatches block semantic equivalence. At most 256 candidate pairs and `semantic_top_k` candidates per old record are processed. Ambiguous candidates remain uncertain. `VERSION_MATCH_SIMILARITY_THRESHOLD` defaults to 0.78; NLI entailment uses the existing 0.72 threshold in this comparison implementation.
+- Conflict detection uses explicit `conflicts_with` relationships, supersession provenance, and at most 128 same-subject local NLI candidate pairs. NLI conflicts require supported, evidenced, confirmed target requirements. `VERSION_CONFLICT_SIMILARITY_THRESHOLD` defaults to 0.65 and `VERSION_CONFLICT_NLI_THRESHOLD` to 0.75. A model score is diagnostic, not a calibrated truth probability. No automatic resolution occurs.
+- Comparison accepts at most 500 requirements per version. Graph size is consequently bounded. The comparison cache holds at most 16 complete results, scoped by project, direction, digests, algorithm version, model IDs, thresholds, and graph option. Authorization occurs before cache access.
+- Automatic triggers: initial or subsequent project analysis, owner review, and successful clarification application. Quick analysis replay uses its existing request token; clarification replay uses its completed application record. Standalone chats and Markdown brief edits do not trigger project versions.
 
-- `SEMANTIC_MODE=off` or missing ONNX assets degrades semantic matching to exact `stable_id` + explicit supersession + deterministic checks, marking remaining unmatched pairs `uncertain`.
-- Legacy manual snapshots remain retrievable but return an explicit unsupported-comparison response when passed to `/compare`.
+Baseline limitations: SQLite tests do not verify PostgreSQL row locks. Real semantic models and PostgreSQL require separate verification. Historical manual snapshots remain retrievable but cannot be trusted as canonical comparison input. Existing Alembic history has two unrelated `0014` heads; this integration adds no migration and does not resolve that preexisting branch structure.

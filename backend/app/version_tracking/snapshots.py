@@ -1,298 +1,121 @@
-"""Canonical project ledger snapshot construction, validation, and fingerprinting."""
+"""Compact, validated immutable project requirement snapshots."""
 
 from __future__ import annotations
 
-import json
-from typing import Any
+from hashlib import sha256
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.analysis.project_ledger import ProjectRequirementRecord
+from app.analysis.ledger import ClaimVerification
 from app.project_versions import SnapshotValidationError, _json_bytes
-from app.version_tracking.contracts import (
-    CANONICAL_SCHEMA_VERSION,
-    CANONICAL_SNAPSHOT_FORMAT,
-    MAX_CANONICAL_SNAPSHOT_BYTES,
-    CanonicalLedgerSnapshot,
-    CanonicalRequirementSnapshot,
-    CanonicalSourceReference,
-    CanonicalVerificationSummary,
-)
+from app.schemas import RequirementCategory, RequirementStatus, SourceEvidence
 
-MAX_SOURCE_REFERENCES_PER_REQ = 5
+CANONICAL_FORMAT = "project_requirement_ledger"
+CANONICAL_SCHEMA_VERSION = 1
+MAX_CANONICAL_BYTES = 2 * 1024 * 1024
 
 
-def _compact_source_references(history: list[dict[str, Any]]) -> list[CanonicalSourceReference]:
-    """Keep a bounded, non-quadratic provenance trail of recent/distinct ledger events."""
-    refs: list[CanonicalSourceReference] = []
-    seen: set[tuple[str | None, str | None, str]] = set()
-    for event in history[-MAX_SOURCE_REFERENCES_PER_REQ:]:
-        if not isinstance(event, dict):
-            continue
-        key = (
-            event.get("analysis_id"),
-            event.get("requirement_id"),
-            str(event.get("change") or ""),
-        )
-        if key in seen:
-            continue
-        seen.add(key)
-        refs.append(
-            CanonicalSourceReference(
-                analysis_id=key[0],
-                requirement_id=key[1],
-                change=key[2],
-            )
-        )
-    return refs
+class SnapshotRequirement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    stable_id: str = Field(min_length=1, max_length=128)
+    statement: str = Field(min_length=1)
+    category: RequirementCategory
+    status: RequirementStatus
+    lifecycle: Literal["active", "review", "superseded", "rejected"]
+    modality: Literal["required", "preferred", "optional", "conditional", "prohibited", "undecided"] | None
+    polarity: Literal["positive", "negative"] | None
+    verification: dict[str, Any] | None
+    evidence: list[SourceEvidence]
+    source_references: list[str]
+    conflicts_with: list[str]
+    superseded_by: str | None
+    review_reason: str
+    last_event: dict[str, Any] | None
+
+    @field_validator("stable_id")
+    @classmethod
+    def valid_stable_id(cls, value: str) -> str:
+        if value != value.strip() or any(ch.isspace() for ch in value):
+            raise ValueError("stable ID must not contain whitespace")
+        return value
+
+    @field_validator("verification")
+    @classmethod
+    def valid_verification(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        return ClaimVerification.model_validate(value).model_dump(mode="json") if value is not None else None
 
 
-def build_canonical_snapshot(
-    *,
-    project_id: str,
-    project_type: str,
-    ledger_snapshot: list[dict[str, Any]] | None,
-) -> CanonicalLedgerSnapshot:
-    """Build and validate a deterministic canonical snapshot from Project.requirement_ledger."""
-    records = [ProjectRequirementRecord.model_validate(item) for item in (ledger_snapshot or [])]
-    items: list[CanonicalRequirementSnapshot] = []
-    for rec in sorted(records, key=lambda r: r.stable_id):
-        ver = None
-        if isinstance(rec.requirement.verification, dict) and rec.requirement.verification.get("state"):
-            ver = CanonicalVerificationSummary(
-                state=rec.requirement.verification["state"],
-                method=rec.requirement.verification.get("method"),
-            )
-        items.append(
-            CanonicalRequirementSnapshot(
-                stable_id=rec.stable_id,
-                statement=rec.requirement.statement,
-                category=rec.requirement.category,
-                status=rec.requirement.status,
-                lifecycle=rec.lifecycle,
-                modality=rec.requirement.modality,
-                polarity=rec.requirement.polarity,
-                verification=ver,
-                evidence=list(rec.requirement.evidence),
-                conflicts_with=sorted(dict.fromkeys(rec.conflicts_with)),
-                superseded_by=rec.superseded_by,
-                source_references=_compact_source_references(rec.history),
-                review_reason=rec.review_reason,
-            )
-        )
-    snapshot = CanonicalLedgerSnapshot(
-        project_id=project_id,
-        project_type=project_type or "unknown",
-        requirements=items,
-    )
-    serialized = _json_bytes(snapshot.model_dump(mode="json"))
-    if len(serialized) > MAX_CANONICAL_SNAPSHOT_BYTES:
-        raise SnapshotValidationError(
-            f"Canonical snapshot exceeds {MAX_CANONICAL_SNAPSHOT_BYTES} serialized bytes; cannot silently truncate requirements."
-        )
-    return snapshot
+class CanonicalSnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_id: str = Field(min_length=1)
+    project_type: Literal["software", "hardware", "other", "unknown"]
+    requirements: list[SnapshotRequirement]
+
+    @model_validator(mode="after")
+    def validate_relationships(self) -> "CanonicalSnapshot":
+        ids = [item.stable_id for item in self.requirements]
+        if len(ids) != len(set(ids)):
+            raise ValueError("duplicate stable requirement IDs")
+        known = set(ids)
+        for item in self.requirements:
+            if (item.stable_id in item.conflicts_with or not set(item.conflicts_with) <= known or
+                    len(item.conflicts_with) != len(set(item.conflicts_with))):
+                raise ValueError("invalid conflict relationship")
+            if item.superseded_by is not None and (item.superseded_by not in known or item.superseded_by == item.stable_id):
+                raise ValueError("invalid supersession relationship")
+        if len(_json_bytes(self.model_dump(mode="json"))) > MAX_CANONICAL_BYTES:
+            raise ValueError(f"canonical snapshot exceeds {MAX_CANONICAL_BYTES} serialized bytes")
+        return self
 
 
-def validate_canonical_snapshot(
-    snapshot_json: dict[str, Any],
-    *,
-    expected_project_id: str | None = None,
-) -> CanonicalLedgerSnapshot:
-    snapshot = CanonicalLedgerSnapshot.model_validate(snapshot_json)
-    if expected_project_id is not None and snapshot.project_id != expected_project_id:
-        raise SnapshotValidationError("Canonical snapshot project_id does not match project")
-    return snapshot
+def build_snapshot(project_id: str, project_type: str, ledger: list[dict]) -> CanonicalSnapshot:
+    records = [ProjectRequirementRecord.model_validate(item) for item in ledger]
+    requirements = []
+    for record in sorted(records, key=lambda item: item.stable_id):
+        req = record.requirement
+        event = next((item for item in reversed(record.history) if item.get("change") != "unchanged"),
+                     record.history[-1] if record.history else None)
+        requirements.append(SnapshotRequirement(
+            stable_id=record.stable_id, statement=req.statement, category=req.category,
+            status=req.status, lifecycle=record.lifecycle, modality=req.modality,
+            polarity=req.polarity, verification=req.verification,
+            evidence=req.evidence, source_references=sorted(set(req.evidence_ids)),
+            conflicts_with=sorted(set(record.conflicts_with)), superseded_by=record.superseded_by,
+            review_reason=record.review_reason,
+            last_event=event,
+        ))
+    return CanonicalSnapshot(project_id=project_id, project_type=project_type, requirements=requirements)
 
 
-def is_canonical_snapshot(version: Any) -> bool:
-    """Return True only for server-captured canonical project ledger snapshots."""
-    return (
-        getattr(version, "snapshot_format", None) == CANONICAL_SNAPSHOT_FORMAT
-        and getattr(version, "schema_version", None) == CANONICAL_SCHEMA_VERSION
-        and isinstance(getattr(version, "source_metadata", None), dict)
-        and version.source_metadata.get("capture_authority") == "server"
-    )
+def validate_stored_snapshot(snapshot: dict, project_id: str, snapshot_format: str, schema_version: int) -> CanonicalSnapshot:
+    if snapshot_format != CANONICAL_FORMAT or schema_version != CANONICAL_SCHEMA_VERSION:
+        raise SnapshotValidationError("unsupported canonical snapshot format or schema version")
+    result = CanonicalSnapshot.model_validate(snapshot)
+    if result.project_id != project_id:
+        raise SnapshotValidationError("snapshot project association does not match")
+    return result
 
 
-from hashlib import sha256
-from typing import Literal
-from sqlalchemy.orm import Session
-from app.project_versions import ProjectVersionService, SnapshotCreateRequest
-
-CaptureTrigger = Literal[
-    "initial_analysis",
-    "subsequent_analysis",
-    "requirement_review",
-    "clarification_application",
-    "canonical_checkpoint",
-]
-
-_DEFAULT_TRIGGER_TITLES: dict[str, str] = {
-    "initial_analysis": "Initial project analysis",
-    "subsequent_analysis": "Project analysis update",
-    "requirement_review": "Requirement review resolution",
-    "clarification_application": "Client clarification update",
-    "canonical_checkpoint": "Canonical project checkpoint",
-}
+def snapshot_digest(snapshot: CanonicalSnapshot) -> str:
+    return sha256(_json_bytes({"snapshot_format": CANONICAL_FORMAT, "schema_version": CANONICAL_SCHEMA_VERSION,
+                               "snapshot": snapshot.model_dump(mode="json")})).hexdigest()
 
 
-def auto_idempotency_key(trigger: CaptureTrigger, operation_id: str) -> str:
-    raw = f"auto:{trigger}:{operation_id}"
-    if len(raw) <= 128:
-        return raw
-    return f"auto:{trigger}:{sha256(operation_id.encode('utf-8')).hexdigest()[:32]}"
-
-
-def capture_project_version(
-    db: Session,
-    *,
-    project: Any,
-    user_id: str,
-    trigger: CaptureTrigger,
-    operation_id: str,
-    source_metadata: dict[str, Any] | None = None,
-    title: str | None = None,
-    description: str = "",
-    ledger_snapshot: list[dict[str, Any]] | None = None,
-) -> Any:
-    """Capture an immutable canonical snapshot inside the caller's active transaction.
-
-    Caller must hold the appropriate Project row lock and owns commit/rollback.
-    """
-    snapshot = build_canonical_snapshot(
-        project_id=project.id,
-        project_type=project.project_type,
-        ledger_snapshot=ledger_snapshot if ledger_snapshot is not None else project.requirement_ledger,
-    )
-    meta = {
-        **(source_metadata or {}),
-        "capture_authority": "server",
-        "trigger": trigger,
-        "operation_id": operation_id,
-    }
-    payload = SnapshotCreateRequest(
-        title=(title or _DEFAULT_TRIGGER_TITLES.get(trigger, "Project snapshot"))[:200],
-        description=description[:5000],
-        snapshot_format=CANONICAL_SNAPSHOT_FORMAT,
-        schema_version=CANONICAL_SCHEMA_VERSION,
-        snapshot=snapshot.model_dump(mode="json"),
-        source_metadata=meta,
-        idempotency_key=auto_idempotency_key(trigger, operation_id),
-    )
-    return ProjectVersionService.create_in_transaction(
-        db,
-        user_id=user_id,
-        project_id=project.id,
-        payload=payload,
-        lock_project=False,
-    )
-
-
-def semantic_state_fingerprint(snapshot: CanonicalLedgerSnapshot) -> str:
-    """Compute a deterministic fingerprint of semantically meaningful canonical state.
-
-    Excludes input ordering, repeated analysis_id/source_references, and volatile
-    metadata, while preserving negations, numbers, modality, lifecycle,
-    verification state, conflicts, and supersession relationships.
-    """
-    meaningful = [
-        {
-            "stable_id": req.stable_id,
-            "statement": req.statement.strip(),
-            "category": req.category.value,
-            "status": req.status.value,
-            "lifecycle": req.lifecycle,
-            "modality": req.modality,
-            "polarity": req.polarity,
-            "verification_state": req.verification.state if req.verification else None,
-            "conflicts_with": sorted(req.conflicts_with),
-            "superseded_by": req.superseded_by,
-            "review_reason": req.review_reason.strip(),
-        }
-        for req in sorted(snapshot.requirements, key=lambda r: r.stable_id)
-    ]
-    payload = {
-        "project_id": snapshot.project_id,
-        "project_type": snapshot.project_type,
-        "requirements": meaningful,
-    }
-    return sha256(_json_bytes(payload)).hexdigest()
-
-
-def latest_canonical_version(db: Session, project_id: str) -> Any | None:
-    from sqlalchemy import select
-    from app.models import ProjectVersion
-
-    versions = db.scalars(
-        select(ProjectVersion)
-        .where(ProjectVersion.project_id == project_id)
-        .order_by(ProjectVersion.version_number.desc())
-    ).all()
-    for version in versions:
-        if is_canonical_snapshot(version):
-            return version
-    return None
-
-
-def capture_if_meaningful_change(
-    db: Session,
-    *,
-    project: Any,
-    user_id: str,
-    trigger: CaptureTrigger,
-    operation_id: str,
-    source_metadata: dict[str, Any] | None = None,
-    pre_mutation_ledger: list[dict[str, Any]] | None = None,
-) -> Any | None:
-    """Capture a canonical snapshot only when project state meaningfully changed.
-
-    Also captures a real pre-mutation baseline if an existing populated project
-    has no prior canonical snapshot.
-    """
-    latest = latest_canonical_version(db, project.id)
-    if latest is None and pre_mutation_ledger:
-        pre_snap = build_canonical_snapshot(
-            project_id=project.id,
-            project_type=project.project_type,
-            ledger_snapshot=pre_mutation_ledger,
-        )
-        if pre_snap.requirements:
-            pre_fp = semantic_state_fingerprint(pre_snap)
-            latest = capture_project_version(
-                db,
-                project=project,
-                user_id=user_id,
-                trigger="canonical_checkpoint",
-                operation_id=f"{operation_id}:baseline",
-                title="Initial baseline (captured from existing ledger)",
-                description="Baseline captured before subsequent project ledger change.",
-                source_metadata={"baseline": True, "semantic_fingerprint": pre_fp},
-                ledger_snapshot=pre_mutation_ledger,
-            )
-
-    current_ledger = project.requirement_ledger or []
-    if not current_ledger and latest is None:
-        return None
-
-    candidate = build_canonical_snapshot(
-        project_id=project.id,
-        project_type=project.project_type,
-        ledger_snapshot=current_ledger,
-    )
-    if not candidate.requirements and latest is None:
-        return None
-
-    candidate_fp = semantic_state_fingerprint(candidate)
-    if latest is not None:
-        prev_snap = validate_canonical_snapshot(latest.snapshot_json, expected_project_id=project.id)
-        if semantic_state_fingerprint(prev_snap) == candidate_fp:
-            return None
-
-    meta = {**(source_metadata or {}), "semantic_fingerprint": candidate_fp}
-    return capture_project_version(
-        db,
-        project=project,
-        user_id=user_id,
-        trigger=trigger,
-        operation_id=operation_id,
-        source_metadata=meta,
-        ledger_snapshot=current_ledger,
-    )
+def semantic_fingerprint(snapshot: CanonicalSnapshot) -> str:
+    """Hash tracked scope, excluding extraction noise and repeated provenance."""
+    state = [{
+        "stable_id": item.stable_id,
+        "statement": " ".join(item.statement.split()),
+        "category": item.category.value,
+        "status": item.status.value,
+        "lifecycle": item.lifecycle,
+        "modality": item.modality,
+        "polarity": item.polarity,
+        "verification_state": (item.verification or {}).get("state"),
+        "conflicts_with": sorted(item.conflicts_with),
+        "superseded_by": item.superseded_by,
+        "review_reason": item.review_reason.strip(),
+    } for item in sorted(snapshot.requirements, key=lambda item: item.stable_id)]
+    return sha256(_json_bytes({"project_type": snapshot.project_type, "requirements": state})).hexdigest()

@@ -1,272 +1,168 @@
-"""Deterministic and semantic requirement matching across canonical project snapshots."""
+"""Conservative one-to-one requirement alignment."""
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from app.version_tracking.contracts import (
-    CanonicalLedgerSnapshot,
-    CanonicalRequirementSnapshot,
-    DiagnosticScores,
-    MatchMethod,
-)
-
-
-@dataclass
-class MatchedPair:
-    base: CanonicalRequirementSnapshot
-    target: CanonicalRequirementSnapshot
-    match_method: MatchMethod
-    diagnostic_scores: DiagnosticScores | None = None
-    warnings: list[str] = field(default_factory=list)
-
-
-@dataclass
-class MatchingOutcome:
-    matched: list[MatchedPair]
-    unmatched_base: list[CanonicalRequirementSnapshot]
-    unmatched_target: list[CanonicalRequirementSnapshot]
-    ambiguous_pairs: list[MatchedPair] = field(default_factory=list)
-    semantic_available: bool = False
-    warnings: list[str] = field(default_factory=list)
-
-
-def _exact_content_key(req: CanonicalRequirementSnapshot) -> tuple[str, str, str, str]:
-    normalized = re.sub(r"\s+", " ", req.statement.casefold()).strip(" .")
-    return (normalized, req.category.value, req.modality or "", req.polarity or "")
-
-
-def exact_match_requirements(
-    base: CanonicalLedgerSnapshot,
-    target: CanonicalLedgerSnapshot,
-) -> MatchingOutcome:
-    """Match requirements deterministically by stable_id, explicit supersession, and unique exact content."""
-    base_by_id = {r.stable_id: r for r in base.requirements}
-    target_by_id = {r.stable_id: r for r in target.requirements}
-
-    matched: list[MatchedPair] = []
-    claimed_base: set[str] = set()
-    claimed_target: set[str] = set()
-    warnings: list[str] = []
-
-    # 1. Identical stable_id (O(N) hash-map lookup)
-    for sid, b_req in base_by_id.items():
-        t_req = target_by_id.get(sid)
-        if t_req is not None:
-            matched.append(MatchedPair(base=b_req, target=t_req, match_method="stable_id"))
-            claimed_base.add(sid)
-            claimed_target.add(sid)
-
-    # 2. Explicit validated supersession relationships
-    for sid, b_req in base_by_id.items():
-        if sid in claimed_base or not b_req.superseded_by:
-            continue
-        # Follow chain in target or base with cycle guard
-        cur_id: str | None = b_req.superseded_by
-        visited = {sid}
-        while cur_id and cur_id not in target_by_id and cur_id in base_by_id and cur_id not in visited:
-            visited.add(cur_id)
-            cur_id = base_by_id[cur_id].superseded_by
-        if cur_id and cur_id in target_by_id:
-            if cur_id in claimed_target:
-                warnings.append(f"Supersession target {cur_id} for {sid} was already matched.")
-            else:
-                matched.append(
-                    MatchedPair(
-                        base=b_req,
-                        target=target_by_id[cur_id],
-                        match_method="explicit_supersession",
-                    )
-                )
-                claimed_base.add(sid)
-                claimed_target.add(cur_id)
-
-    # 3. Unique exact content match for remaining unmatched records
-    base_by_key: dict[tuple[str, str, str, str], list[CanonicalRequirementSnapshot]] = {}
-    target_by_key: dict[tuple[str, str, str, str], list[CanonicalRequirementSnapshot]] = {}
-    for req in base.requirements:
-        if req.stable_id not in claimed_base:
-            base_by_key.setdefault(_exact_content_key(req), []).append(req)
-    for req in target.requirements:
-        if req.stable_id not in claimed_target:
-            target_by_key.setdefault(_exact_content_key(req), []).append(req)
-
-    for key, b_list in base_by_key.items():
-        t_list = target_by_key.get(key, [])
-        if len(b_list) == 1 and len(t_list) == 1:
-            b_req, t_req = b_list[0], t_list[0]
-            matched.append(MatchedPair(base=b_req, target=t_req, match_method="exact_content"))
-            claimed_base.add(b_req.stable_id)
-            claimed_target.add(t_req.stable_id)
-        elif b_list and t_list:
-            warnings.append(f"Ambiguous exact content match for '{b_list[0].statement}'; left for review.")
-
-    unmatched_base = [r for r in base.requirements if r.stable_id not in claimed_base]
-    unmatched_target = [r for r in target.requirements if r.stable_id not in claimed_target]
-    return MatchingOutcome(
-        matched=matched,
-        unmatched_base=unmatched_base,
-        unmatched_target=unmatched_target,
-        warnings=warnings,
-    )
-
-import asyncio
 import numpy as np
 
 from app.analysis.semantic_models import EmbeddingModel, NLIModel, cosine
+from app.version_tracking.snapshots import SnapshotRequirement
 
-MAX_SEMANTIC_MATCH_ITEMS = 60
-MAX_SEMANTIC_NLI_PAIRS = 40
-SEMANTIC_TOP_K = 3
-SIMILARITY_THRESHOLD = 0.65
-ENTAILMENT_THRESHOLD = 0.72
-CONTRADICTION_GUARD = 0.50
-AMBIGUITY_MARGIN = 0.05
+MAX_SEMANTIC_PAIRS = 256
 
 
-def _numbers(text: str) -> tuple[str, ...]:
-    return tuple(re.findall(r"(?<![\w])\d+(?:[,.]\d+)*", text))
+@dataclass(frozen=True)
+class Match:
+    base: SnapshotRequirement
+    target: SnapshotRequirement
+    method: str
+    similarity: float | None = None
 
 
-async def match_requirements(
-    base: CanonicalLedgerSnapshot,
-    target: CanonicalLedgerSnapshot,
-    *,
-    embedder: EmbeddingModel | None = None,
-    nli: NLIModel | None = None,
-    deadline: float = 4.0,
-) -> MatchingOutcome:
-    """Run deterministic matching first, then bounded semantic matching on remaining items."""
-    outcome = exact_match_requirements(base, target)
-    if not outcome.unmatched_base or not outcome.unmatched_target:
-        outcome.semantic_available = embedder is not None and nli is not None
-        return outcome
+def _numbers(value: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"(?<!\w)\d+(?:[,.]\d+)*", value))
+
+
+def _exact_key(item: SnapshotRequirement) -> tuple:
+    return (" ".join(item.statement.casefold().split()), item.category, item.modality, item.polarity)
+
+
+def _subject_tokens(statement: str) -> set[str]:
+    stop = {"able", "an", "and", "be", "for", "have", "in", "is", "must", "need", "online",
+            "place", "required", "should", "the", "through", "to", "with"}
+    aliases = {"customers": "customer", "orders": "order", "ordering": "order", "ordered": "order",
+               "products": "product", "users": "user"}
+    return {aliases.get(word, word) for word in re.findall(r"[a-z]+", statement.casefold())
+            if len(word) > 2 and word not in stop}
+
+
+def _plausible_unmatched(old: dict[str, SnapshotRequirement], new: dict[str, SnapshotRequirement]) -> set[str]:
+    plausible = set()
+    for a in old.values():
+        for b in new.values():
+            if a.category != b.category:
+                continue
+            left, right = _subject_tokens(a.statement), _subject_tokens(b.statement)
+            if left and right and len(left & right) / len(left | right) >= 0.25:
+                plausible.update((a.stable_id, b.stable_id))
+    return plausible
+
+
+async def align_requirements(base: list[SnapshotRequirement], target: list[SnapshotRequirement],
+                             embedder: EmbeddingModel | None = None, nli: NLIModel | None = None,
+                             deadline: float = 4.0, similarity_threshold: float = 0.78,
+                             top_k: int = 4, entailment_threshold: float = 0.72) -> tuple[list[Match], list[SnapshotRequirement],
+                                                               list[SnapshotRequirement], str, list[str], set[str]]:
+    old = {item.stable_id: item for item in base}
+    new = {item.stable_id: item for item in target}
+    matches: list[Match] = []
+    replacement_ids: set[str] = set()
+    for key in sorted(old.keys() & new.keys()):
+        current = new[key]
+        if (current.lifecycle == "superseded" and current.superseded_by in new and
+                current.superseded_by not in old and current.superseded_by not in replacement_ids):
+            replacement_ids.add(current.superseded_by)
+            matches.append(Match(old[key], new[current.superseded_by], "explicit_supersession"))
+        else:
+            matches.append(Match(old[key], current, "stable_id"))
+    old_left = {key: item for key, item in old.items() if key not in new}
+    new_left = {key: item for key, item in new.items() if key not in old and key not in replacement_ids}
+
+    for key, item in list(old_left.items()):
+        if item.superseded_by in new_left:
+            replacement = new_left.pop(item.superseded_by)
+            matches.append(Match(item, replacement, "explicit_supersession"))
+            del old_left[key]
+    for key, item in list(new_left.items()):
+        predecessors = [candidate for candidate in old_left.values() if candidate.superseded_by == key]
+        if len(predecessors) == 1:
+            predecessor = predecessors[0]
+            matches.append(Match(predecessor, item, "explicit_supersession"))
+            del old_left[predecessor.stable_id]
+            del new_left[key]
+
+    old_by_key: dict[tuple, list[SnapshotRequirement]] = {}
+    new_by_key: dict[tuple, list[SnapshotRequirement]] = {}
+    for item in old_left.values():
+        old_by_key.setdefault(_exact_key(item), []).append(item)
+    for item in new_left.values():
+        new_by_key.setdefault(_exact_key(item), []).append(item)
+    for key in sorted(old_by_key, key=str):
+        if len(old_by_key[key]) == len(new_by_key.get(key, [])) == 1:
+            a, b = old_by_key[key][0], new_by_key[key][0]
+            matches.append(Match(a, b, "exact_content"))
+            del old_left[a.stable_id]
+            del new_left[b.stable_id]
+
+    warnings: list[str] = []
+    uncertain: set[str] = set()
+    if not old_left or not new_left:
+        return matches, list(old_left.values()), list(new_left.values()), "off" if embedder is None or nli is None else "available", warnings, uncertain
     if embedder is None or nli is None:
-        outcome.semantic_available = False
-        outcome.warnings.append("Semantic models unavailable; unmatched requirements could not be compared semantically.")
-        return outcome
+        uncertain = _plausible_unmatched(old_left, new_left)
+        if uncertain:
+            warnings.append("Plausible unmatched requirements need semantic review; local models are off.")
+        return matches, list(old_left.values()), list(new_left.values()), "off", warnings, uncertain
+    if len(old_left) * len(new_left) > MAX_SEMANTIC_PAIRS:
+        warnings.append("Semantic candidate bound reached; unmatched requirements remain unmatched.")
+        return matches, list(old_left.values()), list(new_left.values()), "bounded", warnings, _plausible_unmatched(old_left, new_left)
 
-    u_base = outcome.unmatched_base[:MAX_SEMANTIC_MATCH_ITEMS]
-    u_target = outcome.unmatched_target[:MAX_SEMANTIC_MATCH_ITEMS]
-    if len(outcome.unmatched_base) > MAX_SEMANTIC_MATCH_ITEMS or len(outcome.unmatched_target) > MAX_SEMANTIC_MATCH_ITEMS:
-        outcome.warnings.append("Unmatched requirement count exceeded semantic matching bound; excess items left unresolved.")
-
+    a_items, b_items = list(old_left.values()), list(new_left.values())
     try:
-        texts = [r.statement for r in u_base] + [r.statement for r in u_target]
-        vectors = await asyncio.wait_for(embedder.embed(texts, deadline), timeout=max(0.1, deadline))
-        if vectors.shape[0] != len(texts):
-            raise ValueError("Embedding count mismatch")
-        base_vecs = vectors[: len(u_base)]
-        target_vecs = vectors[len(u_base) :]
-
-        candidate_pairs: list[tuple[int, int, float]] = []
-        for i, b_req in enumerate(u_base):
-            sims = cosine(np.asarray(base_vecs[i]), np.asarray(target_vecs))
-            scored: list[tuple[int, float]] = []
-            for j, t_req in enumerate(u_target):
-                if b_req.category != t_req.category:
-                    continue
-                sim = float(sims[j])
-                if sim >= SIMILARITY_THRESHOLD:
-                    scored.append((j, sim))
-            scored.sort(key=lambda item: item[1], reverse=True)
-            for j, sim in scored[:SEMANTIC_TOP_K]:
-                candidate_pairs.append((i, j, sim))
-
-        candidate_pairs.sort(key=lambda item: item[2], reverse=True)
-        candidate_pairs = candidate_pairs[:MAX_SEMANTIC_NLI_PAIRS]
-        if not candidate_pairs:
-            outcome.semantic_available = True
-            return outcome
-
-        nli_inputs: list[tuple[str, str]] = []
-        for i, j, _ in candidate_pairs:
-            nli_inputs.append((u_base[i].statement, u_target[j].statement))
-            nli_inputs.append((u_target[j].statement, u_base[i].statement))
-
-        nli_scores = await asyncio.wait_for(nli.predict(nli_inputs, deadline), timeout=max(0.1, deadline))
-        if len(nli_scores) != len(nli_inputs):
-            raise ValueError("NLI score count mismatch")
+        vectors = np.asarray(await embedder.embed([item.statement for item in a_items + b_items], deadline))
+        if vectors.shape[0] != len(a_items) + len(b_items):
+            raise ValueError("Embedding result count mismatch")
+        candidates: list[tuple[float, int, int]] = []
+        for i, item in enumerate(a_items):
+            scores = cosine(vectors[i], vectors[len(a_items):])
+            ranked = sorted(enumerate(scores), key=lambda pair: -float(pair[1]))[:top_k]
+            for j, score in ranked:
+                other = b_items[j]
+                left, right = _subject_tokens(item.statement), _subject_tokens(other.statement)
+                subject_compatible = bool(left and right and len(left & right) / len(left | right) >= 0.25)
+                if (score >= similarity_threshold and subject_compatible and item.category == other.category and
+                        item.polarity == other.polarity and item.modality == other.modality and
+                        _numbers(item.statement) == _numbers(other.statement)):
+                    candidates.append((float(score), i, j))
+        candidates.sort(key=lambda row: (-row[0], row[1], row[2]))
+        pairs = [(a_items[i].statement, b_items[j].statement) for _, i, j in candidates]
+        pairs += [(b_items[j].statement, a_items[i].statement) for _, i, j in candidates]
+        predictions = await nli.predict(pairs, deadline) if pairs else []
+        count = len(candidates)
+        used_a: set[int] = set()
+        used_b: set[int] = set()
+        for index, (score, i, j) in enumerate(candidates):
+            if i in used_a or j in used_b:
+                continue
+            forward, backward = predictions[index], predictions[index + count]
+            if max(forward.get("contradiction", 0), backward.get("contradiction", 0)) >= 0.5:
+                continue
+            equivalent = min(forward.get("entailment", 0), backward.get("entailment", 0)) >= entailment_threshold
+            clarified = max(forward.get("entailment", 0), backward.get("entailment", 0)) >= max(0.78, entailment_threshold)
+            if not equivalent and not clarified:
+                uncertain.update((a_items[i].stable_id, b_items[j].stable_id))
+                continue
+            competing = [value for value, x, y in candidates if (x == i or y == j) and (x, y) != (i, j)
+                         and value >= score - 0.03]
+            if competing:
+                uncertain.update((a_items[i].stable_id, b_items[j].stable_id))
+                continue
+            method = "semantic_equivalence" if equivalent else "semantic_clarification"
+            matches.append(Match(a_items[i], b_items[j], method, score))
+            used_a.add(i)
+            used_b.add(j)
+        for match in matches:
+            old_left.pop(match.base.stable_id, None)
+            new_left.pop(match.target.stable_id, None)
+        uncertain &= set(old_left) | set(new_left)
+        if uncertain:
+            warnings.append("Ambiguous or inconclusive semantic candidates remain uncertain.")
+        return matches, list(old_left.values()), list(new_left.values()), "available", warnings, uncertain
+    except TimeoutError:
+        warnings.append("Semantic inference timed out; exact comparison remains available.")
+        return matches, list(old_left.values()), list(new_left.values()), "timed_out", warnings, _plausible_unmatched(old_left, new_left)
     except Exception:
-        outcome.semantic_available = False
-        outcome.warnings.append("Semantic matching timed out or failed; falling back to exact matching.")
-        return outcome
-
-    outcome.semantic_available = True
-
-    # Evaluate each candidate pair
-    scored_candidates: list[tuple[float, int, int, MatchMethod, DiagnosticScores]] = []
-    for idx, (i, j, sim) in enumerate(candidate_pairs):
-        fwd = nli_scores[2 * idx]
-        bwd = nli_scores[2 * idx + 1]
-        fwd_ent = float(fwd.get("entailment", 0.0))
-        bwd_ent = float(bwd.get("entailment", 0.0))
-        con_max = max(float(fwd.get("contradiction", 0.0)), float(bwd.get("contradiction", 0.0)))
-        diag = DiagnosticScores(
-            embedding_similarity=round(sim, 4),
-            entailment_forward=round(fwd_ent, 4),
-            entailment_backward=round(bwd_ent, 4),
-            contradiction_max=round(con_max, 4),
-        )
-        b_req, t_req = u_base[i], u_target[j]
-        same_numbers = _numbers(b_req.statement) == _numbers(t_req.statement)
-        same_polarity = b_req.polarity == t_req.polarity
-        if min(fwd_ent, bwd_ent) >= ENTAILMENT_THRESHOLD and con_max < CONTRADICTION_GUARD and same_numbers and same_polarity:
-            method: MatchMethod = "semantic_equivalence"
-            score = min(fwd_ent, bwd_ent) + 0.1 * sim
-            scored_candidates.append((score, i, j, method, diag))
-        elif max(fwd_ent, bwd_ent) >= ENTAILMENT_THRESHOLD and con_max < CONTRADICTION_GUARD and same_polarity:
-            method = "semantic_clarification"
-            score = max(fwd_ent, bwd_ent) * 0.9 + 0.1 * sim
-            scored_candidates.append((score, i, j, method, diag))
-
-    # Detect ambiguity / splits / merges before accepting 1-to-1 matches
-    by_base: dict[int, list[tuple[float, int, int, MatchMethod, DiagnosticScores]]] = {}
-    by_target: dict[int, list[tuple[float, int, int, MatchMethod, DiagnosticScores]]] = {}
-    for item in scored_candidates:
-        by_base.setdefault(item[1], []).append(item)
-        by_target.setdefault(item[2], []).append(item)
-
-    ambiguous_base: set[int] = set()
-    ambiguous_target: set[int] = set()
-    for i, items in by_base.items():
-        if len(items) > 1:
-            items_sorted = sorted(items, key=lambda x: x[0], reverse=True)
-            if items_sorted[0][0] - items_sorted[1][0] <= AMBIGUITY_MARGIN:
-                ambiguous_base.add(i)
-    for j, items in by_target.items():
-        if len(items) > 1:
-            items_sorted = sorted(items, key=lambda x: x[0], reverse=True)
-            if items_sorted[0][0] - items_sorted[1][0] <= AMBIGUITY_MARGIN:
-                ambiguous_target.add(j)
-
-    claimed_b: set[int] = set()
-    claimed_t: set[int] = set()
-    for score, i, j, method, diag in sorted(scored_candidates, key=lambda x: x[0], reverse=True):
-        if i in ambiguous_base or j in ambiguous_target:
-            outcome.ambiguous_pairs.append(
-                MatchedPair(
-                    base=u_base[i],
-                    target=u_target[j],
-                    match_method="unresolved",
-                    diagnostic_scores=diag,
-                    warnings=["Ambiguous semantic match (potential split/merge or competing candidates)."],
-                )
-            )
-            claimed_b.add(i)
-            claimed_t.add(j)
-            continue
-        if i in claimed_b or j in claimed_t:
-            continue
-        claimed_b.add(i)
-        claimed_t.add(j)
-        outcome.matched.append(
-            MatchedPair(base=u_base[i], target=u_target[j], match_method=method, diagnostic_scores=diag)
-        )
-
-    matched_base_ids = {p.base.stable_id for p in outcome.matched} | {p.base.stable_id for p in outcome.ambiguous_pairs}
-    matched_target_ids = {p.target.stable_id for p in outcome.matched} | {p.target.stable_id for p in outcome.ambiguous_pairs}
-    outcome.unmatched_base = [r for r in outcome.unmatched_base if r.stable_id not in matched_base_ids]
-    outcome.unmatched_target = [r for r in outcome.unmatched_target if r.stable_id not in matched_target_ids]
-    return outcome
+        warnings.append("Semantic models unavailable; exact comparison remains available.")
+        return matches, list(old_left.values()), list(new_left.values()), "unavailable", warnings, _plausible_unmatched(old_left, new_left)

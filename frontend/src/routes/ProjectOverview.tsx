@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
-import { CalendarDays, FileText, MessageSquare, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react'
+import { CalendarDays, FileText, GitBranch, MessageSquare, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react'
 import { ChatComposer, type ChatComposerHandle } from '../components/ChatComposer'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { FloatingMenu } from '../components/FloatingMenu'
@@ -147,6 +147,7 @@ function ProjectOverviewInner() {
     {!projectLoading && !project && <p role="alert" className="message-banner error-banner">{projectError || 'Project not found or unavailable.'}</p>}
     {project && <>
       <div className="project-title-line"><h1>{project.name}</h1><button type="button" className="project-details-trigger" onClick={() => setDetailsOpen(true)}>Project Details</button></div>
+      <VersionHistoryCard projectId={project.id} />
       {error && <div role="alert" className="message-banner error-banner project-error">{error}<button type="button" aria-label="Dismiss error" onClick={() => setError('')}><X size={14} /></button></div>}
       <div className="project-columns">
         <div className="project-primary">
@@ -171,6 +172,19 @@ function ProjectOverviewInner() {
       {fileToRemove && <ConfirmDialog title="Remove file?" description={<>Remove <strong>{fileToRemove.name}</strong> from the shared project context.</>} confirmLabel="Remove file" busyLabel="Removing…" cancelLabel="Keep file" onClose={() => setFileToRemove(null)} onConfirm={confirmRemoveFile} />}
     </>}
   </div>
+}
+
+function VersionHistoryCard({ projectId }: { projectId: string }) {
+  const api = useApi()
+  const [history, setHistory] = useState<import('../types/projectVersions').ProjectVersionHistory | null>(null)
+  useEffect(() => { let active = true; api.listProjectVersions(projectId, 20).then((value) => { if (active) setHistory(value) }).catch(() => { if (active) setHistory(null) }); return () => { active = false } }, [api, projectId])
+  const latest = history?.items[0]
+  return <Link to={`/app/p/${projectId}/versions`} className="project-version-card">
+    <span className="project-version-icon"><GitBranch size={19} /></span>
+    <span className="project-version-copy"><strong>Version History</strong><small>{latest ? `Latest: v${latest.version_number} · ${history?.items.length}${history?.next_before_version ? '+' : ''} recorded versions` : 'Explore how project scope has changed'}</small></span>
+    {latest && <time dateTime={latest.created_at}>{relativeTime(latest.created_at)}</time>}
+    <span className="project-version-action">Explore history <span aria-hidden="true">→</span></span>
+  </Link>
 }
 
 function DeleteProjectDialog({ projectName, onClose, onConfirm }: { projectName: string; onClose: () => void; onConfirm: () => void }) {
