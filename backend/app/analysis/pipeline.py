@@ -28,7 +28,7 @@ from app.engines.action_brief import generate_action_brief
 from app.engines.contracts import ActionBriefInput, TechnologyRecommendationInput
 from app.engines.technology import rank_candidates
 from app.config import Settings, get_settings
-from app.schemas import AnalysisResponse, ClientInput, ExtractedRequirement, ExtractorResult, SourceEvidence, VerificationReport
+from app.schemas import ActionTask, AnalysisResponse, ClientInput, ExtractedRequirement, ExtractorResult, SourceEvidence, VerificationReport
 from app.titles import derive_chat_title, normalize_generated_title
 
 
@@ -124,10 +124,30 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
     except Exception:
         semantic_tasks, semantic_tags = {}, {}
     telemetry.start("engines")
+    draft_ids = {item.id for item in ledger.requirements
+                 if item.verification.state not in {"unsupported", "contradicted"}
+                 and item.model_dump(exclude={"verification"}) == initial_requirements.get(item.id)}
+    question_ids = {question.id for question in ledger.questions}
+    candidates = [ActionTask(
+        id=step.id, title=step.heading, description=step.instructions, priority=2,
+        depends_on=step.depends_on, requirement_ids=step.requirement_ids,
+        explanation=f"Completion check: {step.completion_check}",
+        blocking_clarification_ids=step.blocking_clarification_ids,
+    ) for step in output.action_draft if set(step.requirement_ids) <= draft_ids
+        and set(step.blocking_clarification_ids) <= question_ids]
+    # A removed prerequisite must never turn a dependent task into a ready task.
+    while candidates:
+        ids = [task.id for task in candidates]
+        valid = [task for task in candidates if ids.count(task.id) == 1 and set(task.depends_on) <= set(ids)]
+        if len(valid) == len(candidates):
+            break
+        candidates = valid
+    if len(candidates) < len(output.action_draft):
+        warnings.append("Some proposed roadmap steps had invalid references or changed requirements and were omitted.")
     async def action():
         try:
             result = await run_local(generate_action_brief, ActionBriefInput(
-                requirements=requirements, questions=ledger.questions,
+                requirements=requirements, questions=ledger.questions, candidate_tasks=candidates,
                 semantic_matches=semantic_tasks,
                 clarification_question_ids=[q.id for q in ledger.questions if q.blocking]))
             return result.ordered_tasks, ("Action graph needs review: " + "; ".join(result.validation_errors)
@@ -154,14 +174,9 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
         action_warning = "Secondary outputs exceeded the analysis deadline."
         tech_warning = None
     warnings.extend(message for message in (action_warning, tech_warning) if message)
-    # Drop draft steps whose supporting requirements were quarantined or revised.
-    draft_ids = {item.id for item in ledger.requirements
-                 if item.verification.state not in {"unsupported", "contradicted"}
-                 and item.model_dump(exclude={"verification"}) == initial_requirements.get(item.id)}
     action_draft = "\n\n".join(
-        f"## {step.heading}\n\n{step.instructions}\n\nCompletion check: {step.completion_check}"
-        for step in output.action_draft if set(step.requirement_ids) <= draft_ids
-    )
+        f"## {task.title}\n\n{task.description}\n\n{task.explanation}" for task in tasks
+    ) if candidates else ""
     telemetry.stop("engines")
     if progress:
         progress("outputs_completed", {"tasks": len(tasks), "stack_candidates": len(stacks)})

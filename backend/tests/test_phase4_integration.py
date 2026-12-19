@@ -49,14 +49,14 @@ def test_blocking_question_attaches_to_affected_task_only():
     assert attached and all("r1" in task.requirement_ids for task in attached)
 
 
-def test_verification_gates_confirmed_brief_and_generates_review_question():
+def test_brief_includes_pending_requirements_and_questions_stay_separate():
     text = "Customers can sign in with Google."
     segments = segment_source(text, "source")
     ledger, _ = build_ledger(AtomicExtraction(requirements=[AtomicRequirement(
         id="r1", statement=text, category="feature", status="confirmed", modality=Modality.REQUIRED,
         polarity="positive", evidence_ids=[segments[0].id],
     )]), segments)
-    assert "## Functional requirements" not in render_brief(ledger)
+    assert "## Functional requirements" in render_brief(ledger)
     ledger.requirements[0].verification.state = VerificationState.SUPPORTED
     assert "## Functional requirements" in render_brief(ledger)
     public = ledger.public_requirements()

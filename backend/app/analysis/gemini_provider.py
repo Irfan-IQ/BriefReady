@@ -51,7 +51,12 @@ Current numbered source segments are the only evidence for current client commit
 Historical context may explain a project but is not evidence for a new requirement.
 Return a short title, concise objective, atomic requirements, and up to eight targeted clarification questions.
 Write the actionable draft yourself in action_draft. Write for the person delivering this specific project.
-Order steps by what can start first and what depends on it. Group related requirements by deliverable.
+Aim for 7 to 8 distinct project-specific delivery steps. Split broad capabilities into independently
+checkable deliverables. Use fewer only when the request is too small. Give each step a unique id.
+In depends_on list the IDs of the immediate prerequisite steps. Build an acyclic graph and leave
+independent branches parallel. For each decision that actually blocks a step, write the specific
+client-facing question in questions, mark it blocking and link its ID in that step's
+blocking_clarification_ids. Leave that list empty when the step can proceed.
 For each step, cite the requirement IDs, name the outcome in the heading, and write practical instructions
 using the client's actual workflow, constraints, and exclusions. End with an observable completion check
 that someone can perform. When a decision blocks work, explain what to ask and what can proceed meanwhile.

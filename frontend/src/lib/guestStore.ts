@@ -426,11 +426,12 @@ function buildActionBriefLocally(
 
   const blockedTasks: BlockedTask[] = []
   const blockedIdSet = new Set<string>()
-  for (const task of tasks) {
+  for (const id of [...orderedIds, ...cycleTaskIds]) {
+    const task = taskById.get(id)!
     const blockingClars = task.blocking_clarification_ids.filter((id) => blockingQuestionIds.has(id) || questions.some((q) => q.id === id))
     const blockingReqs = task.requirement_ids.filter((id) => unresolvedReqIds.has(id))
     const blockingDeps = task.depends_on.filter((id) => blockedIdSet.has(id))
-    if (blockingClars.length > 0 || blockingDeps.length > 0) {
+    if (blockingClars.length || blockingReqs.length || blockingDeps.length || cycleTaskIds.includes(id)) {
       blockedIdSet.add(task.id)
       blockedTasks.push({
         task,
@@ -439,7 +440,8 @@ function buildActionBriefLocally(
         blocking_task_ids: blockingDeps,
         reason: blockingClars.length > 0
           ? 'Waiting on blocking client clarification.'
-          : 'Depends on an earlier blocked task.',
+          : blockingReqs.length ? 'Waiting on an unresolved requirement.'
+          : cycleTaskIds.includes(id) ? 'Cyclic dependency.' : 'Depends on an earlier blocked task.',
       })
     }
   }
