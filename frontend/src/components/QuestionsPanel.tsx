@@ -162,7 +162,9 @@ export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuest
 
       {busy === 'rank' && <p role="status" className="ranking-state"><span className="button-spinner" /> Updating ranking…</p>}
       {error && <p role="alert" className="message-banner error-banner">{error}</p>}
-      {ranking?.warnings.map((warning, index) => <p key={index} className="ranking-note">{warning}</p>)}
+      {ranking?.warnings
+        .filter((warning) => !warning.startsWith('Zero variance for criteria:'))
+        .map((warning, index) => <p key={index} className="ranking-note">{warning}</p>)}
 
       <ol className="question-rank-list">{ordered.map((question, index) => {
         const ranked: RankedClarification | undefined = rankedById.get(question.id)
@@ -266,7 +268,7 @@ export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuest
             readOnly={!messageEditable}
             onChange={(event) => setMessage(event.target.value)}
           />
-          <p className="message-preview-note">Drafts are created in Gmail. You review and send — BriefReady never sends email.</p>
+          <p className="message-preview-note">Upcoming Feature: Gmail Drafts - Drafts are auto-created by BriefReady in your Gmail. You review and send — BriefReady never sends email.</p>
           {notice && <p className="message-preview-ok">{notice}</p>}
         </div>
       )}
