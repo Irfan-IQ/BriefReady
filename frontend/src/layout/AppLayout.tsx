@@ -79,6 +79,12 @@ export function AppLayout() {
       return !value
     })
   }
+  useEffect(() => {
+    if (!projectNotice) return
+    const timer = window.setTimeout(() => setProjectNotice(''), 5000)
+    return () => window.clearTimeout(timer)
+  }, [projectNotice])
+
   function openProjectCreate() { setMenu(null); setMobileOpen(false); setCreateOpen(true) }
   function refreshWorkspace() { reload(); setChatRevision((value) => value + 1) }
   async function createProject(input: ProjectCreate) {
