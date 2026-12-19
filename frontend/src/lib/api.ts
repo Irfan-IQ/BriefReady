@@ -159,6 +159,7 @@ export function createHttpApi(onUnauthorized?: () => void): BriefReadyApi {
 }
 
 export const authApi: AuthApi = {
+  acknowledgeRelease: (release_id) => rawRequest('/auth/release-acknowledgement', { method: 'POST', body: JSON.stringify({ release_id }) }),
   me: () => rawRequest('/auth/me'),
   signup: (payload) => rawRequest('/auth/signup', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) => rawRequest('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),

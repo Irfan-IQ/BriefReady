@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Bell, ChevronDown, Folder, House, Info, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, UserRound, X, Wrench } from 'lucide-react'
+import { ArrowRight, Bell, ChevronDown, Folder, House, Info, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, UserRound, X, Wrench } from 'lucide-react'
 import { BrandMark } from '../components/BrandMark'
 import { useAuth, useGuestMigration } from '../lib/auth'
 import { useApi, useProjects } from '../lib/hooks'
 import type { Chat } from '../types/api'
 import type { ProjectCreate } from '../types/api'
 import { CreateProjectModal } from '../components/CreateProjectModal'
+import { ProductUpdates } from '../components/ProductUpdates'
 import { projectActivityAt, relativeTime, type WorkspaceContext } from './workspaceContext'
 
 
@@ -34,6 +35,7 @@ export function AppLayout() {
   const [createOpen, setCreateOpen] = useState(false)
   const [projectNotice, setProjectNotice] = useState('')
   const previousPath = useRef(location.pathname)
+  const updatesTrigger = useRef<HTMLButtonElement>(null)
   const [newRef, notificationRef, profileRef] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)]
 
   useEffect(() => {
@@ -96,13 +98,14 @@ export function AppLayout() {
         <NavLink to="/about" className={({ isActive }) => `br-toplink ${isActive ? 'active' : ''}`}><Info size={19} />About Us</NavLink>
       </nav>
       <div className="br-toptools">
+        <ProductUpdates triggerRef={updatesTrigger} autoOpen={!isInformationPage} />
         <div className="br-dropdown-anchor" ref={notificationRef}>
           <button type="button" className="br-icon-button" aria-label="Notifications" aria-expanded={menu === 'notifications'} onClick={() => setMenu(menu === 'notifications' ? null : 'notifications')}><Bell size={22} /></button>
           {menu === 'notifications' && <div className="br-dropdown br-notifications"><strong>Notifications</strong><div className="br-dropdown-empty"><Bell size={24} /><b>You're all caught up</b><span>No notifications yet.</span></div></div>}
         </div>
         <div className="br-dropdown-anchor" ref={profileRef}>
           <button type="button" className="br-avatar" aria-label="Profile" aria-expanded={menu === 'profile'} onClick={() => setMenu(menu === 'profile' ? null : 'profile')}>{authState.kind === 'user' ? initials : <UserRound size={19} />}</button>
-          {menu === 'profile' && <div className="br-dropdown br-profile">{authState.kind === 'user' ? <><div className="br-profile-summary"><span className="br-avatar">{initials}</span><span><b title={userName}>{userName}</b><small title={authState.user.email}>{authState.user.email}</small></span></div><Link to="/app/settings"><Settings size={16} />Settings</Link><button type="button" onClick={() => void signOut()}><LogOut size={16} />Sign out</button></> : <><strong>Guest user</strong><Link to="/login">Log in</Link><Link to="/signup">Sign up</Link></>}</div>}
+          {menu === 'profile' && <div className="br-dropdown br-profile"><button type="button" onClick={() => { setMenu(null); updatesTrigger.current?.focus(); updatesTrigger.current?.click() }}><Sparkles size={16} />What's New</button>{authState.kind === 'user' ? <><div className="br-profile-summary"><span className="br-avatar">{initials}</span><span><b title={userName}>{userName}</b><small title={authState.user.email}>{authState.user.email}</small></span></div><Link to="/app/settings"><Settings size={16} />Settings</Link><button type="button" onClick={() => void signOut()}><LogOut size={16} />Sign out</button></> : <><strong>Guest user</strong><Link to="/login">Log in</Link><Link to="/signup">Sign up</Link></>}</div>}
         </div>
       </div>
     </header>

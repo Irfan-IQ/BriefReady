@@ -17,5 +17,3 @@ email-validator>=2.2,<3
 charset-normalizer>=3,<4
 pymupdf>=1.23,<2
 python-docx>=1.1,<2
-faster-whisper>=1.1,<2
-av>=12
