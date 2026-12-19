@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     session_cookie_name: str = "briefready_session"
     session_cookie_secure: bool = False  # True in prod
     session_lifetime_days: int = 30
+    demo_session_ttl_hours: int = Field(default=24, ge=1, le=720)
+    demo_cleanup_batch_size: int = Field(default=25, ge=1, le=500)
+    demo_seed_project_enabled: bool = True
     conversion_max_file_bytes: int = Field(default=20 * 1024 * 1024, ge=1)
     conversion_max_text_bytes: int = Field(default=1 * 1024 * 1024, ge=1)
     conversion_max_audio_bytes: int = Field(default=25 * 1024 * 1024, ge=1)

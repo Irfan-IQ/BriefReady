@@ -13,12 +13,14 @@ from app.auth import (
     check_rate_limit,
     clear_session_cookie,
     create_session,
+    current_user_optional,
     current_user_required,
     hash_password,
     set_session_cookie,
     verify_dummy_password,
     verify_password,
 )
+from app.demo.lifecycle import create_demo_identity, get_valid_demo_session
 from app.config import Settings, get_settings
 from app.db import get_db
 from app.models import (
@@ -47,6 +49,7 @@ class UserOut(BaseModel):
     email: str
     display_name: str | None = None
     last_seen_release: str | None = None
+    is_demo: bool = False
 
 
 class AuthUserResponse(BaseModel):
@@ -199,50 +202,6 @@ def login(
     return AuthUserResponse(user=UserOut.model_validate(user))
 
 
-DEMO_EMAIL = "demo@briefready.app"
-DEMO_PASSWORD = "briefready-demo"  # noqa: S105 - demo-only credentials, stored as a hash
-DEMO_DISPLAY_NAME = "Demo user"
-DEMO_PROJECT_NAME = "Demo project — Sample client request"
-DEMO_PROJECT_DESCRIPTION = (
-    "Walk through BriefReady with a pre-loaded client brief. "
-    "Edit anything here — the demo workspace is yours to explore."
-)
-DEMO_SHARED_CONTEXT = (
-    "File: client-request.md\n"
-    "We'd like a landing page for our new scheduling product, Pulse. "
-    "It should show pricing, collect waitlist emails, and feel modern. "
-    "We need it live before our launch event in six weeks."
-)
-DEMO_CONTEXT_FILES = [
-    {"name": "client-request.md", "size": len(DEMO_SHARED_CONTEXT)}
-]
-
-
-def _ensure_demo_project(db: DbSession, user_id: str) -> None:
-    existing = db.scalar(
-        select(Project).where(Project.user_id == user_id).limit(1)
-    )
-    if existing is not None:
-        return
-    project = Project(
-        user_id=user_id,
-        name=DEMO_PROJECT_NAME,
-        description=DEMO_PROJECT_DESCRIPTION,
-        client_name="Pulse Scheduling",
-        project_type="software",
-        shared_context=DEMO_SHARED_CONTEXT,
-        context_files=DEMO_CONTEXT_FILES,
-    )
-    db.add(project)
-    db.flush()
-    chat = Chat(
-        project_id=project.id,
-        user_id=user_id,
-        title="Walk through a client request",
-    )
-    db.add(chat)
-
-
 @router.post("/demo-login", response_model=AuthUserResponse)
 def demo_login(
     request: Request,
@@ -250,22 +209,29 @@ def demo_login(
     db: DbSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AuthUserResponse:
-    """Log into the shared demo account, creating it (and seed project) on first use."""
+    """Create or restore an isolated demo identity seeded with the Pulse workspace."""
     check_rate_limit(request, bucket="login")
-    user = db.scalar(select(User).where(User.email == DEMO_EMAIL))
-    if user is None:
-        user = User(
-            email=DEMO_EMAIL,
-            password_hash=hash_password(DEMO_PASSWORD),
-            display_name=DEMO_DISPLAY_NAME,
-        )
-        db.add(user)
-        db.flush()
-    _ensure_demo_project(db, user.id)
-    db.commit()
-    db.refresh(user)
-    session = create_session(db, user.id, request, settings)
-    set_session_cookie(response, session.id, settings)
+    existing_user = current_user_optional(request, db, settings)
+    if existing_user is not None and getattr(existing_user, "is_demo", False):
+        if get_valid_demo_session(db, existing_user.id) is not None:
+            return AuthUserResponse(user=UserOut.model_validate(existing_user))
+
+    try:
+        user, demo_session = create_demo_identity(db, settings)
+        db.commit()
+        db.refresh(user)
+    except Exception:
+        db.rollback()
+        logger.exception("Failed to create isolated demo workspace")
+        raise HTTPException(status_code=500, detail="Unable to initialize demo workspace")
+
+    session = create_session(db, user.id, request, settings, expires_at=demo_session.expires_at)
+    set_session_cookie(
+        response,
+        session.id,
+        settings,
+        max_age_seconds=settings.demo_session_ttl_hours * 3600,
+    )
     return AuthUserResponse(user=UserOut.model_validate(user))
 
 

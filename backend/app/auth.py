@@ -7,11 +7,12 @@ from time import monotonic
 
 from fastapi import Depends, HTTPException, Request, Response
 from passlib.context import CryptContext
+from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from app.config import Settings, get_settings
 from app.db import get_db
-from app.models import Session as AuthSession, User, utc_now
+from app.models import DemoSession, Session as AuthSession, User, utc_now
 
 _pwd_context = CryptContext(schemes=["bcrypt"], bcrypt__rounds=12)
 _DUMMY_PASSWORD_HASH = _pwd_context.hash("briefready-constant-time-guard")
@@ -75,6 +76,8 @@ def create_session(
     user_id: str,
     request: Request,
     settings: Settings | None = None,
+    *,
+    expires_at: datetime | None = None,
 ) -> AuthSession:
     cfg = settings or get_settings()
     now = utc_now()
@@ -84,7 +87,7 @@ def create_session(
         id=secrets.token_urlsafe(32),
         user_id=user_id,
         created_at=now,
-        expires_at=now + timedelta(days=cfg.session_lifetime_days),
+        expires_at=expires_at or (now + timedelta(days=cfg.session_lifetime_days)),
         last_seen_at=now,
         user_agent=user_agent,
         ip=ip,
@@ -95,12 +98,18 @@ def create_session(
     return session
 
 
-def set_session_cookie(response: Response, session_id: str, settings: Settings | None = None) -> None:
+def set_session_cookie(
+    response: Response,
+    session_id: str,
+    settings: Settings | None = None,
+    *,
+    max_age_seconds: int | None = None,
+) -> None:
     cfg = settings or get_settings()
     response.set_cookie(
         key=cfg.session_cookie_name,
         value=session_id,
-        max_age=cfg.session_lifetime_days * 86400,
+        max_age=max_age_seconds if max_age_seconds is not None else cfg.session_lifetime_days * 86400,
         httponly=True,
         samesite="none" if cfg.session_cookie_secure else "lax",
         secure=cfg.session_cookie_secure,
@@ -141,8 +150,19 @@ def current_user_optional(
         db.delete(session)
         db.commit()
         return None
+    demo_session = None
+    if getattr(user, "is_demo", False):
+        demo_session = db.scalar(select(DemoSession).where(DemoSession.user_id == user.id))
+        if demo_session is None or _as_utc(demo_session.expires_at) <= now:
+            db.delete(session)
+            db.commit()
+            return None
     if (now - _as_utc(session.last_seen_at)).total_seconds() >= _LAST_SEEN_DEBOUNCE_SECONDS:
         session.last_seen_at = now
+        if demo_session is not None:
+            new_expiry = now + timedelta(hours=cfg.demo_session_ttl_hours)
+            demo_session.expires_at = new_expiry
+            session.expires_at = new_expiry
         db.commit()
     return user
 

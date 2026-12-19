@@ -5,6 +5,7 @@ export interface UserOut {
   email: string
   display_name: string | null
   last_seen_release?: string | null
+  is_demo?: boolean
 }
 
 export interface AuthUserResponse {
