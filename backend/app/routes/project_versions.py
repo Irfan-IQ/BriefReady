@@ -13,13 +13,13 @@ from app.db import get_db
 from app.models import ProjectVersion, User, new_id
 from app.project_versions import (
     ProjectVersionConflict, ProjectVersionDetail, ProjectVersionHistory, ProjectVersionMetadata,
-    SnapshotCreateRequest, SnapshotValidationError,
+    RESERVED_SNAPSHOT_FORMATS, SnapshotCreateRequest, SnapshotValidationError,
     create_project_version as create_project_version_service, to_detail,
 )
 from app.routes.platform import _guard_gmail_project, require_project
 from app.version_tracking.capture import capture_if_meaningful, trusted_canonical_version
 from app.version_tracking.comparison import compare_versions
-from app.version_tracking.contracts import ChangeType, RESERVED_SNAPSHOT_FORMATS, VersionComparison
+from app.version_tracking.contracts import ChangeType, VersionComparison
 
 router = APIRouter(
     prefix="/api/v1/projects/{project_id}/versions",
