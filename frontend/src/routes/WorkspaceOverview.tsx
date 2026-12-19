@@ -96,6 +96,10 @@ export function WorkspaceOverview() {
       setFormNotice('Save this analysis to a project to manage client clarification forms.')
       return
     }
+    if (projectFormsCount === 0) {
+      setFormNotice('Please create a clarification form first to manage it and view responses.')
+      return
+    }
     setFormManagementOpen(true)
   }
 
