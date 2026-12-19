@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardList, Clock3, Copy, FileText, HelpCircle, History, Layers3, MessageCircle, MoreVertical, Send, Sparkles, Zap } from 'lucide-react'
 import { FloatingMenu } from '../components/FloatingMenu'
-import { BriefEditor } from '../components/BriefEditor'
+import { BriefEditor, BriefPreview } from '../components/BriefEditor'
 import { MustHaveFeatures } from '../components/MustHaveFeatures'
 import { Modal } from '../components/Modal'
 import { RequirementReview } from '../components/RequirementReview'
@@ -160,7 +160,8 @@ export function WorkspaceOverview() {
   const unclear = response?.requirements.filter((item) => item.status === 'unclear').length ?? 0
   const missing = response?.requirements.filter((item) => item.status === 'missing').length ?? 0
   const shownQuestions = response?.questions.slice(0, 3) ?? []
-  const draftTasks = response?.tasks ?? []
+  const authoredDraft = response?.action_draft_markdown?.trim()
+  const draftToCopy = authoredDraft || response?.tasks.map((task, index) => `${index + 1}. ${task.title}\n${task.description}`).join('\n\n')
 
   async function copyText(value: string, success: string) {
     try { await navigator.clipboard.writeText(value); setNotice(success); setError('') }
@@ -375,6 +376,7 @@ export function WorkspaceOverview() {
       subtitle={`Turn requirements into an ordered execution plan.${response.tasks.length ? ` · ${response.tasks.length} task${response.tasks.length === 1 ? '' : 's'}` : ''}`}
     >
       <div className="br-overlay-plan">
+        {authoredDraft && <BriefPreview content={authoredDraft} />}
         <ActionPlan
           projectId={projectId}
           chatId={chatId}
@@ -383,9 +385,9 @@ export function WorkspaceOverview() {
           questions={response.questions}
           onOpenClarification={openClarificationFromPlan}
         />
-        {response.tasks.length > 0 && (
+        {draftToCopy && (
           <div className="br-overlay-actions">
-            <button type="button" className="br-compare" onClick={() => void copyText(draftTasks.map((task, index) => `${index + 1}. ${task.title}\n${task.description}`).join('\n\n'), 'Draft copied.')}><Copy size={16} />Copy draft</button>
+            <button type="button" className="br-compare" onClick={() => void copyText(draftToCopy, 'Draft copied.')}><Copy size={16} />Copy draft</button>
           </div>
         )}
       </div>

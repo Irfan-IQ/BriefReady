@@ -39,6 +39,7 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
                           deadline: float, progress: Callable[[str, dict], None] | None = None,
                           auxiliary_warnings: list[str] | None = None) -> AnalysisResponse:
     ledger, warnings = build_ledger(output, segments)
+    initial_requirements = {item.id: item.model_dump(exclude={"verification"}) for item in ledger.requirements}
     warnings.extend(auxiliary_warnings or [])
     if isinstance(gemini, MockGeminiProvider):
         warnings.append("Preview mode: this is a mock response; no LLM generated this brief.")
@@ -153,6 +154,14 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
         action_warning = "Secondary outputs exceeded the analysis deadline."
         tech_warning = None
     warnings.extend(message for message in (action_warning, tech_warning) if message)
+    # Drop draft steps whose supporting requirements were quarantined or revised.
+    draft_ids = {item.id for item in ledger.requirements
+                 if item.verification.state not in {"unsupported", "contradicted"}
+                 and item.model_dump(exclude={"verification"}) == initial_requirements.get(item.id)}
+    action_draft = "\n\n".join(
+        f"## {step.heading}\n\n{step.instructions}\n\nCompletion check: {step.completion_check}"
+        for step in output.action_draft if set(step.requirement_ids) <= draft_ids
+    )
     telemetry.stop("engines")
     if progress:
         progress("outputs_completed", {"tasks": len(tasks), "stack_candidates": len(stacks)})
@@ -162,7 +171,7 @@ async def _analyze_atomic(client_input: ClientInput, gemini: GeminiProvider, out
         warnings=list(dict.fromkeys(warnings)), input=client_input, requirements=requirements,
         extractor_results=[ExtractorResult(extractor="gemini", requirements=requirements), *check_results],
         questions=ledger.questions, tasks=tasks, stack_candidates=stacks,
-        brief_markdown=brief, verification=verification)
+        brief_markdown=brief, action_draft_markdown=action_draft, verification=verification)
     telemetry.set("revision_attempts", verification.revision_attempts)
     telemetry.set("reconciliation_accepted_patches", sum(item.accepted for item in verification.revision_history))
     telemetry.set("requirement_states", {state: sum(item.verification.state == state for item in ledger.requirements)

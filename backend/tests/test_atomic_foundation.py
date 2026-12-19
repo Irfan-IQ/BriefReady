@@ -132,7 +132,15 @@ def test_live_provider_requests_compact_atomic_schema_once():
 
     async def generate_content(**kwargs):
         calls.append(kwargs)
-        return SimpleNamespace(text=extraction().model_dump_json())
+        data = extraction().model_dump()
+        data["action_draft"] = [
+            {"requirement_ids": ["R1"], "heading": "Product browsing",
+             "instructions": "Organize the clothing catalog for browsing.",
+             "completion_check": "A customer can browse the available clothes."},
+            {"requirement_ids": ["R9"], "heading": "Stripe integration",
+             "instructions": "Configure Stripe.", "completion_check": "Stripe is enabled."},
+        ]
+        return SimpleNamespace(text=AtomicExtraction.model_validate(data).model_dump_json())
 
     client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
     provider = LiveGeminiProvider(GeminiKeyManager([("test", "fake")], client_factory=lambda _: client))
@@ -143,7 +151,9 @@ def test_live_provider_requests_compact_atomic_schema_once():
     assert config.response_mime_type == "application/json"
     assert 'AtomicExtraction' in config.system_instruction
     assert "[S002]" in calls[0]["contents"]
-    assert "Do not generate Markdown" in calls[0]["config"].system_instruction
+    assert "Write the actionable draft yourself" in config.system_instruction
+    assert "A customer can browse the available clothes." in response.action_draft_markdown
+    assert "Stripe" not in response.action_draft_markdown
     assert response.requirements[0].evidence[0].quote in TEXT
     assert response.verification.revision_attempts == 0
 
