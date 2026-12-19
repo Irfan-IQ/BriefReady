@@ -155,6 +155,7 @@ export const authApi: AuthApi = {
   me: () => rawRequest('/auth/me'),
   signup: (payload) => rawRequest('/auth/signup', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) => rawRequest('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+  demoLogin: () => rawRequest('/auth/demo-login', { method: 'POST' }),
   logout: () => rawRequest('/auth/logout', { method: 'POST' }),
   migrateGuest: (snapshot) => rawRequest('/auth/migrate-guest', { method: 'POST', body: JSON.stringify(snapshot) }),
 }

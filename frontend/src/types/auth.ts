@@ -49,6 +49,7 @@ export interface AuthApi {
   me(): Promise<AuthUserResponse>
   signup(payload: SignupRequest): Promise<AuthUserResponse>
   login(payload: LoginRequest): Promise<AuthUserResponse>
+  demoLogin(): Promise<AuthUserResponse>
   logout(): Promise<void>
   migrateGuest(snapshot: GuestSnapshot): Promise<GuestMigrateResponse>
 }

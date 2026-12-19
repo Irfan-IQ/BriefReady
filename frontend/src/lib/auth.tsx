@@ -113,18 +113,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (isMockMode) return
     let active = true
+    const SKIP_DEMO_KEY = 'briefready:skip-demo-autologin'
+    const skipDemo = typeof window !== 'undefined' && window.sessionStorage?.getItem(SKIP_DEMO_KEY) === '1'
     authApi
       .me()
       .then((res) => {
         if (active) applyState({ kind: 'user', user: res.user })
       })
-      .catch((err: unknown) => {
+      .catch(async (err: unknown) => {
         if (!active) return
-        if (err instanceof ApiHttpError && err.status === 401) {
-          applyState({ kind: 'guest' })
-        } else {
-          applyState({ kind: 'guest' })
+        const is401 = err instanceof ApiHttpError && err.status === 401
+        if (is401 && !skipDemo) {
+          try {
+            const demo = await authApi.demoLogin()
+            if (active) applyState({ kind: 'user', user: demo.user })
+            return
+          } catch {
+            // Fall through to guest if the demo login is unavailable.
+          }
         }
+        if (active) applyState({ kind: 'guest' })
       })
     return () => {
       active = false
@@ -235,6 +243,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await authApi.logout()
     } finally {
       setMigrationError('')
+      // After an explicit sign-out we don't want the next page load to drop them
+      // back into the shared demo account.
+      if (typeof window !== 'undefined') {
+        window.sessionStorage?.setItem('briefready:skip-demo-autologin', '1')
+      }
       applyState({ kind: 'guest' })
     }
   }, [applyState])
