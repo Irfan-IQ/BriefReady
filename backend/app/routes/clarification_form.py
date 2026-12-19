@@ -196,13 +196,22 @@ def _standalone_analysis_response(db: Session, chat_id: str, run_id: str) -> Ana
 
 @router.post("", response_model=FormResponse, status_code=201)
 def create_form(payload: FormCreate, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> FormResponse:
-    project = _authorized_project(db, payload.project_id, current_user.id)
+    if payload.project_id is not None:
+        project = _authorized_project(db, payload.project_id, current_user.id)
+        project_id: str | None = project.id
+        chat_id: str | None = None
+    else:
+        assert payload.chat_id is not None
+        chat = _require_standalone_chat(db, payload.chat_id, current_user.id)
+        project_id = None
+        chat_id = chat.id
     if len({q.display_order for q in payload.questions}) != len(payload.questions):
         raise HTTPException(422, "Question display_order values must be unique")
     cleaned_questions = [q.model_copy(update={"source_metadata": strip_untrusted_provenance(q.source_metadata)}) for q in payload.questions]
     form = _create_draft_form(
         db,
-        project_id=project.id,
+        project_id=project_id,
+        chat_id=chat_id,
         user_id=current_user.id,
         title=payload.title,
         description=payload.description,
@@ -243,15 +252,37 @@ def preview_form_suggestions(
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.post("/projects/{project_id}/generate", response_model=FormResponse, status_code=201)
-def generate_form_draft(
-    project_id: str,
+def _apply_publish(db: Session, form: ClarificationForm) -> str:
+    """Validate and transition a draft form to published without committing."""
+    _draft(form)
+    if not form.questions:
+        raise HTTPException(422, "A form must contain at least one question")
+    now = utc_now()
+    if form.expires_at is not None and _utc_datetime(form.expires_at) <= now:
+        raise HTTPException(422, "Cannot publish an expired form")
+    if form.project_id is not None:
+        project = db.get(Project, form.project_id)
+        ledger_snapshot = project.requirement_ledger if project else []
+        for question in form.questions:
+            prov = get_question_provenance(question.source_metadata)
+            if prov is None:
+                continue
+            fresh, warnings = check_provenance_freshness(prov, ledger_snapshot)
+            if not fresh:
+                raise HTTPException(409, warnings[0] if warnings else "Draft contains stale or unconfirmed question linkage")
+    raw = secrets.token_urlsafe(32)
+    form.status = FormStatus.PUBLISHED
+    form.published_at = now
+    form.public_token_digest = _digest(raw)
+    return raw
+
+
+def _build_project_generated_draft(
+    db: Session,
+    project: Project,
     payload: GenerateFormRequest,
-    request: Request,
-    current_user: User = Depends(current_user_required),
-    db: Session = Depends(get_db),
-) -> FormResponse:
-    project = _authorized_project(db, project_id, current_user.id, request)
+    user_id: str,
+) -> ClarificationForm:
     current_fp = ledger_fingerprint(project.requirement_ledger)
     if payload.expected_ledger_fingerprint is not None and payload.expected_ledger_fingerprint != current_fp:
         raise HTTPException(409, "Project requirements have changed; reload suggestions before generating a draft.")
@@ -282,10 +313,10 @@ def generate_form_draft(
     if any(item.provenance.linkage_status == "stale" for item in suggestions_resp.suggestions):
         raise HTTPException(409, "Selected questions reference stale or removed requirements; reload suggestions.")
     questions = suggestions_to_question_creates(suggestions_resp.suggestions)
-    form = _create_draft_form(
+    return _create_draft_form(
         db,
         project_id=project.id,
-        user_id=current_user.id,
+        user_id=user_id,
         title=payload.title,
         description=payload.description,
         brief_summary=payload.brief_summary or "",
@@ -298,8 +329,90 @@ def generate_form_draft(
         },
         questions=questions,
     )
+
+
+def _build_standalone_generated_draft(
+    db: Session,
+    chat: Chat,
+    payload: GenerateFormRequest,
+    user_id: str,
+) -> ClarificationForm:
+    if payload.source_type != "analysis_run":
+        raise HTTPException(422, "Standalone chats must generate forms from an analysis_run")
+    if not payload.analysis_run_id:
+        raise HTTPException(422, "analysis_run_id is required when source_type is analysis_run")
+    analysis_resp = _standalone_analysis_response(db, chat.id, payload.analysis_run_id)
+    try:
+        suggestions_resp = build_form_suggestions(
+            project_id=f"standalone:{chat.id}",
+            project_name=chat.title or "Standalone chat",
+            project_type="unknown",
+            ledger_snapshot=None,
+            request=FormSuggestionsRequest(
+                source_type=payload.source_type,
+                analysis_run_id=payload.analysis_run_id,
+                question_ids=payload.question_ids,
+                blocking_only=payload.blocking_only,
+                max_questions=payload.max_questions,
+            ),
+            analysis_response=analysis_resp,
+        )
+    except KeyError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not suggestions_resp.suggestions:
+        raise HTTPException(422, "No eligible clarification questions available to generate a form")
+    questions = suggestions_to_question_creates(suggestions_resp.suggestions)
+    return _create_draft_form(
+        db,
+        project_id=None,
+        user_id=user_id,
+        chat_id=chat.id,
+        title=payload.title,
+        description=payload.description,
+        brief_summary=payload.brief_summary or "",
+        expires_at=payload.expires_at,
+        max_submissions=payload.max_submissions,
+        source_metadata={
+            "generated_from": payload.source_type,
+            "analysis_run_id": payload.analysis_run_id,
+            "standalone_chat_id": chat.id,
+        },
+        questions=questions,
+    )
+
+
+@router.post("/projects/{project_id}/generate", response_model=FormResponse, status_code=201)
+def generate_form_draft(
+    project_id: str,
+    payload: GenerateFormRequest,
+    request: Request,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> FormResponse:
+    project = _authorized_project(db, project_id, current_user.id, request)
+    form = _build_project_generated_draft(db, project, payload, current_user.id)
     db.commit(); db.refresh(form)
     return _form(form)
+
+
+@router.post("/projects/{project_id}/generate-and-publish", response_model=PublishResponse, status_code=201)
+def generate_and_publish_project_form(
+    project_id: str,
+    payload: GenerateFormRequest,
+    request: Request,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> PublishResponse:
+    project = _authorized_project(db, project_id, current_user.id, request)
+    try:
+        form = _build_project_generated_draft(db, project, payload, current_user.id)
+        raw = _apply_publish(db, form)
+        db.commit()
+        db.refresh(form)
+        return PublishResponse(**_form(form).model_dump(), public_token=raw, share_url=_share_url(raw))
+    except Exception:
+        db.rollback()
+        raise
 
 @router.post("/chats/{chat_id}/suggestions", response_model=FormSuggestionsResponse)
 def preview_standalone_form_suggestions(
@@ -336,50 +449,28 @@ def generate_standalone_form_draft(
     db: Session = Depends(get_db),
 ) -> FormResponse:
     chat = _require_standalone_chat(db, chat_id, current_user.id)
-    if payload.source_type != "analysis_run":
-        raise HTTPException(422, "Standalone chats must generate forms from an analysis_run")
-    if not payload.analysis_run_id:
-        raise HTTPException(422, "analysis_run_id is required when source_type is analysis_run")
-    analysis_resp = _standalone_analysis_response(db, chat.id, payload.analysis_run_id)
-    try:
-        suggestions_resp = build_form_suggestions(
-            project_id=f"standalone:{chat.id}",
-            project_name=chat.title or "Standalone chat",
-            project_type="unknown",
-            ledger_snapshot=None,
-            request=FormSuggestionsRequest(
-                source_type=payload.source_type,
-                analysis_run_id=payload.analysis_run_id,
-                question_ids=payload.question_ids,
-                blocking_only=payload.blocking_only,
-                max_questions=payload.max_questions,
-            ),
-            analysis_response=analysis_resp,
-        )
-    except KeyError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    if not suggestions_resp.suggestions:
-        raise HTTPException(422, "No eligible clarification questions available to generate a form")
-    questions = suggestions_to_question_creates(suggestions_resp.suggestions)
-    form = _create_draft_form(
-        db,
-        project_id=None,
-        user_id=current_user.id,
-        chat_id=chat.id,
-        title=payload.title,
-        description=payload.description,
-        brief_summary=payload.brief_summary or "",
-        expires_at=payload.expires_at,
-        max_submissions=payload.max_submissions,
-        source_metadata={
-            "generated_from": payload.source_type,
-            "analysis_run_id": payload.analysis_run_id,
-            "standalone_chat_id": chat.id,
-        },
-        questions=questions,
-    )
+    form = _build_standalone_generated_draft(db, chat, payload, current_user.id)
     db.commit(); db.refresh(form)
     return _form(form)
+
+
+@router.post("/chats/{chat_id}/generate-and-publish", response_model=PublishResponse, status_code=201)
+def generate_and_publish_standalone_form(
+    chat_id: str,
+    payload: GenerateFormRequest,
+    current_user: User = Depends(current_user_required),
+    db: Session = Depends(get_db),
+) -> PublishResponse:
+    chat = _require_standalone_chat(db, chat_id, current_user.id)
+    try:
+        form = _build_standalone_generated_draft(db, chat, payload, current_user.id)
+        raw = _apply_publish(db, form)
+        db.commit()
+        db.refresh(form)
+        return PublishResponse(**_form(form).model_dump(), public_token=raw, share_url=_share_url(raw))
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.get("/chats/{chat_id}", response_model=list[FormSummary])
@@ -496,7 +587,7 @@ def duplicate_form(form_id: str, current_user: User = Depends(current_user_requi
     source = _private_form(db, form_id, current_user.id)
     if source.status != FormStatus.DRAFT:
         raise HTTPException(409, "Only drafts can be duplicated")
-    form = ClarificationForm(project_id=source.project_id, created_by_user_id=current_user.id, title=f"{source.title} (copy)", description=source.description, brief_summary=source.brief_summary, max_submissions=source.max_submissions, source_metadata=strip_untrusted_provenance(source.source_metadata))
+    form = ClarificationForm(project_id=source.project_id, chat_id=source.chat_id, created_by_user_id=current_user.id, title=f"{source.title} (copy)", description=source.description, brief_summary=source.brief_summary, max_submissions=source.max_submissions, source_metadata=strip_untrusted_provenance(source.source_metadata))
     db.add(form); db.flush()
     form.questions = [ClarificationFormQuestion(id=new_id(), form_id=form.id, question_text=q.question_text, question_type=q.question_type, description=q.description, display_order=q.display_order, required=q.required, options=q.options or [], validation_config=q.validation_config or {}, source_metadata=sanitize_provenance_for_duplicate(q.source_metadata)) for q in source.questions]
     db.commit(); db.refresh(form); return _form(form)
@@ -507,21 +598,8 @@ def delete_draft(form_id: str, current_user: User = Depends(current_user_require
 
 @router.post("/manage/{form_id}/publish", response_model=PublishResponse)
 def publish_form(form_id: str, current_user: User = Depends(current_user_required), db: Session = Depends(get_db)) -> PublishResponse:
-    form = _private_form(db, form_id, current_user.id); _draft(form)
-    if not form.questions: raise HTTPException(422, "A form must contain at least one question")
-    now = utc_now()
-    if form.expires_at is not None and _utc_datetime(form.expires_at) <= now:
-        raise HTTPException(422, "Cannot publish an expired form")
-    project = db.get(Project, form.project_id) if form.project_id else None
-    ledger_snapshot = project.requirement_ledger if project else []
-    for question in form.questions:
-        prov = get_question_provenance(question.source_metadata)
-        if prov is None:
-            continue
-        fresh, warnings = check_provenance_freshness(prov, ledger_snapshot)
-        if not fresh:
-            raise HTTPException(409, warnings[0] if warnings else "Draft contains stale or unconfirmed question linkage")
-    form.status = FormStatus.PUBLISHED; form.published_at = now; raw = secrets.token_urlsafe(32); form.public_token_digest = _digest(raw)
+    form = _private_form(db, form_id, current_user.id)
+    raw = _apply_publish(db, form)
     db.commit(); return PublishResponse(**_form(form).model_dump(), public_token=raw, share_url=_share_url(raw))
 
 @router.post("/manage/{form_id}/rotate-token", response_model=PublishResponse)

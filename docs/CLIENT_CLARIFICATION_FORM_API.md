@@ -70,3 +70,26 @@ Validation failures return HTTP 422. Missing/expired/revoked public forms return
 - `GET /manage/{form_id}/submissions/{submission_id}/application` — retrieve durable application status, `resulting_analysis_run_id`, `result_summary`, and `failure_code`.
 
 Error codes: `409` (`submission_not_reviewed`, `stale_project_state`, `idempotency_conflict`, `already_applied`, `application_in_progress`, `attempt_superseded`), `422` (`empty_selection`, `invalid_selection`, `no_meaningful_answers`, `selection_too_large`, `source_too_large`), `503` (`provider_unavailable`), `504` (`provider_timeout`).
+
+## Standalone Chat & One-Click Generation
+
+Authenticated developers can generate, customize, publish, share, and review clarification forms from **standalone chats** (chats with `project_id = NULL`) without creating an artificial project.
+
+### New atomic one-click endpoints
+
+- `POST /projects/{project_id}/generate-and-publish` — atomically generates a draft from project suggestions/analysis run, validates question provenance freshness against `Project.requirement_ledger`, publishes with a cryptographically secure token (storing only its SHA-256 digest), commits in a single transaction, and returns `PublishResponse` (`public_token`, `share_url`). Rolls back entirely on any failure.
+- `POST /chats/{chat_id}/generate-and-publish` — standalone counterpart anchored to `chat_id` and `analysis_run_id` (`source_type` must be `"analysis_run"`). Stores `project_id = NULL`, `chat_id = chat.id`, `created_by_user_id = current_user.id`. Skips project-ledger freshness checks because no project ledger exists.
+
+### Standalone draft & management endpoints
+
+- `POST /` — now accepts either `project_id` or `chat_id` (exactly one required). Standalone manual drafts validate ownership of the project-less chat.
+- `POST /chats/{chat_id}/suggestions` — preview ranked questions from a standalone chat's `analysis_run`.
+- `POST /chats/{chat_id}/generate` — create an editable standalone `draft` form.
+- `GET /chats/{chat_id}` — list standalone forms owned by the current user for that chat.
+- `POST /manage/{form_id}/duplicate` — preserves `chat_id` when duplicating a standalone draft.
+
+### Security & limitations
+
+- Cross-user chat access, cross-chat `analysis_run_id` references, and unauthenticated management requests are rejected.
+- `brief_summary` remains private unless explicitly supplied by the developer on generation.
+- Standalone forms support full response viewing, developer notes, and review status tracking, but `apply-preview` and `apply` return `409` because standalone chats have no project requirement ledger.

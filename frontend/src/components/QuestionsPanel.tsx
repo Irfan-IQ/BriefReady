@@ -12,6 +12,8 @@ interface Props {
   questions: ClarificationQuestion[]
   focusQuestionId?: string | null
   onCreateForm?: (selectedQuestions: ClarificationQuestion[]) => void
+  onGenerateForm?: (selectedQuestions: ClarificationQuestion[]) => void
+  generatingForm?: boolean
 }
 
 const criterionLabels: Record<string, string> = {
@@ -34,7 +36,7 @@ const ambiguityLabel: Record<ClarificationQuestion['ambiguity'], string> = {
   conflict: 'Conflicting detail',
 }
 
-export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuestionId, onCreateForm }: Props) {
+export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuestionId, onCreateForm, onGenerateForm, generatingForm = false }: Props) {
   const api = useApi()
   const [preset, setPreset] = useState<ClarificationPreset>('balanced')
   const [ranking, setRanking] = useState<ClarificationRankingResult | null>(null)
@@ -126,8 +128,16 @@ export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuest
       <section className="questions-panel" aria-label="Clarifying questions">
         <div className="questions-success">
           <Check size={28} aria-hidden />
-          <h4>Nothing to ask. You can start.</h4>
-          <p>Every requirement in this analysis is Confirmed. Review the Overall Brief to get started.</p>
+          <h4>No eligible clarification questions</h4>
+          <p>
+            BriefReady couldn&apos;t find any eligible clarification questions in this analysis.
+            Try running a more detailed analysis or add questions manually.
+          </p>
+          {onCreateForm && (
+            <button type="button" className="secondary-button" onClick={() => onCreateForm([])}>
+              <ClipboardList size={14} aria-hidden /> Open manual form builder
+            </button>
+          )}
         </div>
       </section>
     )
@@ -227,7 +237,8 @@ export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuest
 
       <div className="questions-action-bar">
         <div className="questions-action-count">
-          <strong>{selectedIds.size}</strong> selected
+          <strong>{selectedIds.size}</strong> of {ordered.length} selected
+          {blockingCount > 0 && ` · ${blockingCount} blocking`}
         </div>
         <div className="questions-action-right">
           {onCreateForm && (
@@ -235,12 +246,22 @@ export function QuestionsPanel({ projectId, chatId, runId, questions, focusQuest
               type="button"
               className="secondary-button"
               onClick={() => onCreateForm(ordered.filter((item) => selectedIds.has(item.id)))}
-              disabled={selectedIds.size === 0 || busy !== ''}
+              disabled={selectedIds.size === 0 || busy !== '' || generatingForm}
             >
-              <ClipboardList size={14} aria-hidden /> Create form
+              <ClipboardList size={14} aria-hidden /> Customize Before Sharing
             </button>
           )}
-          <button type="button" className="primary-button" onClick={() => void buildMessage()} disabled={selectedIds.size === 0 || busy !== ''}>
+          {onGenerateForm && (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => onGenerateForm(ordered.filter((item) => selectedIds.has(item.id)))}
+              disabled={selectedIds.size === 0 || busy !== '' || generatingForm}
+            >
+              <Sparkles size={14} aria-hidden /> {generatingForm ? 'Generating…' : 'Generate Client Form'}
+            </button>
+          )}
+          <button type="button" className="secondary-button" onClick={() => void buildMessage()} disabled={selectedIds.size === 0 || busy !== '' || generatingForm}>
             {busy === 'message' ? 'Preparing…' : 'Preview client message'}
           </button>
         </div>

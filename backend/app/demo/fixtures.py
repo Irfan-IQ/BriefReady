@@ -1,4 +1,4 @@
-"""Deterministic Pulse — Product Development Workspace fixtures for isolated demo sessions."""
+"""Deterministic Pulse Booking Platform fixtures derived from the attached Client Project Brief PDF."""
 
 from __future__ import annotations
 
@@ -8,7 +8,10 @@ from app.analysis.project_ledger import ProjectRequirementRecord
 from app.schemas import (
     ActionTask,
     AnalysisResponse,
+    ClarificationAnswerSpec,
+    ClarificationOptionSpec,
     ClarificationQuestion,
+    ClarificationValidationSpec,
     ClientInput,
     ExtractedRequirement,
     ExtractorResult,
@@ -20,52 +23,94 @@ from app.schemas import (
     VerificationReport,
 )
 
-DEMO_PROJECT_NAME = "Pulse — Product Development Workspace"
+DEMO_PROJECT_NAME = "Pulse Booking Platform"
 DEMO_CLIENT_NAME = "Pulse Technologies"
+DEMO_PROJECT_TYPE = "software"
+DEMO_PDF_FILENAME = "pulse-booking-platform-client-brief.pdf"
 DEMO_PROJECT_DESCRIPTION = (
-    "Pulse is a fictional SaaS scheduling platform for small businesses. "
-    "Explore how BriefReady transforms evolving client conversations into "
-    "evidence-backed requirements, briefs, tasks, stacks, and tracked versions."
+    "A web-based scheduling and booking platform for independent small service businesses "
+    "(salons, tutors, fitness studios, and consultants) and their customers. "
+    "Source: Pulse Technologies Client Project Brief (Prepared 19 December 2026, target initial release in 5 weeks)."
 )
+
+PULSE_PDF_TEXT = (
+    "CLIENT BRIEF / 01 — Pulse Booking Platform\n"
+    "A web-based scheduling and booking product for independent businesses and their customers.\n"
+    "Client: Pulse Technologies | Project Type: New product development | Prepared: 19 December 2026 | Target Release: Initial release in 5 weeks\n\n"
+    "1. Background and opportunity\n"
+    "We are building Pulse, a scheduling platform for small service businesses such as salons, tutors, fitness studios and independent consultants. "
+    "Many of these businesses still manage appointments through calls, messaging apps or spreadsheets. This creates avoidable admin work, missed appointments and a poor booking experience for customers. "
+    "Pulse should give each business a simple way to publish its availability, accept bookings and manage its schedule. "
+    "Customers should be able to find an available slot and book without needing to contact the business directly.\n\n"
+    "2. Project goals\n"
+    "- Self-service booking: A customer can view availability and request a booking through a responsive website.\n"
+    "- Business control: An owner can manage services, working hours, appointments and customer details.\n"
+    "- Fewer missed appointments: Customers receive clear booking confirmations and reminder notifications.\n"
+    "- Reliable foundation: The product supports multiple businesses with appropriate account separation and access control.\n\n"
+    "3. Users and primary workflows\n"
+    "- Customer: visits a business page, selects a service, chooses an available time, enters contact details and receives a booking confirmation.\n"
+    "- Business owner: creates a business profile, configures services and working hours, reviews upcoming appointments, and changes or cancels bookings when needed.\n"
+    "- Platform administrator: manages business accounts, handles support issues and can suspend accounts that violate platform rules.\n\n"
+    "4. Initial product scope\n"
+    "- Public experience: responsive landing page, service listings, business profile and booking flow.\n"
+    "- Accounts: customer and business-owner registration, sign-in, password reset and role-based permissions.\n"
+    "- Scheduling: service duration, business availability, appointment creation and prevention of overlapping bookings.\n"
+    "- Owner dashboard: daily/weekly appointment view, booking details, customer list and basic business settings.\n"
+    "- Notifications: booking confirmation email and one reminder before the appointment.\n\n"
+    "5. Functional requirements\n"
+    "FR-01 (Must): A business owner can create and edit a business profile, including name, description, location and contact details.\n"
+    "FR-02 (Must): A business owner can create services with a title, description, duration and price (including free services).\n"
+    "FR-03 (Must): A business owner can configure weekly working hours and mark specific dates unavailable.\n"
+    "FR-04 (Must): Customers can view available slots and submit a booking with their name, email and phone number.\n"
+    "FR-05 (Must): The system prevents two customers from booking the same unavailable slot.\n"
+    "FR-06 (Should): Customers receive a booking confirmation email and a reminder approximately 24 hours before the appointment.\n"
+    "FR-07 (Should): Customers can cancel a booking up to 24 hours before its start time. The owner can configure a cancellation policy.\n"
+    "FR-08 (Must): Owners can view, filter and update appointment status: pending, confirmed, completed or cancelled.\n"
+    "FR-09 (Should): An administrator can view and manage business accounts.\n"
+    "FR-10 (Must): The application works on current desktop and mobile browsers.\n\n"
+    "6. Non-functional expectations\n"
+    "- Security: users must only access data belonging to their own account or business; passwords must be securely hashed.\n"
+    "- Privacy: collect only the personal information needed to operate bookings and communicate with customers.\n"
+    "- Reliability: booking creation must be transactional so simultaneous requests cannot reserve the same slot.\n"
+    "- Usability: the booking flow should be understandable without training and usable on a small mobile screen.\n"
+    "- Maintainability: use a modular architecture, documented API contracts and automated tests for critical booking rules.\n\n"
+    "7. Constraints, assumptions and open questions\n"
+    "Current assumptions: The first release is a browser-based application. English is the initial interface language. "
+    "Each business manages its own services and availability. Email is the initial notification channel.\n"
+    "Not included in the first release: native iOS/Android apps, recurring appointments, subscriptions, advanced analytics, "
+    "multi-location inventory and automated marketing campaigns.\n"
+    "Questions for the developer: Should bookings be confirmed automatically or require owner approval? "
+    "Which time zone should govern each business's availability? "
+    "What should happen when a customer cancels inside the 24-hour window? "
+    "Should customers be allowed to book without creating an account?\n\n"
+    "8. Delivery expectations\n"
+    "- Week 1: Confirm requirements, user flows, data model and clickable interface prototype.\n"
+    "- Weeks 2-3: Implement authentication, business profiles, service setup, availability and booking flow.\n"
+    "- Week 4: Complete owner dashboard, booking management, email notifications and responsive behaviour.\n"
+    "- Week 5: Testing, bug fixes, deployment preparation, handover notes and product walkthrough.\n"
+    "Client expectation: Please review this brief, identify ambiguities and dependencies, propose a practical technical approach, and flag any scope or timeline risks before implementation begins."
+)
+
+SIMULATED_UPDATE_TITLE = "[Simulated] Post-Clarification Scope Decisions"
+SIMULATED_UPDATE_TEXT = (
+    "SIMULATED CHANGE EXAMPLE (for Version Tracker comparison demonstration only — not from the original PDF):\n\n"
+    "Assuming Pulse Technologies replies to the four open questions from Section 7 of the Client Brief:\n"
+    "1. Bookings should support configurable confirmation mode per business, defaulting to automatic confirmation.\n"
+    "2. Each business sets its own IANA time zone to govern working hours and available slot display.\n"
+    "3. Customers attempting to cancel inside the 24-hour window are shown the business's cancellation policy and prompted to contact the owner directly (no automatic self-service cancellation).\n"
+    "4. Customers may book as guests without creating an account, with an optional account creation prompt after confirmation."
+)
+
 DEMO_SHARED_CONTEXT = (
-    "File: pulse-discovery-notes.md\n"
-    "Product: Pulse SaaS scheduling platform for small businesses.\n"
-    "Audience: Small business owners and their booking customers.\n"
-    "Delivery: Phased launch — Release 1 focuses on core scheduling, owner dashboard, and email notifications.\n"
-    "Browser targets: Modern mobile and desktop web browsers."
-)
-DEMO_CONTEXT_FILES = [{"name": "pulse-discovery-notes.md", "size": len(DEMO_SHARED_CONTEXT)}]
-
-CONV1_TITLE = "Initial Product Requirements"
-CONV1_TEXT = (
-    "We are building Pulse, a SaaS scheduling platform for small businesses. "
-    "We need a responsive web application where customers can register, create appointments, and manage their bookings. "
-    "Business owners should have a dashboard to manage availability. "
-    "We need email notifications and a modern landing page with pricing and a waitlist. "
-    "The application should support mobile and desktop browsers. "
-    "Our target launch is approximately six weeks from now."
+    f"Source document: {DEMO_PDF_FILENAME}\n"
+    "Client: Pulse Technologies | Project Type: New product development\n"
+    "Prepared: 19 December 2026 | Target Release: Initial release in 5 weeks\n"
+    "Summary: Web-based scheduling and booking platform for salons, tutors, fitness studios, and independent consultants.\n"
+    "Assumptions: Browser-based first release, English interface, email notifications, self-managed services/availability per business.\n"
+    "Out of scope (Release 1): Native iOS/Android apps, recurring appointments, subscriptions, advanced analytics, multi-location inventory, automated marketing campaigns."
 )
 
-CONV2_TITLE = "Booking and Payment Updates"
-CONV2_TEXT = (
-    "We have discussed the booking workflow internally. "
-    "Customers should be able to cancel bookings up to 24 hours before the appointment. "
-    "Business owners need to define their own cancellation policy. "
-    "We also want customers to receive booking confirmation emails and reminders 24 hours before appointments.\n\n"
-    "We now want to support online payments using a payment gateway. "
-    "The system should support both free and paid bookings.\n\n"
-    "We would also like Google Calendar synchronization, although it is not essential for the first release."
-)
-
-CONV3_TITLE = "Final Scope Adjustments"
-CONV3_TEXT = (
-    "After reviewing the development plan, we want the first release to focus on booking management, owner dashboards, and email notifications.\n\n"
-    "Online payments are still important but can be introduced in the second release. "
-    "Google Calendar synchronization should also move to a later phase.\n\n"
-    "We need an administrative dashboard where our internal team can manage business accounts. "
-    "We also need role-based access control.\n\n"
-    "The launch date has been moved forward by one week, so please prioritize the core booking experience."
-)
+DEMO_CONTEXT_FILES = [{"name": DEMO_PDF_FILENAME, "size": len(PULSE_PDF_TEXT)}]
 
 
 def _ev(text: str, quote: str, source_id: str = "client_request") -> list[SourceEvidence]:
@@ -84,7 +129,7 @@ def _req(
     modality: str = "required",
     polarity: str = "positive",
     change_type: str | None = None,
-    confidence: float = 0.92,
+    confidence: float = 0.94,
     ver_state: str = "supported",
 ) -> ExtractedRequirement:
     return ExtractedRequirement(
@@ -102,51 +147,50 @@ def _req(
     )
 
 
-def _stacks(req_ids: list[str], *, include_payments: bool = False, include_rbac: bool = False) -> list[TechnologyStackCandidate]:
-    base_advantages = [
-        "Fast iteration for responsive SaaS web apps",
-        "Strong TypeScript type safety across frontend and API contracts",
-        "PostgreSQL relational modeling fits scheduling and availability",
-    ]
-    if include_payments:
-        base_advantages.append("Clean webhook handling for payment gateway events")
-    if include_rbac:
-        base_advantages.append("Mature middleware patterns for role-based access control")
+def _stacks(req_ids: list[str]) -> list[TechnologyStackCandidate]:
     return [
         TechnologyStackCandidate(
-            id="stack-react-fastapi",
+            id="stack-react-fastapi-pg",
             name="React + TypeScript + FastAPI + PostgreSQL",
-            rationale="Matches BriefReady's own ecosystem and gives reliable scheduling APIs, background notifications, and schema migrations.",
-            score=91.5,
-            criterion_scores={"fit": 94.0, "velocity": 90.0, "scalability": 89.0, "maintainability": 93.0},
-            requirement_ids=req_ids[:4],
+            rationale="Ideal for transactional slot locking in PostgreSQL, strict API contracts, role-based access control, and fast 5-week delivery.",
+            score=92.4,
+            criterion_scores={"fit": 95.0, "velocity": 90.0, "scalability": 90.0, "maintainability": 94.0},
+            requirement_ids=req_ids[:6],
             components=[
-                TechnologyComponent(role="frontend", name="React 19 + Vite + TypeScript", description="Responsive customer and owner interfaces"),
-                TechnologyComponent(role="backend", name="FastAPI (Python)", description="Typed REST APIs and scheduling rules"),
-                TechnologyComponent(role="database", name="PostgreSQL", description="ACID transactions for bookings and policies"),
-                TechnologyComponent(role="auth", name="Cookie sessions + RBAC", description="Customer, owner, and admin access control"),
+                TechnologyComponent(role="frontend", name="React + Vite + TypeScript", description="Responsive customer booking flow and owner dashboard"),
+                TechnologyComponent(role="backend", name="FastAPI (Python)", description="Typed REST APIs with modular booking and policy services"),
+                TechnologyComponent(role="database", name="PostgreSQL", description="ACID transactions and exclusion/unique constraints to prevent double-booking"),
+                TechnologyComponent(role="auth", name="Session cookies + Argon2/bcrypt + RBAC", description="Tenant isolation for customers, business owners, and platform admins"),
+                TechnologyComponent(role="orchestration", name="Transactional Email + Scheduler", description="Booking confirmations and ~24h reminders"),
             ],
-            advantages=base_advantages,
-            tradeoffs=["Requires running a separate email/scheduler worker for reminders"],
-            alternatives=["Next.js full-stack", "Django + HTMX"],
+            advantages=[
+                "PostgreSQL transactional constraints guarantee FR-05 (no double-booking under concurrency)",
+                "Clean separation of customer, business owner, and platform admin permissions",
+                "OpenAPI contracts generated automatically for maintainability",
+            ],
+            tradeoffs=["Requires a background job runner or cron for the 24-hour reminder emails"],
+            alternatives=["Next.js + Prisma + PostgreSQL", "Django + HTMX + PostgreSQL"],
             compatibility_warnings=[],
             source="rule",
         ),
         TechnologyStackCandidate(
-            id="stack-nextjs-prisma",
+            id="stack-nextjs-prisma-pg",
             name="Next.js + Prisma + PostgreSQL",
-            rationale="Unified TypeScript stack with strong landing-page SEO for pricing and waitlist pages.",
-            score=84.2,
-            criterion_scores={"fit": 86.0, "velocity": 88.0, "scalability": 82.0, "maintainability": 81.0},
-            requirement_ids=req_ids[:3],
+            rationale="Unified TypeScript codebase with strong SEO for public business profile and service listing pages.",
+            score=85.1,
+            criterion_scores={"fit": 87.0, "velocity": 89.0, "scalability": 83.0, "maintainability": 82.0},
+            requirement_ids=req_ids[:5],
             components=[
-                TechnologyComponent(role="frontend", name="Next.js (App Router)", description="SSR landing page and scheduling app"),
-                TechnologyComponent(role="backend", name="Route Handlers / Server Actions", description="Booking and account APIs"),
-                TechnologyComponent(role="database", name="PostgreSQL + Prisma", description="Type-safe schema and migrations"),
-                TechnologyComponent(role="deployment", name="Vercel", description="Fast preview deployments"),
+                TechnologyComponent(role="frontend", name="Next.js (App Router)", description="SSR public business pages and mobile-first booking flow"),
+                TechnologyComponent(role="backend", name="Route Handlers / Server Actions", description="Booking creation and owner management APIs"),
+                TechnologyComponent(role="database", name="PostgreSQL + Prisma", description="Typed schema, migrations, and transactional booking writes"),
+                TechnologyComponent(role="orchestration", name="Resend / Postmark + Cron", description="Confirmation and reminder email delivery"),
             ],
-            advantages=["Built-in SSR for landing page and pricing", "Single language across frontend and backend"],
-            tradeoffs=["Long-running reminder jobs need an external cron/queue service"],
+            advantages=[
+                "Built-in SSR improves discovery of public business profile pages",
+                "Single language (TypeScript) across UI and backend logic",
+            ],
+            tradeoffs=["Reminder scheduling needs an external cron/queue service"],
             alternatives=["Remix + PostgreSQL"],
             compatibility_warnings=[],
             source="rule",
@@ -155,473 +199,495 @@ def _stacks(req_ids: list[str], *, include_payments: bool = False, include_rbac:
 
 
 def build_pulse_stages() -> list[dict[str, Any]]:
-    """Build all 3 validated AnalysisResponses and corresponding canonical ledger snapshots."""
-    # --- STAGE 1: Initial Product Requirements ---
+    """Build Stage 1 (authoritative PDF baseline) and Stage 2 (clearly labeled simulated comparison)."""
+    t = PULSE_PDF_TEXT
+
+    # --- STAGE 1: Authoritative Pulse Client Brief PDF Baseline ---
     s1_reqs = [
         _req(
-            "r1", "pulse-auth", RequirementCategory.FEATURE,
-            "Customers must be able to register, create appointments, and manage their bookings.",
+            "r1", "pulse-fr01-business-profile", RequirementCategory.FEATURE,
+            "FR-01 (Must): Business owners can create and edit a business profile including name, description, location, and contact details.",
             RequirementStatus.CONFIRMED,
-            _ev(CONV1_TEXT, "customers can register, create appointments, and manage their bookings."),
-            change_type="new",
+            _ev(t, "FR-01 (Must): A business owner can create and edit a business profile, including name, description, location and contact details."),
         ),
         _req(
-            "r2", "pulse-owner-dash", RequirementCategory.FEATURE,
-            "Business owners must have a dashboard to manage their availability.",
+            "r2", "pulse-fr02-services", RequirementCategory.FEATURE,
+            "FR-02 (Must): Business owners can create services with title, description, duration, and price (including free services).",
             RequirementStatus.CONFIRMED,
-            _ev(CONV1_TEXT, "Business owners should have a dashboard to manage availability."),
-            change_type="new",
+            _ev(t, "FR-02 (Must): A business owner can create services with a title, description, duration and price (including free services)."),
         ),
         _req(
-            "r3", "pulse-email", RequirementCategory.FEATURE,
-            "The application must send email notifications.",
+            "r3", "pulse-fr03-availability", RequirementCategory.FEATURE,
+            "FR-03 (Must): Business owners can configure weekly working hours and mark specific dates unavailable.",
             RequirementStatus.CONFIRMED,
-            _ev(CONV1_TEXT, "We need email notifications"),
-            change_type="new",
+            _ev(t, "FR-03 (Must): A business owner can configure weekly working hours and mark specific dates unavailable."),
         ),
         _req(
-            "r4", "pulse-landing", RequirementCategory.DELIVERABLE,
-            "Provide a modern landing page with pricing and a waitlist.",
-            RequirementStatus.UNCLEAR,
-            _ev(CONV1_TEXT, "a modern landing page with pricing and a waitlist."),
-            modality="required",
-            ver_state="uncertain",
-            change_type="new",
-        ),
-        _req(
-            "r5", "pulse-responsive", RequirementCategory.CONSTRAINT,
-            "The web application must support mobile and desktop browsers.",
+            "r4", "pulse-fr04-customer-booking", RequirementCategory.FEATURE,
+            "FR-04 (Must): Customers can view available slots and submit a booking with name, email, and phone number.",
             RequirementStatus.CONFIRMED,
-            _ev(CONV1_TEXT, "The application should support mobile and desktop browsers."),
-            change_type="new",
+            _ev(t, "FR-04 (Must): Customers can view available slots and submit a booking with their name, email and phone number."),
         ),
         _req(
-            "r6", "pulse-deadline", RequirementCategory.DEADLINE,
-            "Target launch is approximately six weeks from project start.",
-            RequirementStatus.UNCLEAR,
-            _ev(CONV1_TEXT, "Our target launch is approximately six weeks from now."),
+            "r5", "pulse-fr05-no-double-booking", RequirementCategory.FEATURE,
+            "FR-05 (Must): Transactional booking creation prevents two customers from booking the same unavailable slot.",
+            RequirementStatus.CONFIRMED,
+            _ev(t, "FR-05 (Must): The system prevents two customers from booking the same unavailable slot."),
+        ),
+        _req(
+            "r6", "pulse-fr06-notifications", RequirementCategory.FEATURE,
+            "FR-06 (Should): Customers receive a booking confirmation email and a reminder approximately 24 hours before the appointment.",
+            RequirementStatus.CONFIRMED,
+            _ev(t, "FR-06 (Should): Customers receive a booking confirmation email and a reminder approximately 24 hours before the appointment."),
             modality="preferred",
+        ),
+        _req(
+            "r7", "pulse-fr07-cancellation", RequirementCategory.FEATURE,
+            "FR-07 (Should): Customers can cancel bookings up to 24 hours before start time; owners can configure a cancellation policy.",
+            RequirementStatus.UNCLEAR,
+            _ev(t, "FR-07 (Should): Customers can cancel a booking up to 24 hours before its start time. The owner can configure a cancellation policy."),
+            modality="preferred",
+            confidence=0.82,
             ver_state="uncertain",
-            change_type="new",
         ),
         _req(
-            "r7", "pulse-cancellation", RequirementCategory.CONSTRAINT,
-            "Booking cancellation and rescheduling rules have not been specified.",
-            RequirementStatus.MISSING,
-            [],
-            modality="undecided",
-            change_type="new",
+            "r8", "pulse-fr08-owner-status", RequirementCategory.FEATURE,
+            "FR-08 (Must): Business owners can view, filter, and update appointment status (pending, confirmed, completed, or cancelled).",
+            RequirementStatus.CONFIRMED,
+            _ev(t, "FR-08 (Must): Owners can view, filter and update appointment status: pending, confirmed, completed or cancelled."),
         ),
         _req(
-            "r8", "pulse-budget", RequirementCategory.CONSTRAINT,
-            "The project budget has not been specified.",
+            "r9", "pulse-fr09-admin-accounts", RequirementCategory.FEATURE,
+            "FR-09 (Should): Platform administrators can view, manage, and suspend business accounts violating platform rules.",
+            RequirementStatus.CONFIRMED,
+            _ev(t, "FR-09 (Should): An administrator can view and manage business accounts."),
+            modality="preferred",
+        ),
+        _req(
+            "r10", "pulse-fr10-responsive-web", RequirementCategory.CONSTRAINT,
+            "FR-10 (Must): Responsive web application supporting current desktop and mobile browsers without training.",
+            RequirementStatus.CONFIRMED,
+            _ev(t, "FR-10 (Must): The application works on current desktop and mobile browsers."),
+        ),
+        _req(
+            "r11", "pulse-accounts-rbac", RequirementCategory.FEATURE,
+            "Customer and business-owner registration, sign-in, password reset, and role-based permissions with strict tenant isolation.",
+            RequirementStatus.CONFIRMED,
+            _ev(t, "Accounts: customer and business-owner registration, sign-in, password reset and role-based permissions."),
+        ),
+        _req(
+            "r12", "pulse-nfr-security-privacy", RequirementCategory.CONSTRAINT,
+            "Security & privacy: users access only their own account/business data, passwords are securely hashed, and only booking-necessary PII is collected.",
+            RequirementStatus.CONFIRMED,
+            _ev(t, "Security: users must only access data belonging to their own account or business; passwords must be securely hashed."),
+        ),
+        _req(
+            "r13", "pulse-nfr-maintainability", RequirementCategory.CONSTRAINT,
+            "Maintainability: modular architecture, documented API contracts, and automated tests for critical booking rules.",
+            RequirementStatus.CONFIRMED,
+            _ev(t, "Maintainability: use a modular architecture, documented API contracts and automated tests for critical booking rules."),
+        ),
+        _req(
+            "r14", "pulse-out-of-scope-r1", RequirementCategory.CONSTRAINT,
+            "Excluded from Release 1: native iOS/Android apps, recurring appointments, subscriptions, advanced analytics, multi-location inventory, and automated marketing campaigns.",
+            RequirementStatus.CONFIRMED,
+            _ev(t, "Not included in the first release: native iOS/Android apps, recurring appointments, subscriptions, advanced analytics, multi-location inventory and automated marketing campaigns."),
+            polarity="negative",
+        ),
+        _req(
+            "r15", "pulse-timeline-5weeks", RequirementCategory.DEADLINE,
+            "Target initial release in 5 weeks: Week 1 design/data model, Weeks 2-3 core auth/booking, Week 4 dashboard/notifications, Week 5 QA/handover.",
+            RequirementStatus.CONFIRMED,
+            _ev(t, "Target Release: Initial release in 5 weeks"),
+        ),
+        _req(
+            "r16", "pulse-open-q-confirmation-mode", RequirementCategory.FEATURE,
+            "Unresolved: whether new bookings are confirmed automatically or require explicit business-owner approval.",
             RequirementStatus.MISSING,
-            [],
+            _ev(t, "Should bookings be confirmed automatically or require owner approval?"),
             modality="undecided",
-            change_type="new",
+            confidence=0.65,
+            ver_state="uncertain",
+        ),
+        _req(
+            "r17", "pulse-open-q-timezone", RequirementCategory.CONSTRAINT,
+            "Unresolved: which time zone governs each business's working hours and available booking slots.",
+            RequirementStatus.MISSING,
+            _ev(t, "Which time zone should govern each business's availability?"),
+            modality="undecided",
+            confidence=0.65,
+            ver_state="uncertain",
+        ),
+        _req(
+            "r18", "pulse-open-q-guest-booking", RequirementCategory.FEATURE,
+            "Unresolved: whether customers can submit a booking as a guest without creating an account.",
+            RequirementStatus.MISSING,
+            _ev(t, "Should customers be allowed to book without creating an account?"),
+            modality="undecided",
+            confidence=0.65,
+            ver_state="uncertain",
         ),
     ]
+
     s1_questions = [
         ClarificationQuestion(
-            id="q-cancel",
-            question="Can customers cancel or reschedule bookings, and under what rules?",
+            id="pq-confirmation-mode",
+            question="Should bookings be confirmed automatically or require owner approval?",
             priority=1,
-            requirement_ids=["r7"],
-            reason="Cancellation rules directly affect booking state transitions and email triggers.",
+            requirement_ids=["pulse-open-q-confirmation-mode"],
+            reason="Raised in Section 7 of the Pulse PDF; affects booking status workflow (pending vs confirmed) and confirmation email timing.",
             ambiguity="missing",
             blocking=True,
-            suggested_format="Specify the cancellation window, fees, and owner override policy.",
+            suggested_format="Select one confirmation mode.",
+            answer_spec=ClarificationAnswerSpec(
+                question_type="single_choice",
+                options=[
+                    ClarificationOptionSpec(id="auto_confirm", label="Confirm automatically when a slot is available"),
+                    ClarificationOptionSpec(id="owner_approval", label="Require business owner approval (starts as pending)"),
+                    ClarificationOptionSpec(id="configurable", label="Configurable per business"),
+                ],
+                validation_config=ClarificationValidationSpec(allow_other=True, allow_unsure=True),
+            ),
         ),
         ClarificationQuestion(
-            id="q-deadline",
-            question="What is the exact target launch date, including the year?",
+            id="pq-timezone",
+            question="Which time zone should govern each business's availability?",
             priority=1,
-            requirement_ids=["r6"],
-            reason="'Approximately six weeks' is ambiguous without a firm anchor date.",
+            requirement_ids=["pulse-open-q-timezone"],
+            reason="Raised in Section 7 of the Pulse PDF; determines slot generation, reminders (24h prior), and cancellation cutoffs.",
+            ambiguity="missing",
+            blocking=True,
+            suggested_format="Select how availability time zones should work.",
+            answer_spec=ClarificationAnswerSpec(
+                question_type="single_choice",
+                options=[
+                    ClarificationOptionSpec(id="business_tz", label="Each business configures its own time zone"),
+                    ClarificationOptionSpec(id="single_default_tz", label="Single default platform time zone for Release 1"),
+                    ClarificationOptionSpec(id="viewer_tz_convert", label="Store in business time zone and display in customer's local time zone"),
+                ],
+                validation_config=ClarificationValidationSpec(allow_other=True, allow_unsure=True),
+            ),
+        ),
+        ClarificationQuestion(
+            id="pq-late-cancellation",
+            question="What should happen when a customer cancels inside the 24-hour window?",
+            priority=1,
+            requirement_ids=["pulse-fr07-cancellation"],
+            reason="Raised in Section 7 of the Pulse PDF; FR-07 allows cancellation up to 24h prior, but inside-24h handling is undefined.",
             ambiguity="unclear",
             blocking=True,
-            suggested_format="Date in YYYY-MM-DD format.",
+            suggested_format="Describe or select the expected late-cancellation rule.",
+            answer_spec=ClarificationAnswerSpec(
+                question_type="single_choice",
+                options=[
+                    ClarificationOptionSpec(id="block_contact_owner", label="Block self-service cancellation and ask customer to contact the owner"),
+                    ClarificationOptionSpec(id="allow_flagged", label="Allow cancellation but mark it as late for owner review"),
+                    ClarificationOptionSpec(id="owner_policy", label="Follow each business owner's custom cancellation policy"),
+                ],
+                validation_config=ClarificationValidationSpec(allow_other=True, allow_unsure=True),
+            ),
         ),
         ClarificationQuestion(
-            id="q-budget",
-            question="What is the maximum budget for the first release?",
-            priority=1,
-            requirement_ids=["r8"],
-            reason="Budget determines infrastructure and third-party service choices.",
+            id="pq-guest-booking",
+            question="Should customers be allowed to book without creating an account?",
+            priority=2,
+            requirement_ids=["pulse-open-q-guest-booking"],
+            reason="Raised in Section 7 of the Pulse PDF; changes the customer onboarding flow, security rules, and booking management UX.",
             ambiguity="missing",
             blocking=True,
-            suggested_format="Single amount or range with currency.",
+            suggested_format="Choose Yes or No.",
+            answer_spec=ClarificationAnswerSpec(
+                question_type="boolean",
+            ),
         ),
         ClarificationQuestion(
-            id="q-landing",
-            question="What visual style and pricing tiers should the landing page display?",
-            priority=2,
-            requirement_ids=["r4"],
-            reason="'Modern' is subjective and pricing tiers are not defined.",
+            id="pq-reminder-window",
+            question="How early should the email provider credentials and sender domain be ready before Week 4?",
+            priority=3,
+            requirement_ids=["pulse-fr06-notifications"],
+            reason="FR-06 requires confirmation and ~24h reminder emails in Week 4; sender verification can take time.",
             ambiguity="unclear",
             blocking=False,
-            suggested_format="Brand references and pricing tier summary.",
+            suggested_format="Provide any email provider preference or notes.",
+            answer_spec=ClarificationAnswerSpec(
+                question_type="short_text",
+            ),
         ),
     ]
+
     s1_tasks = [
         ActionTask(
-            id="t1", title="Define booking data model and auth",
-            description="Design PostgreSQL schema for customers, business owners, availability slots, and appointments.",
-            priority=1, depends_on=[], requirement_ids=["r1", "r2"], category="design",
-            explanation="Core scheduling schema unblocks all API and UI work.",
+            id="t1",
+            title="Week 1: Confirm open questions, user flows, data model & prototype",
+            description="Resolve the 4 Section 7 questions, finalize tenant-isolated schema, and deliver clickable booking flow prototype.",
+            category="discovery",
+            priority=1,
+            requirement_ids=["pulse-open-q-confirmation-mode", "pulse-open-q-timezone", "pulse-fr07-cancellation", "pulse-open-q-guest-booking"],
+            depends_on=[],
+            blocked_by_question_ids=["pq-confirmation-mode", "pq-timezone", "pq-late-cancellation", "pq-guest-booking"],
+            status="blocked",
+            phase="Week 1",
         ),
         ActionTask(
-            id="t2", title="Build customer registration and booking API",
-            description="Implement account registration, appointment creation, and booking management endpoints.",
-            priority=1, depends_on=["t1"], requirement_ids=["r1"], category="build",
-            explanation="Delivers core customer scheduling flow.",
+            id="t2",
+            title="Weeks 2–3: Auth, RBAC, business profiles & service management",
+            description="Implement customer/owner/admin registration, sign-in, password reset, hashed passwords, FR-01 profiles, and FR-02 services.",
+            category="build",
+            priority=1,
+            requirement_ids=["pulse-accounts-rbac", "pulse-fr01-business-profile", "pulse-fr02-services", "pulse-nfr-security-privacy"],
+            depends_on=["t1"],
+            blocked_by_question_ids=[],
+            status="blocked",
+            phase="Weeks 2–3",
         ),
         ActionTask(
-            id="t3", title="Build owner availability dashboard",
-            description="Create responsive dashboard for owners to define time slots and inspect bookings.",
-            priority=1, depends_on=["t1"], requirement_ids=["r2", "r5"], category="build",
-            explanation="Enables business owners to manage schedules.",
+            id="t3",
+            title="Weeks 2–3: Availability engine & transactional slot booking",
+            description="Build weekly hours and unavailable dates (FR-03), public slot discovery (FR-04), and transactional double-booking prevention (FR-05).",
+            category="build",
+            priority=1,
+            requirement_ids=["pulse-fr03-availability", "pulse-fr04-customer-booking", "pulse-fr05-no-double-booking"],
+            depends_on=["t2"],
+            blocked_by_question_ids=["pq-timezone", "pq-guest-booking"],
+            status="blocked",
+            phase="Weeks 2–3",
         ),
         ActionTask(
-            id="t4", title="Integrate email notification triggers",
-            description="Send transactional email notifications on booking events.",
-            priority=2, depends_on=["t2"], requirement_ids=["r3"], category="integration",
-            blocked=True, blocked_reason="Clarify cancellation and reminder rules before finalizing email templates.",
-            blocking_clarification_ids=["q-cancel"],
+            id="t4",
+            title="Week 4: Owner dashboard, status management & admin panel",
+            description="Implement daily/weekly views, booking filter/status updates (FR-08), cancellation policy (FR-07), and admin business management (FR-09).",
+            category="build",
+            priority=2,
+            requirement_ids=["pulse-fr08-owner-status", "pulse-fr07-cancellation", "pulse-fr09-admin-accounts"],
+            depends_on=["t3"],
+            blocked_by_question_ids=["pq-late-cancellation"],
+            status="blocked",
+            phase="Week 4",
         ),
         ActionTask(
-            id="t5", title="Build responsive landing page with pricing and waitlist",
-            description="Implement marketing landing page, pricing section, and waitlist capture form.",
-            priority=2, depends_on=[], requirement_ids=["r4", "r5"], category="build",
-            blocked=True, blocked_reason="Pricing tiers and visual direction need confirmation.",
-            blocking_clarification_ids=["q-landing"],
+            id="t5",
+            title="Week 4: Confirmation & 24-hour reminder emails",
+            description="Send transactional booking confirmation emails and scheduled ~24-hour reminders (FR-06).",
+            category="build",
+            priority=2,
+            requirement_ids=["pulse-fr06-notifications"],
+            depends_on=["t3"],
+            blocked_by_question_ids=[],
+            status="blocked",
+            phase="Week 4",
+        ),
+        ActionTask(
+            id="t6",
+            title="Week 5: Automated booking tests, responsive QA & handover",
+            description="Verify FR-10 desktop/mobile browsers, concurrency tests for FR-05, API contract docs, deployment prep, and client walkthrough.",
+            category="testing",
+            priority=2,
+            requirement_ids=["pulse-fr10-responsive-web", "pulse-nfr-maintainability", "pulse-timeline-5weeks"],
+            depends_on=["t4", "t5"],
+            blocked_by_question_ids=[],
+            status="blocked",
+            phase="Week 5",
         ),
     ]
+
     s1_brief = (
-        "# Pulse — Product Development Workspace\n\n"
-        "## Confirmed scope\n\n"
-        "- Responsive SaaS scheduling web application for small businesses (mobile and desktop browsers).\n"
-        "- Customer registration, appointment creation, and booking management.\n"
-        "- Business owner dashboard for managing availability.\n"
-        "- Email notifications.\n\n"
-        "## Needs clarification\n\n"
-        "- Exact launch date (currently estimated as approximately six weeks).\n"
-        "- Landing page visual direction and pricing tiers.\n"
-        "- Cancellation/rescheduling policy.\n"
-        "- Release budget.\n"
+        "# Pulse Booking Platform — Client Project Brief\n\n"
+        "**Client:** Pulse Technologies  \n"
+        "**Project Type:** New product development  \n"
+        "**Prepared:** 19 December 2026  \n"
+        "**Target Release:** Initial release in 5 weeks  \n"
+        f"**Source Document:** `{DEMO_PDF_FILENAME}`\n\n"
+        "## 1. Background & Opportunity\n"
+        "A web-based scheduling and booking platform for independent small service businesses (salons, tutors, fitness studios, and consultants) "
+        "to replace manual calls, messaging apps, and spreadsheets with self-service online booking.\n\n"
+        "## 2. Functional Requirements (Release 1)\n"
+        "- **FR-01 (Must):** Business profile creation/editing (name, description, location, contact details).\n"
+        "- **FR-02 (Must):** Service management (title, description, duration, price including free services).\n"
+        "- **FR-03 (Must):** Weekly working hours and specific unavailable dates.\n"
+        "- **FR-04 (Must):** Public slot discovery and booking submission (name, email, phone).\n"
+        "- **FR-05 (Must):** Transactional prevention of overlapping/double-booked slots.\n"
+        "- **FR-06 (Should):** Booking confirmation email and ~24-hour reminder.\n"
+        "- **FR-07 (Should):** Cancellation up to 24 hours prior with configurable owner policy.\n"
+        "- **FR-08 (Must):** Owner view, filter, and update appointment status (`pending`, `confirmed`, `completed`, `cancelled`).\n"
+        "- **FR-09 (Should):** Platform administrator view and management of business accounts.\n"
+        "- **FR-10 (Must):** Responsive support for current desktop and mobile browsers.\n\n"
+        "## 3. Non-Functional Expectations\n"
+        "- **Security:** Tenant-isolated data access and securely hashed passwords.\n"
+        "- **Privacy:** Collect only booking-necessary personal information.\n"
+        "- **Reliability:** Transactional booking creation under concurrent requests.\n"
+        "- **Usability:** Intuitive, mobile-first booking flow requiring no training.\n"
+        "- **Maintainability:** Modular architecture, documented API contracts, and automated tests for booking rules.\n\n"
+        "## 4. Assumptions & Out of Scope (Release 1)\n"
+        "- **Assumptions:** Browser-based first release, English UI, self-managed services/availability per business, email notifications.\n"
+        "- **Excluded:** Native iOS/Android apps, recurring appointments, subscriptions, advanced analytics, multi-location inventory, automated marketing campaigns.\n\n"
+        "## 5. Open Questions Requiring Client Confirmation\n"
+        "1. Should bookings be confirmed automatically or require owner approval?\n"
+        "2. Which time zone should govern each business's availability?\n"
+        "3. What should happen when a customer cancels inside the 24-hour window?\n"
+        "4. Should customers be allowed to book without creating an account?\n\n"
+        "## 6. 5-Week Delivery Milestones\n"
+        "- **Week 1:** Confirm requirements, user flows, data model, and clickable prototype.\n"
+        "- **Weeks 2–3:** Authentication, business profiles, services, availability, and booking flow.\n"
+        "- **Week 4:** Owner dashboard, booking management, email notifications, and responsive behaviour.\n"
+        "- **Week 5:** Testing, bug fixes, deployment prep, handover notes, and walkthrough.\n"
     )
+
     s1_resp = AnalysisResponse(
-        analysis_id="00000000-0000-4000-8000-000000000101",
-        chat_title=CONV1_TITLE,
-        analysis_status="complete",
-        warnings=["Pre-populated demo analysis (no live Gemini call required)."],
-        input=ClientInput(text=CONV1_TEXT, source_id="client_request", project_type="software"),
+        analysis_id="demo-pulse-pdf-v1",
+        chat_title="Pulse Client Brief (PDF)",
+        project_type="software",
+        input=ClientInput(text=PULSE_PDF_TEXT),
         requirements=s1_reqs,
-        extractor_results=[ExtractorResult(extractor="gemini", requirements=s1_reqs)],
+        extractor_results=[
+            ExtractorResult(
+                extractor="gemini",
+                title="Pulse Booking Platform",
+                objective="Deliver a responsive web-based scheduling and booking platform for independent service businesses in 5 weeks.",
+                requirements=s1_reqs,
+            ),
+        ],
         questions=s1_questions,
-        tasks=s1_tasks,
-        stack_candidates=_stacks(["r1", "r2", "r3", "r5"]),
         brief_markdown=s1_brief,
-        verification=VerificationReport(status="needs_review", limitations=["Demo baseline fixture."], semantic_available=False),
+        tasks=s1_tasks,
+        stack_candidates=_stacks([r.id for r in s1_reqs]),
+        warnings=[
+            "4 open questions from Section 7 of the Pulse PDF must be resolved in Week 1 before locking the booking state machine.",
+            "5-week initial release timeline is tight if email sender verification or policy rules are delayed.",
+        ],
+        verification=VerificationReport(
+            status="passed",
+            limitations=["Seeded from the attached Pulse Technologies Client Project Brief PDF (19 December 2026)."],
+            semantic_available=False,
+        ),
     )
 
     s1_ledger = [
         ProjectRequirementRecord(
-            stable_id=r.stable_id,
+            stable_id=r.stable_id or r.id,
             requirement=r,
-            lifecycle="review" if r.status != RequirementStatus.CONFIRMED else "active",
-            review_reason="Needs client clarification." if r.status != RequirementStatus.CONFIRMED else "",
-            history=[{"analysis_id": s1_resp.analysis_id, "requirement_id": r.id, "statement": r.statement, "status": r.status.value, "evidence": [e.model_dump(mode="json") for e in r.evidence], "change": "new"}],
+            lifecycle="review" if r.status in {RequirementStatus.MISSING, RequirementStatus.UNCLEAR} else "active",
+            review_reason="Open question from Pulse PDF Section 7" if r.status == RequirementStatus.MISSING else ("Cancellation inside 24h needs clarification" if r.status == RequirementStatus.UNCLEAR else ""),
+            history=[{
+                "analysis_id": s1_resp.analysis_id,
+                "requirement_id": r.id,
+                "statement": r.statement,
+                "status": r.status.value,
+                "evidence": [e.model_dump(mode="json") for e in r.evidence],
+                "change": "new",
+            }],
         ).model_dump(mode="json")
         for r in s1_reqs
     ]
 
-    # --- STAGE 2: Booking and Payment Updates ---
+    # --- STAGE 2: Clearly Labeled SIMULATED Change Example for Version Tracker Comparison ---
+    st = SIMULATED_UPDATE_TEXT
     s2_reqs = [
         _req(
-            "r1", "pulse-cancellation", RequirementCategory.CONSTRAINT,
-            "Customers may cancel bookings up to 24 hours before the appointment, and business owners can define their own cancellation policy.",
+            "r16", "pulse-open-q-confirmation-mode", RequirementCategory.FEATURE,
+            "[Simulated] Bookings support configurable confirmation mode per business, defaulting to automatic confirmation.",
             RequirementStatus.CONFIRMED,
-            _ev(CONV2_TEXT, "Customers should be able to cancel bookings up to 24 hours before the appointment. Business owners need to define their own cancellation policy."),
+            _ev(st, "1. Bookings should support configurable confirmation mode per business, defaulting to automatic confirmation."),
             change_type="clarified",
         ),
         _req(
-            "r2", "pulse-email", RequirementCategory.FEATURE,
-            "Send booking confirmation emails and automated reminders 24 hours before appointments.",
+            "r17", "pulse-open-q-timezone", RequirementCategory.CONSTRAINT,
+            "[Simulated] Each business configures its own IANA time zone to govern working hours and slot display.",
             RequirementStatus.CONFIRMED,
-            _ev(CONV2_TEXT, "We also want customers to receive booking confirmation emails and reminders 24 hours before appointments."),
+            _ev(st, "2. Each business sets its own IANA time zone to govern working hours and available slot display."),
             change_type="clarified",
         ),
         _req(
-            "r3", "pulse-payments", RequirementCategory.FEATURE,
-            "Support online payments via a payment gateway, covering both free and paid bookings.",
+            "r7", "pulse-fr07-cancellation", RequirementCategory.FEATURE,
+            "[Simulated] FR-07 clarified: inside the 24-hour window, self-service cancellation is disabled and customers are directed to contact the business owner.",
             RequirementStatus.CONFIRMED,
-            _ev(CONV2_TEXT, "We now want to support online payments using a payment gateway. The system should support both free and paid bookings."),
-            change_type="new",
+            _ev(st, "3. Customers attempting to cancel inside the 24-hour window are shown the business's cancellation policy and prompted to contact the owner directly (no automatic self-service cancellation)."),
+            change_type="clarified",
+            modality="preferred",
         ),
         _req(
-            "r4", "pulse-gcal", RequirementCategory.FEATURE,
-            "Support Google Calendar synchronization (nice-to-have, not essential for first release).",
+            "r18", "pulse-open-q-guest-booking", RequirementCategory.FEATURE,
+            "[Simulated] Customers may book as guests without creating an account, with an optional account prompt after confirmation.",
             RequirementStatus.CONFIRMED,
-            _ev(CONV2_TEXT, "We would also like Google Calendar synchronization, although it is not essential for the first release."),
-            modality="optional",
-            change_type="new",
+            _ev(st, "4. Customers may book as guests without creating an account, with an optional account creation prompt after confirmation."),
+            change_type="clarified",
         ),
     ]
-    s2_questions = [
-        ClarificationQuestion(
-            id="q-gateway",
-            question="Which payment gateway should be integrated (for example Stripe or Razorpay)?",
-            priority=1,
-            requirement_ids=["r3"],
-            reason="Online payments require selecting a gateway and refund workflow.",
-            ambiguity="missing",
-            blocking=True,
-            suggested_format="Provider name and supported currencies.",
-        ),
-        ClarificationQuestion(
-            id="q-gcal",
-            question="Should Google Calendar sync be two-way or one-way export only?",
-            priority=3,
-            requirement_ids=["r4"],
-            reason="Two-way conflict handling adds significant scope.",
-            ambiguity="unclear",
-            blocking=False,
-            suggested_format="One-way or two-way sync.",
-        ),
-    ]
-    s2_tasks = [
-        ActionTask(
-            id="t1", title="Implement cancellation policy engine",
-            description="Support per-owner cancellation policies and the default 24-hour customer cancellation window.",
-            priority=1, depends_on=[], requirement_ids=["r1"], category="build",
-        ),
-        ActionTask(
-            id="t2", title="Add confirmation and 24h reminder emails",
-            description="Schedule booking confirmation emails immediately and reminder emails 24 hours prior to appointment.",
-            priority=1, depends_on=["t1"], requirement_ids=["r2"], category="integration",
-        ),
-        ActionTask(
-            id="t3", title="Integrate online payment gateway",
-            description="Support free and paid bookings with payment checkout and webhook reconciliation.",
-            priority=2, depends_on=["t1"], requirement_ids=["r3"], category="integration",
-            blocked=True, blocked_reason="Payment gateway selection pending.",
-            blocking_clarification_ids=["q-gateway"],
-        ),
-        ActionTask(
-            id="t4", title="Optional Google Calendar sync",
-            description="Evaluate OAuth calendar sync once core bookings are stable.",
-            priority=3, depends_on=["t2"], requirement_ids=["r4"], category="integration",
-            conditional=True, preference=True,
-        ),
-    ]
+
     s2_brief = (
-        "# Pulse — Booking & Payment Updates\n\n"
-        "## Updated scope\n\n"
-        "- Customer cancellations allowed up to 24 hours before appointments.\n"
-        "- Owners can define custom cancellation policies.\n"
-        "- Confirmation emails plus automated 24-hour reminders.\n"
-        "- Online payments supporting both free and paid bookings.\n\n"
-        "## Optional\n\n"
-        "- Google Calendar synchronization (not essential for Release 1).\n"
-    )
-    s2_resp = AnalysisResponse(
-        analysis_id="00000000-0000-4000-8000-000000000202",
-        chat_title=CONV2_TITLE,
-        analysis_status="complete",
-        warnings=["Pre-populated demo analysis (no live Gemini call required)."],
-        input=ClientInput(text=CONV2_TEXT, source_id="client_request", project_type="software"),
-        requirements=s2_reqs,
-        extractor_results=[ExtractorResult(extractor="gemini", requirements=s2_reqs)],
-        questions=s2_questions,
-        tasks=s2_tasks,
-        stack_candidates=_stacks(["r1", "r2", "r3"], include_payments=True),
-        brief_markdown=s2_brief,
-        verification=VerificationReport(status="passed", limitations=["Demo fixture."], semantic_available=False),
+        "# Pulse Booking Platform — [Simulated] Post-Clarification Update\n\n"
+        "> **Simulated change notice:** This stage simulates client answers to Section 7 of the Pulse PDF "
+        "to demonstrate BriefReady's Version Tracker comparison. It is not part of the original attached PDF.\n\n"
+        "## Simulated Resolutions\n"
+        "- **Confirmation mode:** Configurable per business; defaults to automatic confirmation.\n"
+        "- **Time zones:** Per-business IANA time zone governs availability and slot display.\n"
+        "- **Late cancellations (<24h):** Self-service disabled; customers are shown the policy and prompted to contact the owner.\n"
+        "- **Guest booking:** Enabled without requiring an account, with optional post-booking signup.\n"
     )
 
-    # Evolve ledger from s1 -> s2
+    s2_resp = AnalysisResponse(
+        analysis_id="demo-pulse-simulated-v2",
+        chat_title=SIMULATED_UPDATE_TITLE,
+        project_type="software",
+        input=ClientInput(text=SIMULATED_UPDATE_TEXT),
+        requirements=s2_reqs,
+        extractor_results=[
+            ExtractorResult(
+                extractor="gemini",
+                title="Pulse Booking Platform — [Simulated] Scope Decisions",
+                objective="Demonstrate Version Tracker requirement evolution after resolving the 4 open questions from the Pulse PDF.",
+                requirements=s2_reqs,
+            ),
+        ],
+        questions=[],
+        brief_markdown=s2_brief,
+        tasks=[],
+        stack_candidates=_stacks([r.id for r in s1_reqs]),
+        warnings=[
+            "SIMULATED DATA: Represents hypothetical answers to Section 7 open questions for Version Tracker comparison demo only.",
+        ],
+        verification=VerificationReport(
+            status="passed",
+            limitations=["Simulated comparison snapshot; original baseline is V1 from the attached Pulse PDF."],
+            semantic_available=False,
+        ),
+    )
+
     s2_ledger_by_id = {item["stable_id"]: ProjectRequirementRecord.model_validate(item) for item in s1_ledger}
     for r in s2_reqs:
-        if r.stable_id in s2_ledger_by_id:
-            rec = s2_ledger_by_id[r.stable_id]
-            rec.requirement = r
-            rec.lifecycle = "active"
-            rec.review_reason = ""
-            rec.history.append({"analysis_id": s2_resp.analysis_id, "requirement_id": r.id, "statement": r.statement, "status": r.status.value, "evidence": [e.model_dump(mode="json") for e in r.evidence], "change": "clarified"})
-        else:
-            s2_ledger_by_id[r.stable_id] = ProjectRequirementRecord(
-                stable_id=r.stable_id,
-                requirement=r,
-                lifecycle="active",
-                history=[{"analysis_id": s2_resp.analysis_id, "requirement_id": r.id, "statement": r.statement, "status": r.status.value, "evidence": [e.model_dump(mode="json") for e in r.evidence], "change": "new"}],
-            )
+        sid = r.stable_id or r.id
+        rec = s2_ledger_by_id[sid]
+        rec.requirement = r
+        rec.lifecycle = "active"
+        rec.review_reason = ""
+        rec.history.append({
+            "analysis_id": s2_resp.analysis_id,
+            "requirement_id": r.id,
+            "statement": r.statement,
+            "status": r.status.value,
+            "evidence": [e.model_dump(mode="json") for e in r.evidence],
+            "change": r.change_type or "modified",
+        })
     s2_ledger = [rec.model_dump(mode="json") for rec in s2_ledger_by_id.values()]
-
-    # --- STAGE 3: Final Scope Adjustments ---
-    s3_reqs = [
-        _req(
-            "r1", "pulse-payments-deferred", RequirementCategory.FEATURE,
-            "Online payments are deferred to Release 2 (out of scope for Release 1).",
-            RequirementStatus.CONFIRMED,
-            _ev(CONV3_TEXT, "Online payments are still important but can be introduced in the second release."),
-            modality="optional",
-            change_type="possible_change",
-        ),
-        _req(
-            "r2", "pulse-gcal", RequirementCategory.FEATURE,
-            "Google Calendar synchronization is moved to a later phase.",
-            RequirementStatus.CONFIRMED,
-            _ev(CONV3_TEXT, "Google Calendar synchronization should also move to a later phase."),
-            modality="optional",
-            change_type="clarified",
-        ),
-        _req(
-            "r3", "pulse-admin", RequirementCategory.FEATURE,
-            "Provide an administrative dashboard for internal staff to manage business accounts.",
-            RequirementStatus.CONFIRMED,
-            _ev(CONV3_TEXT, "We need an administrative dashboard where our internal team can manage business accounts."),
-            change_type="new",
-        ),
-        _req(
-            "r4", "pulse-rbac", RequirementCategory.FEATURE,
-            "Implement role-based access control (RBAC) across customer, owner, and admin roles.",
-            RequirementStatus.CONFIRMED,
-            _ev(CONV3_TEXT, "We also need role-based access control."),
-            change_type="new",
-        ),
-        _req(
-            "r5", "pulse-deadline", RequirementCategory.DEADLINE,
-            "Launch date moved forward by one week (approximately five weeks from project start); prioritize core booking experience.",
-            RequirementStatus.CONFIRMED,
-            _ev(CONV3_TEXT, "The launch date has been moved forward by one week, so please prioritize the core booking experience."),
-            modality="required",
-            change_type="possible_change",
-        ),
-    ]
-    s3_questions = [
-        ClarificationQuestion(
-            id="q-rbac",
-            question="Which specific actions should each admin role be allowed to perform (suspend account, impersonate, view billing)?",
-            priority=2,
-            requirement_ids=["r4"],
-            reason="Fine-grained RBAC permissions prevent over-broad admin access.",
-            ambiguity="unclear",
-            blocking=False,
-            suggested_format="Permission matrix by role.",
-        ),
-    ]
-    s3_tasks = [
-        ActionTask(
-            id="t1", title="Prioritize core booking flow and owner dashboard",
-            description="Deliver core registration, appointments, availability, cancellation policy, and 24h email reminders within the tightened 5-week schedule.",
-            priority=1, depends_on=[], requirement_ids=["r5"], category="build",
-        ),
-        ActionTask(
-            id="t2", title="Implement role-based access control (RBAC)",
-            description="Enforce customer, business owner, and internal admin permissions on all API routes.",
-            priority=1, depends_on=["t1"], requirement_ids=["r4"], category="build",
-        ),
-        ActionTask(
-            id="t3", title="Build internal administrative dashboard",
-            description="Allow internal team to list, inspect, and manage business accounts.",
-            priority=2, depends_on=["t2"], requirement_ids=["r3"], category="build",
-        ),
-        ActionTask(
-            id="t4", title="Launch readiness & QA for tightened deadline",
-            description="End-to-end verification of booking, email, and RBAC flows before the 5-week launch target.",
-            priority=1, depends_on=["t1", "t2", "t3"], requirement_ids=["r5"], category="launch",
-        ),
-    ]
-    s3_brief = (
-        "# Pulse — Final Release 1 Scope\n\n"
-        "## Release 1 (Prioritized — 5 weeks)\n\n"
-        "- Core booking management and customer registration.\n"
-        "- Business owner availability dashboard and custom cancellation policies.\n"
-        "- Booking confirmation emails and 24-hour reminders.\n"
-        "- Internal administrative dashboard for business account management.\n"
-        "- Role-based access control (RBAC).\n\n"
-        "## Deferred to Release 2\n\n"
-        "- Online payments via payment gateway.\n"
-        "- Google Calendar synchronization.\n"
-    )
-    s3_resp = AnalysisResponse(
-        analysis_id="00000000-0000-4000-8000-000000000303",
-        chat_title=CONV3_TITLE,
-        analysis_status="complete",
-        warnings=["Pre-populated demo analysis (no live Gemini call required)."],
-        input=ClientInput(text=CONV3_TEXT, source_id="client_request", project_type="software"),
-        requirements=s3_reqs,
-        extractor_results=[ExtractorResult(extractor="gemini", requirements=s3_reqs)],
-        questions=s3_questions,
-        tasks=s3_tasks,
-        stack_candidates=_stacks(["r3", "r4", "r5"], include_rbac=True),
-        brief_markdown=s3_brief,
-        verification=VerificationReport(status="passed", limitations=["Demo fixture."], semantic_available=False),
-    )
-
-    # Evolve ledger from s2 -> s3 with explicit supersession of payments
-    s3_ledger_by_id = {item["stable_id"]: ProjectRequirementRecord.model_validate(item) for item in s2_ledger}
-    for r in s3_reqs:
-        if r.stable_id == "pulse-payments-deferred":
-            old_pay = s3_ledger_by_id["pulse-payments"]
-            old_pay.lifecycle = "superseded"
-            old_pay.superseded_by = "pulse-payments-deferred"
-            old_pay.history.append({"analysis_id": s3_resp.analysis_id, "requirement_id": r.id, "statement": r.statement, "status": r.status.value, "evidence": [e.model_dump(mode="json") for e in r.evidence], "change": "superseded"})
-            s3_ledger_by_id[r.stable_id] = ProjectRequirementRecord(
-                stable_id=r.stable_id,
-                requirement=r,
-                lifecycle="active",
-                history=[{"analysis_id": s3_resp.analysis_id, "requirement_id": r.id, "statement": r.statement, "status": r.status.value, "evidence": [e.model_dump(mode="json") for e in r.evidence], "change": "new"}],
-            )
-        elif r.stable_id in s3_ledger_by_id:
-            rec = s3_ledger_by_id[r.stable_id]
-            rec.requirement = r
-            rec.lifecycle = "active"
-            rec.review_reason = ""
-            rec.history.append({"analysis_id": s3_resp.analysis_id, "requirement_id": r.id, "statement": r.statement, "status": r.status.value, "evidence": [e.model_dump(mode="json") for e in r.evidence], "change": "modified"})
-        else:
-            s3_ledger_by_id[r.stable_id] = ProjectRequirementRecord(
-                stable_id=r.stable_id,
-                requirement=r,
-                lifecycle="active",
-                history=[{"analysis_id": s3_resp.analysis_id, "requirement_id": r.id, "statement": r.statement, "status": r.status.value, "evidence": [e.model_dump(mode="json") for e in r.evidence], "change": "new"}],
-            )
-    s3_ledger = [rec.model_dump(mode="json") for rec in s3_ledger_by_id.values()]
 
     return [
         {
-            "title": CONV1_TITLE,
-            "text": CONV1_TEXT,
+            "title": "Pulse Client Brief (PDF)",
+            "text": PULSE_PDF_TEXT,
             "response": s1_resp,
             "ledger": s1_ledger,
             "trigger": "initial_analysis",
-            "version_title": "V1 — Initial Requirements",
-            "version_description": "Initial booking, owner dashboard, email notifications, and landing page scope.",
-            "extra_brief": (
-                s1_brief
-                + "\n## Editor note\n\n"
-                "- Saved revision demonstrating BriefVersion history inside Conversation 1.\n"
-            ),
-        },
-        {
-            "title": CONV2_TITLE,
-            "text": CONV2_TEXT,
-            "response": s2_resp,
-            "ledger": s2_ledger,
-            "trigger": "project_analysis",
-            "version_title": "V2 — Booking and Payments",
-            "version_description": "Added 24-hour cancellation rules, reminder emails, online payments, and optional Google Calendar sync.",
+            "version_title": "V1 — Pulse Client Brief (PDF Baseline)",
+            "version_description": "Authoritative baseline extracted from pulse-booking-platform-client-brief.pdf (FR-01–FR-10, NFRs, assumptions, and 4 open questions).",
             "extra_brief": None,
         },
         {
-            "title": CONV3_TITLE,
-            "text": CONV3_TEXT,
-            "response": s3_resp,
-            "ledger": s3_ledger,
+            "title": SIMULATED_UPDATE_TITLE,
+            "text": SIMULATED_UPDATE_TEXT,
+            "response": s2_resp,
+            "ledger": s2_ledger,
             "trigger": "project_analysis",
-            "version_title": "V3 — Revised Launch Scope",
-            "version_description": "Deferred payments and calendar sync; added admin dashboard, RBAC, and accelerated 5-week launch.",
+            "version_title": "V2 — [Simulated] Post-Clarification Decisions",
+            "version_description": "Simulated comparison version resolving the 4 open questions from Section 7 (clearly marked as simulated for demo purposes).",
             "extra_brief": None,
         },
     ]

@@ -18,6 +18,7 @@ import type {
   ApplyPreviewResponse,
   ApplySubmissionResponse,
   ClarificationAnswerValue,
+  ClarificationFormSource,
   DeveloperSubmissionResponse,
   FormResponse,
   FormSummary,
@@ -28,7 +29,7 @@ import type {
 interface Props {
   open: boolean
   onClose: () => void
-  projectId: string
+  source: ClarificationFormSource
   chatId?: string
   onEditDraft: (formId: string) => void
   onApplied?: () => void
@@ -89,11 +90,12 @@ function formatAnswerValue(question: QuestionResponse, value: ClarificationAnswe
 export function ClarificationFormManager({
   open,
   onClose,
-  projectId,
+  source,
   chatId,
   onEditDraft,
   onApplied,
 }: Props) {
+  const isStandalone = source.kind === 'chat'
   const [forms, setForms] = useState<FormSummary[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -120,14 +122,14 @@ export function ClarificationFormManager({
     setLoading(true)
     setError('')
     try {
-      const list = await clarificationFormApi.listProjectForms(projectId)
+      const list = await clarificationFormApi.listFormsForSource(source)
       setForms(list)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load clarification forms.')
     } finally {
       setLoading(false)
     }
-  }, [projectId])
+  }, [source])
 
   useEffect(() => {
     if (!open) return
@@ -308,8 +310,12 @@ export function ClarificationFormManager({
       title={activeForm ? `Responses: ${activeForm.title}` : 'Client Clarification Forms'}
       subtitle={
         activeForm
-          ? 'Review client answers and apply verified clarifications to your project.'
-          : 'Manage draft and published clarification forms for this project.'
+          ? (isStandalone
+              ? 'Review client answers submitted for this standalone chat.'
+              : 'Review client answers and apply verified clarifications to your project.')
+          : (isStandalone
+              ? 'Manage draft and published clarification forms for this standalone chat.'
+              : 'Manage draft and published clarification forms for this project.')
       }
     >
       {error && <p className="br-inline-error" role="alert">{error}</p>}
@@ -409,14 +415,21 @@ export function ClarificationFormManager({
                           ? 'Mark unreviewed'
                           : 'Mark as reviewed'}
                       </button>
-                      <button
-                        type="button"
-                        className="primary-button"
-                        onClick={() => void handleLoadApplyPreview()}
-                      >
-                        <Sparkles size={14} aria-hidden /> Review & apply to project
-                      </button>
+                      {!isStandalone && (
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={() => void handleLoadApplyPreview()}
+                        >
+                          <Sparkles size={14} aria-hidden /> Review & apply to project
+                        </button>
+                      )}
                     </div>
+                    {isStandalone && (
+                      <p className="cf-help-text">
+                        Standalone chats do not have a project requirement ledger. You can review and save notes on client responses here.
+                      </p>
+                    )}
                   </div>
 
                   {applyPreview && (
@@ -507,7 +520,11 @@ export function ClarificationFormManager({
           {loading ? (
             <p className="cf-builder-loading">Loading forms…</p>
           ) : forms.length === 0 ? (
-            <p className="br-empty">No clarification forms have been created for this project yet.</p>
+            <p className="br-empty">
+              {isStandalone
+                ? 'No clarification forms have been created for this chat yet.'
+                : 'No clarification forms have been created for this project yet.'}
+            </p>
           ) : (
             forms.map((form) => {
               const status = getDisplayStatus(form)

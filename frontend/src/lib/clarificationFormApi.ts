@@ -5,6 +5,7 @@ import type {
   ApplyPreviewResponse,
   ApplySubmissionRequest,
   ApplySubmissionResponse,
+  ClarificationFormSource,
   DeveloperSubmissionResponse,
   FormCreate,
   FormResponse,
@@ -109,12 +110,21 @@ async function publicRequest<T>(
 export interface ClarificationFormApi {
   createForm(input: FormCreate): Promise<FormResponse>
   getFormSuggestions(projectId: string, input: FormSuggestionsRequest): Promise<FormSuggestionsResponse>
+  getChatFormSuggestions(chatId: string, input: FormSuggestionsRequest): Promise<FormSuggestionsResponse>
   generateForm(projectId: string, input: GenerateFormRequest): Promise<FormResponse>
+  generateChatForm(chatId: string, input: GenerateFormRequest): Promise<FormResponse>
+  generateAndPublishProjectForm(projectId: string, input: GenerateFormRequest): Promise<PublishResponse>
+  generateAndPublishChatForm(chatId: string, input: GenerateFormRequest): Promise<PublishResponse>
+  getFormSuggestionsForSource(source: ClarificationFormSource, input: FormSuggestionsRequest): Promise<FormSuggestionsResponse>
+  generateFormForSource(source: ClarificationFormSource, input: GenerateFormRequest): Promise<FormResponse>
+  generateAndPublishFormForSource(source: ClarificationFormSource, input: GenerateFormRequest): Promise<PublishResponse>
   getForm(formId: string): Promise<FormResponse>
   updateForm(formId: string, input: FormUpdate): Promise<FormResponse>
   deleteForm(formId: string): Promise<void>
   duplicateForm(formId: string): Promise<FormResponse>
   listProjectForms(projectId: string): Promise<FormSummary[]>
+  listChatForms(chatId: string): Promise<FormSummary[]>
+  listFormsForSource(source: ClarificationFormSource): Promise<FormSummary[]>
   addQuestion(formId: string, input: QuestionCreate): Promise<QuestionResponse>
   updateQuestion(formId: string, questionId: string, input: QuestionUpdate): Promise<QuestionResponse>
   confirmQuestionLinkage(formId: string, questionId: string): Promise<QuestionResponse>
@@ -140,10 +150,15 @@ export interface PublicClarificationFormApi {
 export function createClarificationFormApi(onUnauthorized?: () => void): ClarificationFormApi {
   const req = <T>(path: string, init?: RequestInit) => privateRequest<T>(path, init, onUnauthorized)
 
-  return {
+  const api: ClarificationFormApi = {
     createForm: (input) => req(FORM_BASE, { method: 'POST', body: JSON.stringify(input) }),
     getFormSuggestions: (projectId, input) =>
       req(`${FORM_BASE}/projects/${encodeURIComponent(projectId)}/suggestions`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getChatFormSuggestions: (chatId, input) =>
+      req(`${FORM_BASE}/chats/${encodeURIComponent(chatId)}/suggestions`, {
         method: 'POST',
         body: JSON.stringify(input),
       }),
@@ -152,6 +167,33 @@ export function createClarificationFormApi(onUnauthorized?: () => void): Clarifi
         method: 'POST',
         body: JSON.stringify(input),
       }),
+    generateChatForm: (chatId, input) =>
+      req(`${FORM_BASE}/chats/${encodeURIComponent(chatId)}/generate`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    generateAndPublishProjectForm: (projectId, input) =>
+      req(`${FORM_BASE}/projects/${encodeURIComponent(projectId)}/generate-and-publish`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    generateAndPublishChatForm: (chatId, input) =>
+      req(`${FORM_BASE}/chats/${encodeURIComponent(chatId)}/generate-and-publish`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    getFormSuggestionsForSource: (source, input) =>
+      source.kind === 'project'
+        ? api.getFormSuggestions(source.projectId, input)
+        : api.getChatFormSuggestions(source.chatId, input),
+    generateFormForSource: (source, input) =>
+      source.kind === 'project'
+        ? api.generateForm(source.projectId, input)
+        : api.generateChatForm(source.chatId, input),
+    generateAndPublishFormForSource: (source, input) =>
+      source.kind === 'project'
+        ? api.generateAndPublishProjectForm(source.projectId, input)
+        : api.generateAndPublishChatForm(source.chatId, input),
     getForm: (formId) => req(`${FORM_BASE}/manage/${encodeURIComponent(formId)}`),
     updateForm: (formId, input) =>
       req(`${FORM_BASE}/manage/${encodeURIComponent(formId)}`, {
@@ -164,6 +206,12 @@ export function createClarificationFormApi(onUnauthorized?: () => void): Clarifi
       req(`${FORM_BASE}/manage/${encodeURIComponent(formId)}/duplicate`, { method: 'POST' }),
     listProjectForms: (projectId) =>
       req(`${FORM_BASE}/projects/${encodeURIComponent(projectId)}`),
+    listChatForms: (chatId) =>
+      req(`${FORM_BASE}/chats/${encodeURIComponent(chatId)}`),
+    listFormsForSource: (source) =>
+      source.kind === 'project'
+        ? api.listProjectForms(source.projectId)
+        : api.listChatForms(source.chatId),
     addQuestion: (formId, input) =>
       req(`${FORM_BASE}/manage/${encodeURIComponent(formId)}/questions`, {
         method: 'POST',
@@ -217,6 +265,7 @@ export function createClarificationFormApi(onUnauthorized?: () => void): Clarifi
     getApplicationStatus: (formId, submissionId) =>
       req(`${FORM_BASE}/manage/${encodeURIComponent(formId)}/submissions/${encodeURIComponent(submissionId)}/application`),
   }
+  return api
 }
 
 export const publicClarificationFormApi: PublicClarificationFormApi = {
@@ -249,7 +298,8 @@ export const mockClarificationFormApi: ClarificationFormApi = {
     const now = nowIso()
     const form: FormResponse = {
       id,
-      project_id: input.project_id,
+      project_id: input.project_id ?? null,
+      chat_id: input.chat_id ?? null,
       title: input.title,
       description: input.description ?? '',
       brief_summary: input.brief_summary ?? '',
@@ -283,6 +333,17 @@ export const mockClarificationFormApi: ClarificationFormApi = {
       warnings: [],
     }
   },
+  async getChatFormSuggestions(chatId, input) {
+    return {
+      project_id: `standalone:${chatId}`,
+      source_type: input.source_type ?? 'analysis_run',
+      analysis_run_id: input.analysis_run_id ?? null,
+      ledger_fingerprint: 'mock-fp-standalone',
+      proposed_brief_summary: '',
+      suggestions: [],
+      warnings: [],
+    }
+  },
   async generateForm(projectId, input) {
     return mockClarificationFormApi.createForm({
       project_id: projectId,
@@ -293,6 +354,40 @@ export const mockClarificationFormApi: ClarificationFormApi = {
       max_submissions: input.max_submissions,
       questions: [],
     })
+  },
+  async generateChatForm(chatId, input) {
+    return mockClarificationFormApi.createForm({
+      chat_id: chatId,
+      title: input.title,
+      description: input.description,
+      brief_summary: input.brief_summary,
+      expires_at: input.expires_at,
+      max_submissions: input.max_submissions,
+      questions: [],
+    })
+  },
+  async generateAndPublishProjectForm(projectId, input) {
+    const draft = await mockClarificationFormApi.generateForm(projectId, input)
+    return mockClarificationFormApi.publishForm(draft.id)
+  },
+  async generateAndPublishChatForm(chatId, input) {
+    const draft = await mockClarificationFormApi.generateChatForm(chatId, input)
+    return mockClarificationFormApi.publishForm(draft.id)
+  },
+  async getFormSuggestionsForSource(source, input) {
+    return source.kind === 'project'
+      ? mockClarificationFormApi.getFormSuggestions(source.projectId, input)
+      : mockClarificationFormApi.getChatFormSuggestions(source.chatId, input)
+  },
+  async generateFormForSource(source, input) {
+    return source.kind === 'project'
+      ? mockClarificationFormApi.generateForm(source.projectId, input)
+      : mockClarificationFormApi.generateChatForm(source.chatId, input)
+  },
+  async generateAndPublishFormForSource(source, input) {
+    return source.kind === 'project'
+      ? mockClarificationFormApi.generateAndPublishProjectForm(source.projectId, input)
+      : mockClarificationFormApi.generateAndPublishChatForm(source.chatId, input)
   },
   async getForm(formId) {
     const form = mockForms.get(formId)
@@ -313,6 +408,7 @@ export const mockClarificationFormApi: ClarificationFormApi = {
     if (!form) throw new ApiHttpError('Form not found', 404)
     return mockClarificationFormApi.createForm({
       project_id: form.project_id,
+      chat_id: form.chat_id,
       title: `${form.title} (Copy)`,
       description: form.description,
       brief_summary: form.brief_summary,
@@ -335,12 +431,32 @@ export const mockClarificationFormApi: ClarificationFormApi = {
       .map((f) => ({
         id: f.id,
         project_id: f.project_id,
+        chat_id: f.chat_id,
         title: f.title,
         status: f.status,
         expires_at: f.expires_at,
         published_at: f.published_at,
         submission_count: (mockSubmissions.get(f.id) ?? []).length,
       }))
+  },
+  async listChatForms(chatId) {
+    return Array.from(mockForms.values())
+      .filter((f) => f.project_id === null && f.chat_id === chatId)
+      .map((f) => ({
+        id: f.id,
+        project_id: f.project_id,
+        chat_id: f.chat_id,
+        title: f.title,
+        status: f.status,
+        expires_at: f.expires_at,
+        published_at: f.published_at,
+        submission_count: (mockSubmissions.get(f.id) ?? []).length,
+      }))
+  },
+  async listFormsForSource(source) {
+    return source.kind === 'project'
+      ? mockClarificationFormApi.listProjectForms(source.projectId)
+      : mockClarificationFormApi.listChatForms(source.chatId)
   },
   async addQuestion(formId, input) {
     const form = mockForms.get(formId)

@@ -81,8 +81,13 @@ export interface PublicQuestionResponse {
   validation_config: ValidationConfig
 }
 
+export type ClarificationFormSource =
+  | { kind: 'project'; projectId: string }
+  | { kind: 'chat'; chatId: string }
+
 export interface FormCreate {
-  project_id: string
+  project_id?: string | null
+  chat_id?: string | null
   title: string
   description?: string
   brief_summary?: string
@@ -102,7 +107,8 @@ export interface FormUpdate {
 
 export interface FormResponse {
   id: string
-  project_id: string
+  project_id: string | null
+  chat_id?: string | null
   title: string
   description: string
   brief_summary: string
@@ -119,7 +125,8 @@ export interface FormResponse {
 
 export interface FormSummary {
   id: string
-  project_id: string
+  project_id: string | null
+  chat_id?: string | null
   title: string
   status: ClarificationFormStatus
   expires_at: string | null

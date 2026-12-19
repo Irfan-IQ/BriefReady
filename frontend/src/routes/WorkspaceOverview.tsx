@@ -10,6 +10,7 @@ import { requirementStatusCopy } from '../components/requirementStatusCopy'
 import { QuestionsPanel } from '../components/QuestionsPanel'
 import { ClarificationFormBuilder } from '../components/ClarificationFormBuilder'
 import { ClarificationFormManager } from '../components/ClarificationFormManager'
+import { ClarificationFormReadyModal } from '../components/ClarificationFormReadyModal'
 import { ActionPlan } from '../components/ActionPlan'
 import { StackPanel } from '../components/StackPanel'
 import { ChangesTab } from '../components/ChangesTab'
@@ -18,6 +19,7 @@ import { useAuth } from '../lib/auth'
 import { clarificationFormApi } from '../lib/clarificationFormApi'
 import { useApi, useProject, useRun, useRuns } from '../lib/hooks'
 import type { ClarificationQuestion, RequirementStatus } from '../types/api'
+import type { ClarificationFormSource, PublishResponse } from '../types/clarificationForm'
 
 type ActionTab = 'plan' | 'stack'
 const actionItems: { key: ActionTab; title: string; subtitle: string; icon: typeof FileText }[] = [
@@ -51,20 +53,63 @@ export function WorkspaceOverview() {
   const [formManagementOpen, setFormManagementOpen] = useState(false)
   const [projectFormsCount, setProjectFormsCount] = useState<number>(0)
   const [formNotice, setFormNotice] = useState('')
+  const [generatingForm, setGeneratingForm] = useState(false)
+  const [readyForm, setReadyForm] = useState<PublishResponse | null>(null)
   const isGuestOrUnauthenticated = authState.kind !== 'user'
   const isStandalone = projectId === 'standalone'
-  const canCreateForm = !isGuestOrUnauthenticated && !isStandalone
+  const canCreateForm = !isGuestOrUnauthenticated && (!isStandalone || Boolean(chatId))
+  const formSource: ClarificationFormSource = useMemo(
+    () => (isStandalone ? { kind: 'chat', chatId: chatId ?? '' } : { kind: 'project', projectId }),
+    [isStandalone, chatId, projectId],
+  )
+  const formSourceLabel = isStandalone ? 'Standalone chat' : (project?.name ?? 'Project')
 
   useEffect(() => {
     if (!canCreateForm) return
     let cancelled = false
-    clarificationFormApi.listProjectForms(projectId).then((forms) => {
+    clarificationFormApi.listFormsForSource(formSource).then((forms) => {
       if (!cancelled) setProjectFormsCount(forms.length)
     }).catch(() => {
       // Non-fatal: keep count at 0
     })
     return () => { cancelled = true }
-  }, [canCreateForm, projectId])
+  }, [canCreateForm, formSource])
+
+  async function handleGenerateAndPublishForm(selectedQuestions: ClarificationQuestion[]) {
+    setFormNotice('')
+    if (isGuestOrUnauthenticated) {
+      setFormNotice('Sign in to create and share client clarification forms.')
+      return
+    }
+    if (!chatId || !runId) {
+      setFormNotice('Unable to determine the current analysis run.')
+      return
+    }
+    if (selectedQuestions.length === 0) {
+      setFormNotice('BriefReady couldn\'t find any eligible clarification questions in this analysis. Try running a more detailed analysis or add questions manually.')
+      return
+    }
+    setGeneratingForm(true)
+    try {
+      const defaultTitle = isStandalone
+        ? 'Client Clarification Form'
+        : `${project?.name ?? 'Project'} — Client Clarification`
+      const published = await clarificationFormApi.generateAndPublishFormForSource(formSource, {
+        source_type: 'analysis_run',
+        analysis_run_id: runId,
+        question_ids: selectedQuestions.map((q) => q.id),
+        max_questions: 20,
+        title: defaultTitle,
+      })
+      setQuestionsOpen(false)
+      setProjectFormsCount((c) => c + 1)
+      setReadyForm(published)
+    } catch (err) {
+      setFormNotice(err instanceof Error ? err.message : 'Unable to generate clarification form.')
+    } finally {
+      setGeneratingForm(false)
+    }
+  }
 
   function handleLaunchFormBuilder(selectedQuestions: ClarificationQuestion[]) {
     setFormNotice('')
@@ -72,12 +117,8 @@ export function WorkspaceOverview() {
       setFormNotice('Sign in to create and manage client clarification forms.')
       return
     }
-    if (isStandalone) {
-      setFormNotice('Save this analysis to a project to create a client clarification form.')
-      return
-    }
-    if (selectedQuestions.length === 0) {
-      setFormNotice('No suggested questions are available to include in a form.')
+    if (isStandalone && !chatId) {
+      setFormNotice('Unable to determine the current chat for this clarification form.')
       return
     }
     setQuestionsOpen(false)
@@ -92,8 +133,8 @@ export function WorkspaceOverview() {
       setFormNotice('Sign in to manage client clarification forms and responses.')
       return
     }
-    if (isStandalone) {
-      setFormNotice('Save this analysis to a project to manage client clarification forms.')
+    if (isStandalone && !chatId) {
+      setFormNotice('Unable to determine the current chat for this clarification form.')
       return
     }
     if (projectFormsCount === 0) {
@@ -283,10 +324,18 @@ export function WorkspaceOverview() {
             <button
               type="button"
               className="primary-button br-clarification-form-btn"
-              onClick={() => handleLaunchFormBuilder(response.questions)}
-              disabled={response.questions.length === 0}
+              onClick={() => void handleGenerateAndPublishForm(response.questions)}
+              disabled={response.questions.length === 0 || generatingForm}
             >
-              Create clarification form
+              <Sparkles size={14} aria-hidden /> {generatingForm ? 'Generating…' : 'Generate Client Form'}
+            </button>
+            <button
+              type="button"
+              className="secondary-button br-clarification-form-btn"
+              onClick={() => handleLaunchFormBuilder(response.questions)}
+              disabled={generatingForm}
+            >
+              Customize Before Sharing
             </button>
             <button
               type="button"
@@ -296,6 +345,11 @@ export function WorkspaceOverview() {
               Manage forms and responses{canCreateForm && projectFormsCount > 0 ? ` (${projectFormsCount})` : ''}
             </button>
           </div>
+          {response.questions.length === 0 && (
+            <p className="br-inline-notice">
+              BriefReady couldn&apos;t find any eligible clarification questions in this analysis. Try running a more detailed analysis or add questions manually.
+            </p>
+          )}
           {formNotice && <p className="br-inline-notice" role="status">{formNotice}</p>}
         </div>
       </section>
@@ -341,8 +395,19 @@ export function WorkspaceOverview() {
         questions={response.questions}
         focusQuestionId={focusedQuestionId}
         onCreateForm={handleLaunchFormBuilder}
+        onGenerateForm={(qs) => void handleGenerateAndPublishForm(qs)}
+        generatingForm={generatingForm}
       />
     </Modal>
+
+    <ClarificationFormReadyModal
+      open={readyForm !== null}
+      onClose={() => setReadyForm(null)}
+      published={readyForm}
+      sourceLabel={formSourceLabel}
+      onCustomize={() => handleLaunchFormBuilder(response.questions)}
+      onManageResponses={() => setFormManagementOpen(true)}
+    />
 
     <ClarificationFormBuilder
       open={formBuilderOpen}
@@ -350,8 +415,8 @@ export function WorkspaceOverview() {
         setFormBuilderOpen(false)
         setEditingFormId(null)
       }}
-      projectId={projectId}
-      projectName={project?.name}
+      source={formSource}
+      sourceLabel={formSourceLabel}
       runId={runId}
       initialQuestions={formBuilderQuestions}
       existingFormId={editingFormId}
@@ -362,7 +427,7 @@ export function WorkspaceOverview() {
     <ClarificationFormManager
       open={formManagementOpen}
       onClose={() => setFormManagementOpen(false)}
-      projectId={projectId}
+      source={formSource}
       chatId={chatId}
       onEditDraft={(fid) => {
         setEditingFormId(fid)

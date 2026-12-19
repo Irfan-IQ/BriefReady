@@ -52,59 +52,56 @@ def test_isolated_demo_sessions_pulse_seed_and_version_comparison():
             assert client_a.get("/auth/me").json()["user"]["id"] == user_a["id"]
             assert client_a.post("/auth/demo-login").json()["user"]["id"] == user_a["id"]
 
-            # Both receive Pulse — Product Development Workspace with 3 chats and 3 versions
+            # Both receive Pulse Booking Platform with 2 chats (PDF baseline + simulated update), 2 versions, and a published form
             proj_a = client_a.get("/api/v1/projects").json()[0]
             proj_b = client_b.get("/api/v1/projects").json()[0]
             assert proj_a["id"] != proj_b["id"]
-            assert proj_a["name"] == "Pulse — Product Development Workspace"
+            assert proj_a["name"] == "Pulse Booking Platform"
             assert proj_a["client_name"] == "Pulse Technologies"
 
             chats_a = client_a.get(f"/api/v1/projects/{proj_a['id']}/chats").json()
-            assert len(chats_a) == 3
+            assert len(chats_a) == 2
 
             # Visitor A edits project name; Visitor B does NOT see the change
             client_a.patch(f"/api/v1/projects/{proj_a['id']}", json={"name": "Visitor A Edited Pulse"})
-            assert client_b.get(f"/api/v1/projects/{proj_b['id']}").json()["name"] == "Pulse — Product Development Workspace"
+            assert client_b.get(f"/api/v1/projects/{proj_b['id']}").json()["name"] == "Pulse Booking Platform"
             # Cross-visitor access denied
             assert client_a.get(f"/api/v1/projects/{proj_b['id']}").status_code == 404
 
-            # Verify analyses and BriefVersions on Conversation 1
-            conv1 = next(c for c in chats_a if c["title"] == "Initial Product Requirements")
+            # Verify analyses and BriefVersions on the PDF baseline chat
+            conv1 = next(c for c in chats_a if c["title"] == "Pulse Client Brief (PDF)")
             runs = client_a.get(f"/api/v1/projects/{proj_a['id']}/chats/{conv1['id']}/analyses").json()
             assert len(runs) == 1
             briefs = client_a.get(f"/api/v1/projects/{proj_a['id']}/chats/{conv1['id']}/analyses/{runs[0]['id']}/brief-versions").json()
-            assert len(briefs) == 2
+            assert len(briefs) == 1
 
-            # Verify trusted canonical ProjectVersions V1, V2, V3
+            # Verify trusted canonical ProjectVersions V1 (PDF baseline) and V2 (simulated)
             hist = client_a.get(f"/api/v1/projects/{proj_a['id']}/versions").json()["items"]
-            assert [v["version_number"] for v in hist] == [3, 2, 1]
-            v3_id, v2_id, v1_id = hist[0]["id"], hist[1]["id"], hist[2]["id"]
+            assert [v["version_number"] for v in hist] == [2, 1]
+            v2_id, v1_id = hist[0]["id"], hist[1]["id"]
+            assert "Simulated" in hist[0]["title"]
 
             with Session(engine) as db:
-                for vid in (v1_id, v2_id, v3_id):
+                for vid in (v1_id, v2_id):
                     row = db.get(ProjectVersion, vid)
                     assert trusted_canonical_version(row) is True
 
-            # Compare V1 -> V2 and V2 -> V3
+            # Compare V1 -> V2
             cmp12 = client_a.post(
                 f"/api/v1/projects/{proj_a['id']}/versions/compare",
                 json={"base_version_id": v1_id, "target_version_id": v2_id, "include_graph": True},
             )
             assert cmp12.status_code == 200
             data12 = cmp12.json()
-            assert data12["summary"]["added"] >= 1
-            assert data12["summary"]["clarified"] >= 1
             assert len(data12["graph"]["nodes"]) > 0
-            assert len(data12["graph"]["edges"]) > 0
+            assert (data12["summary"]["clarified"] + data12["summary"]["modified"] + data12["summary"]["added"]) >= 1
 
-            cmp23 = client_a.post(
-                f"/api/v1/projects/{proj_a['id']}/versions/compare",
-                json={"base_version_id": v2_id, "target_version_id": v3_id, "include_graph": True},
-            )
-            assert cmp23.status_code == 200
-            data23 = cmp23.json()
-            assert data23["summary"]["added"] >= 1
-            assert data23["summary"]["superseded"] >= 1
+            # Verify seeded published ClarificationForm exists with 5 questions from the PDF
+            forms = client_a.get(f"/api/v1/clarification-form/projects/{proj_a['id']}").json()
+            assert len(forms) == 1
+            assert forms[0]["status"] == "published"
+            form_detail = client_a.get(f"/api/v1/clarification-form/manage/{forms[0]['id']}").json()
+            assert len(form_detail["questions"]) == 5
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

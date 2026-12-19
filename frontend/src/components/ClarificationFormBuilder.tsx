@@ -19,6 +19,7 @@ import { validateAllAnswers } from '../lib/clarificationValidation'
 import type { ClarificationQuestion } from '../types/api'
 import type {
   ClarificationAnswerValue,
+  ClarificationFormSource,
   ClarificationQuestionType,
   FormResponse,
   OptionDefinition,
@@ -31,8 +32,8 @@ import type {
 interface Props {
   open: boolean
   onClose: () => void
-  projectId: string
-  projectName?: string
+  source: ClarificationFormSource
+  sourceLabel?: string
   runId?: string
   initialQuestions?: ClarificationQuestion[]
   existingFormId?: string | null
@@ -135,8 +136,8 @@ function mapServerQuestion(q: QuestionResponse): DraftQuestion {
 export function ClarificationFormBuilder({
   open,
   onClose,
-  projectId,
-  projectName,
+  source,
+  sourceLabel,
   runId,
   initialQuestions = [],
   existingFormId = null,
@@ -202,8 +203,8 @@ export function ClarificationFormBuilder({
           )
         } else {
           setFormId(null)
-          const defaultTitle = projectName
-            ? `${projectName} — Client Clarification`
+          const defaultTitle = sourceLabel
+            ? `${sourceLabel} — Client Clarification`
             : 'Client Clarification Form'
           setTitle(defaultTitle)
           setDescription('')
@@ -211,9 +212,10 @@ export function ClarificationFormBuilder({
           setMaxSubmissions(1)
 
           // Try intelligent backend suggestions first
+          const effectiveSourceType = source.kind === 'chat' ? 'analysis_run' : (runId ? 'analysis_run' : 'project_ledger')
           try {
-            const suggestionsRes = await clarificationFormApi.getFormSuggestions(projectId, {
-              source_type: runId ? 'analysis_run' : 'project_ledger',
+            const suggestionsRes = await clarificationFormApi.getFormSuggestionsForSource(source, {
+              source_type: effectiveSourceType,
               analysis_run_id: runId ?? null,
               question_ids: initialQuestions.length > 0 ? initialQuestions.map((q) => q.id) : null,
               max_questions: 20,
@@ -277,7 +279,7 @@ export function ClarificationFormBuilder({
     return () => {
       cancelled = true
     }
-  }, [open, existingFormId, projectId, projectName, runId, initialQuestions])
+  }, [open, existingFormId, source, sourceLabel, runId, initialQuestions])
 
   const previewQuestions: QuestionResponse[] = useMemo(
     () =>
@@ -407,7 +409,8 @@ export function ClarificationFormBuilder({
       let savedForm: FormResponse
       if (!formId) {
         savedForm = await clarificationFormApi.createForm({
-          project_id: projectId,
+          project_id: source.kind === 'project' ? source.projectId : null,
+          chat_id: source.kind === 'chat' ? source.chatId : null,
           title: title.trim(),
           description: description.trim(),
           brief_summary: briefSummary.trim(),

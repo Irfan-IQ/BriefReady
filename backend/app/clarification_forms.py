@@ -151,7 +151,8 @@ class QuestionUpdate(BaseModel):
 
 class FormCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    project_id: str = Field(min_length=1, max_length=36)
+    project_id: str | None = Field(default=None, min_length=1, max_length=36)
+    chat_id: str | None = Field(default=None, min_length=1, max_length=36)
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=10000)
     brief_summary: str = Field(default="", max_length=20000)
@@ -174,6 +175,14 @@ class FormCreate(BaseModel):
         if value is not None and value.tzinfo is None:
             raise ValueError("expires_at must include a timezone")
         return value
+
+    @model_validator(mode="after")
+    def require_single_source(self) -> "FormCreate":
+        has_project = self.project_id is not None
+        has_chat = self.chat_id is not None
+        if has_project == has_chat:
+            raise ValueError("Exactly one of project_id or chat_id must be provided")
+        return self
 
 
 class FormUpdate(BaseModel):
