@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { ArrowRight, Folder, MessageCircle, UserRound } from 'lucide-react'
+import { ArrowRight, Folder, MessageCircle, Sparkles, UserRound } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { projectActivityAt, relativeTime, type WorkspaceContext } from '../layout/workspaceContext'
 import type { Chat, Project } from '../types/api'
@@ -13,12 +13,26 @@ export function Dashboard() {
   const visible = selected === 'projects' ? projects : chats
   const shown = visible.slice(0, 4)
   const displayName = state.kind === 'user' ? state.user.display_name?.trim() || state.user.email.split('@')[0] : ''
+  const isDemoUser = state.kind === 'user' && Boolean(state.user.is_demo)
   return <div className="br-home">
     <section className="br-welcome">
       <span className="br-welcome-icon"><UserRound size={30} /></span>
       <div><h2>{state.kind === 'user' ? `Welcome back, ${displayName}!` : state.kind === 'loading' ? 'Welcome to BriefReady' : 'Make BriefReady your workspace'}</h2><p>{state.kind === 'user' ? 'Continue your work, start a new project, or analyse a client request.' : state.kind === 'loading' ? 'Loading your workspace…' : 'Log in or create an account to save your projects and access your work across devices.'}</p></div>
       {state.kind === 'guest' && <div className="br-auth-actions"><Link to="/login" className="secondary-button">Log in</Link><Link to="/signup" className="primary-button">Sign up</Link></div>}
     </section>
+    {isDemoUser && (
+      <aside className="br-demo-cta" aria-label="Create a free BriefReady account">
+        <span className="br-demo-cta-icon" aria-hidden><Sparkles size={18} /></span>
+        <div className="br-demo-cta-copy">
+          <strong>Enjoying BriefReady?</strong>
+          <p>Create your own account to manage your projects, track changing requirements, and keep your work organized in one place.</p>
+        </div>
+        <Link to="/signup" className="br-demo-cta-btn">
+          <span>Create Your Free Account</span>
+          <ArrowRight size={16} aria-hidden />
+        </Link>
+      </aside>
+    )}
     <section className="br-home-intro"><span>PROJECT SPACE</span><h1>Turn client requests into clear, actionable briefs</h1><p>Create a project to organise related work, or start a chat to analyse a client request independently.</p></section>
     <div className="br-action-grid"><button type="button" className="br-home-action project" onClick={openProjectCreate}><span className="br-home-action-icon"><Folder size={42} /></span><span className="br-home-action-copy"><strong>Start a Project</strong><small>Create a new project and keep all related chats, files and briefs in one place.</small></span><span className="br-action-arrow"><ArrowRight size={23} /></span></button><Link to="/app/new" className="br-home-action chat"><span className="br-home-action-icon"><MessageCircle size={42} /></span><span className="br-home-action-copy"><strong>Start a Chat</strong><small>Analyse a client request and create an actionable brief without setting up a project.</small></span><span className="br-action-arrow"><ArrowRight size={23} /></span></Link></div>
     <section className="br-home-recent">
