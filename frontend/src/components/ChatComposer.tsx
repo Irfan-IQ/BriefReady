@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowUp, FileText, Folder, Mic, Plus, Sparkles, Square, X } from 'lucide-react'
+import { decodeVoice } from '../lib/decodeVoice'
 import { useApi } from '../lib/auth'
 import { useAnalysisLoading } from './analysisLoadingContext'
 import type { ClientInput, Project } from '../types/api'
@@ -35,24 +36,16 @@ function formatDuration(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`
 }
 
-function pickAudioFormat(): { mimeType?: string; extension: string } {
-  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
-    return { extension: 'webm' }
-  }
-  const candidates: Array<{ mimeType: string; extension: string }> = [
-    { mimeType: 'audio/webm;codecs=opus', extension: 'webm' },
-    { mimeType: 'audio/webm', extension: 'webm' },
-    { mimeType: 'audio/ogg;codecs=opus', extension: 'ogg' },
-    { mimeType: 'audio/mp4', extension: 'm4a' },
-  ]
-  const match = candidates.find((candidate) => MediaRecorder.isTypeSupported(candidate.mimeType))
-  return match ?? { extension: 'webm' }
+function pickAudioFormat(): string | undefined {
+  if (typeof MediaRecorder.isTypeSupported !== 'function') return undefined
+  return ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']
+    .find(type => MediaRecorder.isTypeSupported(type))
 }
 
-async function convertViaBackend(file: File, sourceType: 'document' | 'voice'): Promise<string> {
+async function convertViaBackend(file: File): Promise<string> {
   const formData = new FormData()
   formData.append('file', file)
-  formData.append('source_type', sourceType)
+  formData.append('source_type', 'document')
 
   let response: Response
   try {
@@ -97,10 +90,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   const [error, setError] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
-  const mediaStreamRef = useRef<MediaStream | null>(null)
-  const audioChunksRef = useRef<Blob[]>([])
-  const recordingTimerRef = useRef<number | null>(null)
+  const [voiceLanguage, setVoiceLanguage] = useState('')
+  const voiceSession = useRef<AbortController | null>(null)
+  const workerRef = useRef<Worker | null>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
 
   useLayoutEffect(() => {
     const el = textareaRef.current
@@ -118,12 +111,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 
   useEffect(() => {
     return () => {
-      if (recordingTimerRef.current !== null) window.clearInterval(recordingTimerRef.current)
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        mediaRecorderRef.current.onstop = null
-        mediaRecorderRef.current.stop()
-      }
-      mediaStreamRef.current?.getTracks().forEach((track) => track.stop())
+      voiceSession.current?.abort()
+      workerRef.current?.terminate()
     }
   }, [])
 
@@ -148,7 +137,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
           if (PLAIN_TEXT_EXT.test(file.name)) {
             return { name: file.name, text: await file.text() }
           }
-          const markdown = await convertViaBackend(file, 'document')
+          const markdown = await convertViaBackend(file)
           return { name: file.name, text: markdown }
         }),
       )
@@ -166,96 +155,116 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   }, [files, requestText])
   useImperativeHandle(ref, () => ({ focus: () => textareaRef.current?.focus(), addFiles }), [addFiles])
 
-  function stopStreamTracks() {
-    mediaStreamRef.current?.getTracks().forEach((track) => track.stop())
-    mediaStreamRef.current = null
+  function cancelVoice() {
+    voiceSession.current?.abort()
+    voiceSession.current = null
+    workerRef.current?.terminate()
+    workerRef.current = null
+    setRecording(false)
+    setTranscribing(false)
+    setStatusNote('')
   }
 
   async function toggleVoiceRecording() {
-    if (busy || converting || transcribing) return
+    if (recording && recorderRef.current?.state === 'recording') {
+      recorderRef.current.stop()
+      return
+    }
+    if (voiceSession.current || busy || converting) return
     setError('')
-
-    if (recording) {
-      if (recordingTimerRef.current !== null) {
-        window.clearInterval(recordingTimerRef.current)
-        recordingTimerRef.current = null
-      }
-      setRecording(false)
-      mediaRecorderRef.current?.stop()
-      stopStreamTracks()
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined' ||
+        typeof OfflineAudioContext === 'undefined' || typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') {
+      setError('On-device voice input needs a supported browser and HTTPS. You can type or paste your request.')
       return
     }
 
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setError('Voice recording is not supported in this browser.')
-      return
+    const session = new AbortController()
+    voiceSession.current = session
+    const fail = (message: string) => {
+      if (session.signal.aborted) return
+      cancelVoice()
+      setError(message)
     }
-
+    setTranscribing(true)
+    setStatusNote('Waiting for microphone access...')
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      mediaStreamRef.current = stream
-      const { mimeType, extension } = pickAudioFormat()
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
-      mediaRecorderRef.current = recorder
-      audioChunksRef.current = []
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: { ideal: 1 }, echoCancellation: true, noiseSuppression: true },
+      })
+      const stopTracks = () => stream.getTracks().forEach(track => track.stop())
+      if (session.signal.aborted) { stopTracks(); return }
+      session.signal.addEventListener('abort', stopTracks, { once: true })
 
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) audioChunksRef.current.push(event.data)
-      }
-
-      recorder.onerror = () => {
-        stopStreamTracks()
-        if (recordingTimerRef.current !== null) {
-          window.clearInterval(recordingTimerRef.current)
-          recordingTimerRef.current = null
+      const mimeType = pickAudioFormat()
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
+      recorderRef.current = recorder
+      const chunks: Blob[] = []
+      const worker = workerRef.current ??= new Worker(import.meta.env.BASE_URL + 'voice-worker.js', { type: 'module' })
+      const workerFailed = () => fail('On-device transcription failed. Check your connection for the speech model download, try a shorter clip, or type your request.')
+      worker.onerror = workerFailed
+      worker.onmessageerror = workerFailed
+      worker.onmessage = ({ data }) => {
+        if (session.signal.aborted) return
+        if (data.type === 'error') return workerFailed()
+        if (data.type === 'loading') {
+          setStatusNote('Loading the speech model on this device...')
         }
+        if (data.type === 'running') {
+          setStatusNote('Transcribing on this device...')
+        }
+        if (data.type === 'result') {
+          if (data.text) {
+            setRequestText(prev => prev + (prev && !/\s$/.test(prev) ? '\n\n' : '') + data.text)
+            textareaRef.current?.focus()
+          } else {
+            setError('No speech was detected. Please try again.')
+          }
+          session.abort()
+          voiceSession.current = null
+          setTranscribing(false)
+          setStatusNote('')
+        }
+      }
+      worker.postMessage({ type: 'prepare' })
+      recorder.ondataavailable = ({ data }) => { if (data.size) chunks.push(data) }
+      recorder.onerror = () => fail('Recording stopped unexpectedly. Check your microphone and try again.')
+      recorder.onstop = async () => {
+        window.clearInterval(timer)
+        stopTracks()
         setRecording(false)
-        setError('Could not record audio. Please check microphone permissions and try again.')
-      }
-
-      recorder.onstop = () => {
-        const blobType = recorder.mimeType || mimeType || `audio/${extension}`
-        const blob = new Blob(audioChunksRef.current, { type: blobType })
-        audioChunksRef.current = []
-        if (blob.size === 0) {
-          setError('No audio was captured. Please try speaking again.')
-          return
-        }
-        const audioFile = new File([blob], `voice-input.${extension}`, { type: blobType })
         setTranscribing(true)
-        setStatusNote('Transcribing voice input…')
-        void convertViaBackend(audioFile, 'voice')
-          .then((transcript) => {
-            const cleaned = transcript.trim()
-            if (!cleaned) {
-              setError('No speech was detected in the recording.')
-              return
-            }
-            setRequestText((prev) => {
-              if (!prev.trim()) return cleaned
-              const separator = /\s$/.test(prev) ? '' : '\n\n'
-              return `${prev}${separator}${cleaned}`
-            })
-            window.requestAnimationFrame(() => textareaRef.current?.focus())
-          })
-          .catch((reason) => {
-            setError((reason as Error).message)
-          })
-          .finally(() => {
-            setTranscribing(false)
-            setStatusNote('')
-          })
+        setStatusNote('Preparing on-device transcription...')
+        try {
+          const samples = await decodeVoice(new Blob(chunks, { type: recorder.mimeType }))
+          if (!session.signal.aborted) worker.postMessage({ type: 'transcribe', samples, language: voiceLanguage }, [samples.buffer])
+        } catch (err) {
+          fail(err instanceof Error && err.message.startsWith('No speech') ? err.message : 'The browser could not read this recording. Try again or type your request.')
+        }
       }
-
       recorder.start()
       setRecordingSeconds(0)
       setRecording(true)
-      recordingTimerRef.current = window.setInterval(() => {
-        setRecordingSeconds((prev) => prev + 1)
+      setTranscribing(false)
+      setStatusNote('')
+      const started = Date.now()
+      const timer = window.setInterval(() => {
+        const seconds = Math.floor((Date.now() - started) / 1000)
+        setRecordingSeconds(seconds)
+        if (seconds >= 600 && recorder.state === 'recording') recorder.stop()
       }, 1000)
+      session.signal.addEventListener('abort', () => {
+        window.clearInterval(timer)
+        recorder.onstop = null
+        recorder.ondataavailable = null
+        recorder.onerror = null
+        if (recorder.state !== 'inactive') recorder.stop()
+        recorderRef.current = null
+        worker.onmessage = null
+        worker.onerror = null
+        worker.onmessageerror = null
+      }, { once: true })
     } catch {
-      stopStreamTracks()
-      setError('Microphone access was denied or is unavailable.')
+      fail('Could not start on-device recording. Check browser support and microphone permissions, or type your request.')
     }
   }
 
@@ -346,6 +355,13 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
               {recording ? <Square size={12} aria-hidden /> : <Mic size={16} aria-hidden />}
               {recording && <span className="composer-voice-timer">{formatDuration(recordingSeconds)}</span>}
             </button>
+            <select aria-label="Spoken language" title="Spoken language" value={voiceLanguage}
+              disabled={inputDisabled || recording} onChange={e => setVoiceLanguage(e.target.value)}>
+              <option value="">Auto-detect language</option>
+              {['English', 'Hindi', 'Spanish', 'French', 'German', 'Portuguese'].map(language =>
+                <option key={language} value={language.toLowerCase()}>{language}</option>)}
+            </select>
+            {transcribing && <button type="button" onClick={cancelVoice}>Cancel voice input</button>}
             {selectedProject && onChooseProject && onRemoveProject && (
               <span className="composer-project-chip">
                 <button type="button" className="composer-project-name" title={`Change project: ${selectedProject.name}`} onClick={onChooseProject}>
@@ -373,7 +389,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     </section>
     <p className="composer-hint">
       <Sparkles size={13} aria-hidden />
-      <span><strong>Multimodal input:</strong> Click <strong>+</strong> to attach PDF or Word documents, or tap the <strong>mic</strong> to speak instead of typing.</span>
+      <span>Use + to attach a document. Voice stays on this device. First use loads about 77 MB of model data plus the speech runtime. Review the transcript before sending.</span>
     </p>
   </div>
 })
